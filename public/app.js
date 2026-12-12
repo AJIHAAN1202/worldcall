@@ -1,8 +1,16 @@
 const socket=io();
 const $=id=>document.getElementById(id);
-let mode="register",me=null,peer=null,pc=null,localStream=null,screenStream=null,screenSender=null,incoming=null,muted=false,pendingCandidates=[];
+let mode="register",me=null,authPassword=null,peer=null,pc=null,localStream=null,screenStream=null,screenSender=null,incoming=null,muted=false,pendingCandidates=[];
 const rtcConfig={iceServers:[{urls:"stun:stun.l.google.com:19302"}]};
-socket.on("connect",()=>{$("net").textContent="Online";});
+socket.on("connect",()=>{
+ $("net").textContent="Online";
+ if(me&&authPassword){
+  socket.timeout(8000).emit("login",{number:me.number,password:authPassword},(err,r)=>{
+   if(err||!r?.ok){$("net").textContent="Session expired";setState("Please log out and sign in again.");return;}
+   me=r.user;$("net").textContent="Online";
+  });
+ }
+});
 socket.on("disconnect",()=>{$("net").textContent="Reconnecting…";});
 function setState(t){$("callState").textContent=t;}
 function showMessage(t){$("authMsg").textContent=t||"";}
@@ -35,7 +43,7 @@ $("authForm").onsubmit=e=>{
  e.preventDefault();showMessage("Please wait…");
  socket.emit(mode==="register"?"register":"login",mode==="register"?{name:$("name").value,password:$("password").value}:{number:$("number").value,password:$("password").value},r=>{
   if(!r.ok)return showMessage(r.error);
-  me=r.user;$("auth").classList.add("hidden");$("app").classList.remove("hidden");loadContacts();
+  me=r.user;authPassword=$("password").value;$("auth").classList.add("hidden");$("app").classList.remove("hidden");loadContacts();
   $("welcome").textContent="Welcome, "+me.name;$("myNumber").textContent=me.number;
  });
 };
@@ -131,14 +139,21 @@ function addFriend(){
  if(!/^\d{8}$/.test(id))return setState("Enter a valid 8-digit WorldCall ID first.");
  if(id===me?.number)return setState("You cannot add yourself as a friend.");
  if(contacts.some(x=>(typeof x==="string"?x:x.number)===id)){ $("contactId").value="";return setState("This person is already in your contacts.");}
- setState("Checking WorldCall ID…");$("saveContact").disabled=true;$("addContact").disabled=true;
- socket.timeout(8000).emit("lookup-user",{number:id},(err,result)=>{
-  $("saveContact").disabled=false;$("addContact").disabled=false;
-  if(err)return setState("WorldCall server did not respond. Try again.");
-  if(!result?.ok)return setState(result?.error||"Could not find that WorldCall ID.");
-  contacts.push({number:id,name:result.user.name});
-  localStorage.setItem(contactKey(),JSON.stringify(contacts));renderContacts();
-  $("contactId").value="";setState("Friend added: "+result.user.name);
+ setState("Checking your account and the WorldCall ID…");$("saveContact").disabled=true;$("addContact").disabled=true;
+ const lookup=()=>{
+  socket.timeout(8000).emit("lookup-user",{number:id},(err,result)=>{
+   $("saveContact").disabled=false;$("addContact").disabled=false;
+   if(err)return setState("WorldCall server did not respond. Refresh and sign in again.");
+   if(!result?.ok)return setState(result?.error||"Could not find that WorldCall ID.");
+   contacts.push({number:id,name:result.user.name});
+   localStorage.setItem(contactKey(),JSON.stringify(contacts));renderContacts();
+   $("contactId").value="";setState("Friend added: "+result.user.name);
+  });
+ };
+ if(!socket.connected){$("saveContact").disabled=false;$("addContact").disabled=false;return setState("Reconnecting to WorldCall. Refresh and sign in again.");}
+ socket.timeout(8000).emit("login",{number:me.number,password:authPassword},(err,session)=>{
+  if(err||!session?.ok){$("saveContact").disabled=false;$("addContact").disabled=false;return setState("Your login session expired. Please log out and sign in again.");}
+  lookup();
  });
 }
 $("saveContact").onclick=addFriend;
