@@ -16,7 +16,7 @@ socket.on("disconnect",()=>{$("net").textContent="Reconnecting…";});
 function setState(t){$("callState").textContent=t;}
 function showMessage(t){$("authMsg").textContent=t||"";}
 const isPhone=()=>/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
-function controls(active){$("hangup").disabled=!active;$("mute").disabled=!active;$("react").disabled=!active;$("shareScreen").disabled=!active||!screenSender;$("shareScreen").textContent=screenStream?"Stop sharing":(isPhone()&&!navigator.mediaDevices?.getDisplayMedia?"Share camera":"Share screen");}
+function controls(active){$("hangup").disabled=!active;$("mute").disabled=!active;$("react").disabled=!active;$("toggleBoard").disabled=!active;$("shareScreen").disabled=!active||!screenSender;$("shareScreen").textContent=screenStream?"Stop sharing":(isPhone()&&!navigator.mediaDevices?.getDisplayMedia?"Share camera":"Share screen");}
 function createPeer(stream){
  pc=new RTCPeerConnection(rtcConfig);
  stream.getAudioTracks().forEach(t=>pc.addTrack(t,stream));
@@ -36,6 +36,7 @@ function attachPeerHandlers(){
 async function getMic(){return navigator.mediaDevices.getUserMedia({audio:true,video:false});}
 async function flushCandidates(){if(!pc?.remoteDescription)return;for(const c of pendingCandidates.splice(0)){try{await pc.addIceCandidate(c);}catch(e){console.warn(e);}}}
 function cleanup(){
+ $("worldBoard").classList.add("hidden");$("toggleBoard").classList.remove("active");
  pendingCandidates=[];if(pc){pc.close();pc=null;}
  if(localStream){localStream.getTracks().forEach(t=>t.stop());localStream=null;}
  if(screenStream){screenStream.getTracks().forEach(t=>t.stop());screenStream=null;}
@@ -288,5 +289,66 @@ document.querySelectorAll("[data-reaction]").forEach(btn=>btn.onclick=()=>{
  $("reactionFeed").textContent="You reacted "+reaction;$("reactionTray").classList.add("hidden");
 });
 socket.on("room-reaction",data=>{$("reactionFeed").textContent=(data.name||"Someone")+" reacted "+data.reaction;});
+
+
+/* WorldBoard: shared, in-app collaborative canvas. It never controls the device or other tabs. */
+const boardCanvas=$("boardCanvas"),boardCtx=boardCanvas.getContext("2d");
+let boardDrawing=false,lastBoardPoint=null,boardLastEmit=0;
+function resizeBoard(){
+ const rect=boardCanvas.getBoundingClientRect();if(!rect.width||!rect.height)return;
+ const ratio=Math.min(window.devicePixelRatio||1,2);
+ const snapshot=document.createElement("canvas");snapshot.width=boardCanvas.width;snapshot.height=boardCanvas.height;
+ if(snapshot.width&&snapshot.height)snapshot.getContext("2d").drawImage(boardCanvas,0,0);
+ boardCanvas.width=Math.round(rect.width*ratio);boardCanvas.height=Math.round(rect.height*ratio);
+ boardCtx.setTransform(ratio,0,0,ratio,0,0);boardCtx.lineCap="round";boardCtx.lineJoin="round";
+ if(snapshot.width&&snapshot.height)boardCtx.drawImage(snapshot,0,0,snapshot.width,snapshot.height,0,0,rect.width,rect.height);
+}
+function boardPoint(e){const r=boardCanvas.getBoundingClientRect();return{x:(e.clientX-r.left)/r.width,y:(e.clientY-r.top)/r.height};}
+function paintBoardSegment(a,b,color,width){
+ const r=boardCanvas.getBoundingClientRect();if(!r.width||!r.height)return;
+ boardCtx.strokeStyle=/^#[0-9a-f]{6}$/i.test(color)?color:"#7c6cff";
+ boardCtx.lineWidth=Math.max(2,Math.min(14,Number(width)||4));
+ boardCtx.beginPath();boardCtx.moveTo(a.x*r.width,a.y*r.height);boardCtx.lineTo(b.x*r.width,b.y*r.height);boardCtx.stroke();
+}
+function boardStart(e){
+ if(!peer||!pc||pc.connectionState!=="connected")return;
+ boardDrawing=true;lastBoardPoint=boardPoint(e);boardCanvas.setPointerCapture?.(e.pointerId);
+ paintBoardSegment(lastBoardPoint,lastBoardPoint,$("boardColor").value,4);
+}
+function boardMove(e){
+ if(!boardDrawing||!lastBoardPoint)return;
+ const next=boardPoint(e),color=$("boardColor").value;
+ paintBoardSegment(lastBoardPoint,next,color,4);
+ socket.emit("board-stroke",{to:peer,a:lastBoardPoint,b:next,color,width:4});
+ lastBoardPoint=next;
+}
+function boardStop(){boardDrawing=false;lastBoardPoint=null;}
+boardCanvas.addEventListener("pointerdown",boardStart);
+boardCanvas.addEventListener("pointermove",boardMove);
+boardCanvas.addEventListener("pointerup",boardStop);
+boardCanvas.addEventListener("pointercancel",boardStop);
+boardCanvas.addEventListener("lostpointercapture",boardStop);
+$("toggleBoard").onclick=()=>{
+ if(!peer)return setState("Start a meeting to use WorldBoard.");
+ const opening=$("worldBoard").classList.contains("hidden");
+ $("worldBoard").classList.toggle("hidden",!opening);
+ $("toggleBoard").classList.toggle("active",opening);
+ if(opening)requestAnimationFrame(resizeBoard);
+};
+$("boardClose").onclick=()=>{$("worldBoard").classList.add("hidden");$("toggleBoard").classList.remove("active");};
+$("boardClear").onclick=()=>{
+ if(!peer)return;
+ boardCtx.clearRect(0,0,boardCanvas.width,boardCanvas.height);
+ socket.emit("board-clear",{to:peer});
+};
+socket.on("board-stroke",({from,a,b,color,width})=>{
+ if(from!==peer||!a||!b||![a.x,a.y,b.x,b.y].every(Number.isFinite))return;
+ paintBoardSegment({x:Math.max(0,Math.min(1,a.x)),y:Math.max(0,Math.min(1,a.y))},{x:Math.max(0,Math.min(1,b.x)),y:Math.max(0,Math.min(1,b.y))},color,width);
+});
+socket.on("board-clear",({from})=>{
+ if(from!==peer)return;
+ boardCtx.clearRect(0,0,boardCanvas.width,boardCanvas.height);
+});
+window.addEventListener("resize",()=>{if(!$("worldBoard").classList.contains("hidden"))resizeBoard();});
 
 $("logout").onclick=()=>location.reload();
