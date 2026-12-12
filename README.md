@@ -34,3 +34,11 @@ This project includes a Twilio Programmable Voice integration point. It is inten
 6. Check local calling rules, destination permissions, caller-ID verification and rates before placing any call.
 
 The provider integration is a starting point and must be reviewed and tested by the adult account owner before use.
+
+## Collaboration features added
+- WorldBoard shared touch/mouse drawing canvas.
+- Live hand raising.
+- Quick polls with up to four options.
+- Shared focus timer (30 seconds to 60 minutes).
+
+These collaboration events are relayed live to the other online participant. The current prototype does not yet persist accounts, poll history, board contents, or meeting history across server restarts. Poll results are a lightweight prototype and are not suitable for formal voting.
