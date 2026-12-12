@@ -252,8 +252,8 @@ async function startCameraShare(){
  screenStream=camera;
  track.onended=()=>{if(screenStream)stopScreenShare();};
  $("shareScreen").textContent="Stop sharing";
- $("screenSharePanel").classList.remove("hidden");
- $("screenSharePanel").querySelector(".screen-share-title").textContent="LIVE CAMERA SHARED WITH YOU";
+ socket.emit("screen-share-state",{to:peer,active:true,kind:"camera"});
+
  setState("Your phone camera is being shared. This is a camera view, not a phone-screen broadcast.");
 }
 $("shareScreen").onclick=async()=>{
@@ -268,7 +268,7 @@ $("shareScreen").onclick=async()=>{
     const track=chosen.getVideoTracks()[0];
     await screenSender.replaceTrack(track);
     screenStream=chosen;
-    $("screenSharePanel").querySelector(".screen-share-title").textContent="SCREEN SHARED WITH YOU";
+    socket.emit("screen-share-state",{to:peer,active:true,kind:"screen"});
     track.onended=()=>{if(screenStream)stopScreenShare();};
     $("shareScreen").textContent="Stop sharing";
     setState("You're sharing your selected screen. Stop anytime.");
@@ -284,6 +284,7 @@ $("shareScreen").onclick=async()=>{
 };
 async function stopScreenShare(){
  if(!screenStream)return;
+ socket.emit("screen-share-state",{to:peer,active:false,kind:null});
  try{if(screenSender)await screenSender.replaceTrack(videoEnabled&&cameraStream?cameraStream.getVideoTracks()[0]:null);}catch(e){console.warn("Could not restore video track cleanly",e);}
  screenStream.getTracks().forEach(t=>t.stop());screenStream=null;
  $("shareScreen").textContent="Share screen";
