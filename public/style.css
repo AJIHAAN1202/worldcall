@@ -137,3 +137,9 @@ body.focus-mode .meeting-area{max-width:1100px;margin:auto;width:100%}
 
 /* Local camera preview tile */
 .local-video-tile{position:absolute;z-index:5;right:14px;top:14px;width:min(28%,190px);min-width:105px;padding:5px;border:1px solid #8bf0cf88;border-radius:12px;background:#0b1422dd;box-shadow:0 8px 24px #0006}.local-video-tile span{display:block;font-size:8px;letter-spacing:1.2px;color:#aef5dc;padding:2px 4px 5px}.local-video-tile video{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:8px;background:#050914}#toggleVideo.active{border-color:#8bf0cf!important;background:#245044!important}
+
+/* Screen Access reliability and clear request states */
+.control-panel{scroll-margin:18px;transition:border-color .18s ease,background .18s ease}
+.control-panel:focus-within{border-color:#8bf0cf}
+.control-actions button:disabled{opacity:.5;cursor:not-allowed}
+#remotePointer{will-change:left,top;transition:left .035s linear,top .035s linear}
