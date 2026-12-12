@@ -27,8 +27,25 @@ function createPeer(stream){
 function attachPeerHandlers(){
  pc.ontrack=e=>{
   const stream=e.streams?.[0]||new MediaStream([e.track]);
-  if(e.track.kind==="video"){$("remoteVideo").srcObject=stream;$("screenSharePanel").classList.remove("hidden");$("remoteVideo").play().catch(()=>{});e.track.onended=()=>{$("remoteVideo").srcObject=null;$("screenSharePanel").classList.add("hidden");};}
-  else $("remoteAudio").srcObject=stream;
+  if(e.track.kind==="video"){
+   const video=$("remoteVideo"),panel=$("screenSharePanel");
+   video.srcObject=stream;
+   // The sendrecv transceiver fires ontrack even when nobody is sharing.
+   // Show the panel only after real incoming video starts (track.unmute).
+   panel.classList.add("hidden");
+   e.track.onmute=()=>panel.classList.add("hidden");
+   e.track.onunmute=()=>{
+    panel.querySelector(".screen-share-title").textContent="SCREEN SHARED WITH YOU";
+    panel.classList.remove("hidden");
+    video.play().catch(()=>{});
+   };
+   e.track.onended=()=>{video.srcObject=null;panel.classList.add("hidden");};
+   if(!e.track.muted){
+    panel.querySelector(".screen-share-title").textContent="SCREEN SHARED WITH YOU";
+    panel.classList.remove("hidden");
+    video.play().catch(()=>{});
+   }
+  }else $("remoteAudio").srcObject=stream;
  };
  pc.onicecandidate=e=>{if(e.candidate&&peer)socket.emit("signal",{to:peer,data:{candidate:e.candidate}});};
  pc.onconnectionstatechange=()=>{if(!pc)return;if(pc.connectionState==="connected"){setState("Connected · you're in the room");controls(true);}else if(["failed","disconnected"].includes(pc.connectionState)){setState("Connection interrupted. Check both networks and try again.");}};
