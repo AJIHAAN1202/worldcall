@@ -31,7 +31,7 @@ function cleanup(){
  pendingCandidates=[];if(pc){pc.close();pc=null;}
  if(localStream){localStream.getTracks().forEach(t=>t.stop());localStream=null;}
  if(screenStream){screenStream.getTracks().forEach(t=>t.stop());screenStream=null;}
- screenSender=null;pageControlGranted=false;pageControlRequested=false;pageControlEnabled=false;updateControlUI();$("remoteAudio").srcObject=null;$("remoteVideo").srcObject=null;$("screenSharePanel").classList.add("hidden");
+ screenSender=null;pageControlGranted=false;pageControlRequested=false;pageControlEnabled=false;$("remoteAudio").srcObject=null;$("remoteVideo").srcObject=null;$("screenSharePanel").classList.add("hidden");
  $("shareScreen").textContent="Share screen";peer=null;incoming=null;controls(false);
 }
 document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{
