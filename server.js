@@ -74,6 +74,16 @@ io.on("connection", socket => {
     online.set(number,socket.id); sessions.set(socket.id,number);
     reply({ok:true,user:publicUser(number)});
   });
+  socket.on("lookup-user",({number},reply=()=>{})=>{
+    const from=sessions.get(socket.id);
+    const id=String(number||"").trim();
+    if(!from)return reply({ok:false,error:"Sign in first."});
+    if(!/^\d{8}$/.test(id))return reply({ok:false,error:"Enter a valid 8-digit WorldCall ID."});
+    if(id===from)return reply({ok:false,error:"You cannot add yourself."});
+    const user=publicUser(id);
+    if(!user)return reply({ok:false,error:"No WorldCall account exists with that ID."});
+    reply({ok:true,user});
+  });
   socket.on("call-user",({to},reply=()=>{})=>{
     const from=sessions.get(socket.id); to=String(to||"").trim();
     if(!from) return reply({ok:false,error:"Sign in first."});
