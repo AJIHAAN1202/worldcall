@@ -6,7 +6,7 @@ socket.on("connect",()=>{$("net").textContent="Online";});
 socket.on("disconnect",()=>{$("net").textContent="Reconnecting…";});
 function setState(t){$("callState").textContent=t;}
 function showMessage(t){$("authMsg").textContent=t||"";}
-function controls(active){$("hangup").disabled=!active;$("mute").disabled=!active;$("shareScreen").disabled=!active||!navigator.mediaDevices?.getDisplayMedia;}
+function controls(active){$("hangup").disabled=!active;$("mute").disabled=!active;$("react").disabled=!active;$("shareScreen").disabled=!active||!navigator.mediaDevices?.getDisplayMedia;}
 function attachPeerHandlers(){
  pc.ontrack=e=>{
   const stream=e.streams?.[0]||new MediaStream([e.track]);
@@ -36,20 +36,33 @@ $("authForm").onsubmit=e=>{
  socket.emit(mode==="register"?"register":"login",mode==="register"?{name:$("name").value,password:$("password").value}:{number:$("number").value,password:$("password").value},r=>{
   if(!r.ok)return showMessage(r.error);
   me=r.user;$("auth").classList.add("hidden");$("app").classList.remove("hidden");loadContacts();
-  $("welcome").textContent="Welcome, "+me.name;$("myNumber").textContent=me.number;checkPstn();
+  $("welcome").textContent="Welcome, "+me.name;$("myNumber").textContent=me.number;
  });
 };
 
 $("copy").onclick=()=>navigator.clipboard?.writeText(me.number);
 $("call").onclick=()=>startCall($("dial").value.trim());
 async function startCall(to){
- if(!/^\d{8}$/.test(to))return setState("Enter a valid 8-digit WorldCall ID.");
+ if(!me)return setState("Please log in before starting a meeting.");
+ if(!socket.connected)return setState("Not connected to WorldCall server. Refresh and try again.");
+ if(!/^\d{8}$/.test(to))return setState("Enter the other person's 8-digit WorldCall ID.");
  if(peer)return setState("End your current call before starting another.");
- peer=to;setState("Calling "+to+"…");
- socket.emit("call-user",{to},async r=>{
-  if(!r.ok){setState(r.error);peer=null;return;}
-  try{localStream=await getMic();pc=new RTCPeerConnection(rtcConfig);localStream.getTracks().forEach(t=>pc.addTrack(t,localStream));attachPeerHandlers();const offer=await pc.createOffer();await pc.setLocalDescription(offer);socket.emit("signal",{to:peer,data:{description:pc.localDescription}});setState("Calling · waiting for them to answer…");}
-  catch(e){setState("Call setup failed: "+e.message);cleanup();}
+ if(!navigator.mediaDevices?.getUserMedia)return setState("Microphone access needs a secure browser connection. Open the https WorldCall website.");
+ peer=to;$("call").disabled=true;setState("Checking the other person's availability…");
+ socket.timeout(10000).emit("call-user",{to},async(err,r)=>{
+  if(err){$("call").disabled=false;peer=null;return setState("WorldCall server did not respond. Refresh and try again.");}
+  if(!r?.ok){$("call").disabled=false;peer=null;return setState(r?.error||"Could not start the meeting.");}
+  try{
+   setState("Allow microphone access to start the meeting…");
+   localStream=await getMic();pc=new RTCPeerConnection(rtcConfig);
+   localStream.getTracks().forEach(t=>pc.addTrack(t,localStream));attachPeerHandlers();
+   const offer=await pc.createOffer();await pc.setLocalDescription(offer);
+   socket.emit("signal",{to:peer,data:{description:pc.localDescription}});
+   setState("Calling… waiting for the other person to accept.");
+  }catch(e){
+   setState(e.name==="NotAllowedError"?"Microphone permission was blocked. Allow microphone access in browser settings.":"Could not start call: "+e.message);
+   cleanup();
+  }finally{$("call").disabled=false;}
  });
 }
 socket.on("incoming-call",async({from})=>{
