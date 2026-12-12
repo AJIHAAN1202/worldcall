@@ -58,7 +58,7 @@ $("authForm").onsubmit=e=>{
  socket.emit(mode==="register"?"register":"login",mode==="register"?{name:$("name").value,password:$("password").value}:{number:$("number").value,password:$("password").value},r=>{
   if(!r.ok)return showMessage(r.error);
   me=r.user;authPassword=$("password").value;$("auth").classList.add("hidden");$("app").classList.remove("hidden");loadContacts();
-  $("welcome").textContent="Welcome, "+me.name;$("myNumber").textContent=me.number;
+  $("welcome").textContent="Welcome, "+me.name;$("myNumber").textContent=me.number;applyRoomPreferences();const invited=new URLSearchParams(location.search).get("friend");if(/^\\d{8}$/.test(invited||"")&&invited!==me.number){$("dial").value=invited;setState("Invite link opened. Start a meeting when ready.");}
  });
 };
 
@@ -443,3 +443,31 @@ socket.on("board-clear",({from})=>{
 window.addEventListener("resize",()=>{if(!$("worldBoard").classList.contains("hidden"))resizeBoard();});
 
 $("logout").onclick=()=>location.reload();
+\n
+// WorldCall room personalisation, invite links, focus and rejoin.
+const preferenceKey=()=>me?"worldcall_preferences_"+me.number:"worldcall_preferences";
+function readPreferences(){try{return JSON.parse(localStorage.getItem(preferenceKey())||"{}");}catch(e){return {};}}
+function applyRoomPreferences(){
+ const p=readPreferences();
+ $("roomTheme").value=p.theme||"aurora";$("stageBackground").value=p.background||"default";
+ $("personalStatus").value=p.status||"";$("lowDataMode").checked=!!p.lowData;
+ document.body.dataset.roomTheme=p.theme||"aurora";document.body.dataset.stageBackground=p.background||"default";
+ document.body.classList.toggle("focus-mode",!!p.focus);
+ $("focusMode").setAttribute("aria-pressed",String(!!p.focus));$("focusMode").textContent="◎ Focus mode: "+(p.focus?"on":"off");
+ const last=localStorage.getItem("worldcall_last_peer");
+ $("rejoinLast").disabled=!/^\d{8}$/.test(last||"")||last===me?.number;
+}
+function savePreferences(patch){const next={...readPreferences(),...patch};localStorage.setItem(preferenceKey(),JSON.stringify(next));return next;}
+["roomTheme","stageBackground"].forEach(id=>$(id).addEventListener("change",()=>{
+ const key=id==="roomTheme"?"theme":"background";savePreferences({[key]:$(id).value});applyRoomPreferences();
+ $("personaliseMessage").textContent="Room appearance updated on this device.";
+}));
+$("saveStatus").onclick=()=>{const status=$("personalStatus").value.trim().slice(0,60);savePreferences({status});$("personaliseMessage").textContent=status?"Status saved on this device.":"Status cleared.";};
+$("focusMode").onclick=()=>{const enabled=!document.body.classList.contains("focus-mode");savePreferences({focus:enabled});applyRoomPreferences();$("personaliseMessage").textContent=enabled?"Focus mode is on. Chat and extra panels are tucked away.":"Focus mode is off.";};
+$("lowDataMode").onchange=()=>{savePreferences({lowData:$("lowDataMode").checked});$("personaliseMessage").textContent=$("lowDataMode").checked?"Low-data preference saved. Video bitrate controls are part of a later media upgrade.":"Low-data preference turned off.";};
+$("copyInvite").onclick=async()=>{
+ if(!me)return;const url=new URL(location.href);url.search="";url.hash="";url.searchParams.set("friend",me.number);
+ try{await navigator.clipboard.writeText(url.toString());$("personaliseMessage").textContent="Invite link copied. The recipient can sign in and call your WorldCall ID.";}
+ catch(e){$("personaliseMessage").textContent="Browser blocked copying. Share your WorldCall ID: "+me.number;}
+};
+$("rejoinLast").onclick=()=>{const last=localStorage.getItem("worldcall_last_peer");if(/^\d{8}$/.test(last||"")){$("dial").value=last;startCall(last);}};
