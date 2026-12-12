@@ -35,7 +35,7 @@ $("authForm").onsubmit=e=>{
  e.preventDefault();showMessage("Please wait…");
  socket.emit(mode==="register"?"register":"login",mode==="register"?{name:$("name").value,password:$("password").value}:{number:$("number").value,password:$("password").value},r=>{
   if(!r.ok)return showMessage(r.error);
-  me=r.user;$("auth").classList.add("hidden");$("app").classList.remove("hidden");
+  me=r.user;$("auth").classList.add("hidden");$("app").classList.remove("hidden");loadContacts();
   $("welcome").textContent="Welcome, "+me.name;$("myNumber").textContent=me.number;checkPstn();
  });
 };
@@ -98,4 +98,40 @@ async function stopScreenShare(){
 }
 $("mute").onclick=()=>{muted=!muted;localStream?.getAudioTracks().forEach(t=>t.enabled=!muted);$("mute").textContent=muted?"Unmute":"Mute";};
 $("pstn").onclick=()=>setState("Ordinary phone calling is not configured on this prototype.");
+
+const contactKey=()=>me?"worldcall_contacts_"+me.number:"worldcall_contacts";
+let contacts=[];
+function renderContacts(){
+ const root=$("contactList");root.replaceChildren();
+ if(!contacts.length){const p=document.createElement("p");p.className="empty-note";p.textContent="Your saved people will appear here.";root.append(p);return;}
+ contacts.forEach(id=>{const row=document.createElement("div");row.className="contact-item";const label=document.createElement("span");label.textContent="◉  "+id;const del=document.createElement("button");del.textContent="×";del.title="Remove contact";del.onclick=()=>{contacts=contacts.filter(x=>x!==id);localStorage.setItem(contactKey(),JSON.stringify(contacts));renderContacts();};row.append(label,del);row.onclick=e=>{if(e.target!==del){$("dial").value=id;$("dial").focus();}};root.append(row);});
+}
+function loadContacts(){try{contacts=JSON.parse(localStorage.getItem(contactKey())||"[]");if(!Array.isArray(contacts))contacts=[];}catch(e){contacts=[];}renderContacts();}
+$("saveContact").onclick=()=>{const id=$("contactId").value.trim();if(!/^\d{8}$/.test(id)||id===me?.number)return setState("Enter another person's valid 8-digit WorldCall ID.");if(!contacts.includes(id)){contacts.push(id);localStorage.setItem(contactKey(),JSON.stringify(contacts));renderContacts();}$("contactId").value="";};
+$("addContact").onclick=()=>{$("contactId").focus();};
+function appendChatMessage(msg){
+ const root=$("chatMessages");const empty=root.querySelector(".chat-empty");if(empty)empty.remove();
+ const bubble=document.createElement("div");bubble.className="chat-bubble"+(msg.from===me?.number?" mine":"");
+ const author=document.createElement("b");author.textContent=msg.from===me?.number?"You":(msg.name||"Guest");
+ const body=document.createElement("div");body.textContent=msg.text;
+ const time=document.createElement("time");time.textContent=new Date(msg.at||Date.now()).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});
+ bubble.append(author,body,time);root.append(bubble);root.scrollTop=root.scrollHeight;
+}
+function sendChat(){
+ const text=$("chatInput").value.trim();if(!text)return;
+ if(!peer)return setState("Join a call before sending a room message.");
+ if(text.length>1000)return setState("Please keep messages under 1,000 characters.");
+ socket.emit("room-chat",{to:peer,text});appendChatMessage({from:me.number,name:me.name,text,at:Date.now()});$("chatInput").value="";
+}
+$("sendChat").onclick=sendChat;
+$("chatInput").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();sendChat();}});
+socket.on("room-chat",msg=>appendChatMessage(msg));
+$("react").onclick=()=>{$("reactionTray").classList.toggle("hidden");};
+document.querySelectorAll("[data-reaction]").forEach(btn=>btn.onclick=()=>{
+ if(!peer)return setState("Join a call before reacting.");
+ const reaction=btn.dataset.reaction;socket.emit("room-reaction",{to:peer,reaction});
+ $("reactionFeed").textContent="You reacted "+reaction;$("reactionTray").classList.add("hidden");
+});
+socket.on("room-reaction",data=>{$("reactionFeed").textContent=(data.name||"Someone")+" reacted "+data.reaction;});
+
 $("logout").onclick=()=>location.reload();
