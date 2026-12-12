@@ -36,3 +36,9 @@ button:disabled{cursor:not-allowed}
  .invite-row input,.invite-row button{width:100%}
  .stage{min-height:340px}
 }
+
+.control-panel{position:relative;margin:10px 0 4px;padding:12px 14px;border:1px solid #40506d;border-radius:13px;background:linear-gradient(120deg,#1c2940,#18243a);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.control-copy b,.control-copy small{display:block}.control-copy b{font-size:11px;color:#e9effa}.control-copy small{font-size:9px;color:#a8b5c9;margin-top:4px;line-height:1.4}
+.control-actions{display:flex;gap:7px;flex-wrap:wrap}.control-actions button{border-radius:9px;padding:9px 11px;font-size:10px;cursor:pointer}
+.secondary{border:1px solid #53617a;background:#26354d;color:#e5edf8}.danger{background:#8e4058;color:#fff}
+.remote-pointer{position:absolute;z-index:8;left:50%;top:50%;pointer-events:none;color:#b7ffdf;font-size:24px;text-shadow:0 2px 10px #000,0 0 12px #49d6a5;transform:translate(-35%,-35%)}
