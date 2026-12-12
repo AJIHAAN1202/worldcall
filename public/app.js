@@ -1,7 +1,7 @@
 const socket=io();
 const $=id=>document.getElementById(id);
 let mode="register",me=null,authPassword=null,peer=null,pc=null,localStream=null,cameraStream=null,screenStream=null,screenSender=null,incoming=null,muted=false,videoEnabled=false,pendingCandidates=[];
-let pageControlGranted=false,pageControlRequested=false,pageControlRequestSent=false,pageControlEnabled=false,controlPointerTimer=0,controlRequestTimer=0,lastControlPointerAt=0;
+let pageControlGranted=false,pageControlRequested=false,pageControlRequestSent=false,pageControlEnabled=false,controlPointerTimer=0,controlRequestTimer=0,lastControlPointerAt=0,remoteShareState=null;
 const rtcConfig={iceServers:[{urls:"stun:stun.l.google.com:19302"}]};
 socket.on("connect",()=>{
  $("net").textContent="Online";
@@ -24,27 +24,21 @@ function createPeer(stream){
  screenSender=videoTransceiver.sender;
  attachPeerHandlers();
 }
+function renderRemoteShareState(){
+ const panel=$("screenSharePanel"),video=$("remoteVideo");
+ if(!remoteShareState||!video.srcObject){panel.classList.add("hidden");return;}
+ panel.querySelector(".screen-share-title").textContent=remoteShareState.kind==="camera"?"LIVE CAMERA SHARED WITH YOU":"SCREEN SHARED WITH YOU";
+ panel.classList.remove("hidden");video.play().catch(()=>{});
+}
 function attachPeerHandlers(){
  pc.ontrack=e=>{
   const stream=e.streams?.[0]||new MediaStream([e.track]);
   if(e.track.kind==="video"){
-   const video=$("remoteVideo"),panel=$("screenSharePanel");
+   const video=$("remoteVideo");
    video.srcObject=stream;
-   // The sendrecv transceiver fires ontrack even when nobody is sharing.
-   // Show the panel only after real incoming video starts (track.unmute).
-   panel.classList.add("hidden");
-   e.track.onmute=()=>panel.classList.add("hidden");
-   e.track.onunmute=()=>{
-    panel.querySelector(".screen-share-title").textContent="SCREEN SHARED WITH YOU";
-    panel.classList.remove("hidden");
-    video.play().catch(()=>{});
-   };
-   e.track.onended=()=>{video.srcObject=null;panel.classList.add("hidden");};
-   if(!e.track.muted){
-    panel.querySelector(".screen-share-title").textContent="SCREEN SHARED WITH YOU";
-    panel.classList.remove("hidden");
-    video.play().catch(()=>{});
-   }
+   e.track.onunmute=()=>{if(remoteShareState)video.play().catch(()=>{});};
+   e.track.onended=()=>{video.srcObject=null;renderRemoteShareState();};
+   renderRemoteShareState();
   }else $("remoteAudio").srcObject=stream;
  };
  pc.onicecandidate=e=>{if(e.candidate&&peer)socket.emit("signal",{to:peer,data:{candidate:e.candidate}});};
@@ -134,6 +128,7 @@ socket.on("signal",async({from,data})=>{
   }else if(data.candidate){if(pc?.remoteDescription){try{await pc.addIceCandidate(data.candidate);}catch(e){console.warn(e);}}else pendingCandidates.push(data.candidate);}
  }catch(e){setState("Connection error: "+e.message);}
 });
+socket.on("screen-share-state",({from,active,kind})=>{if(from!==peer)return;remoteShareState=active===true?{kind:kind==="camera"?"camera":"screen"}:null;renderRemoteShareState();});
 socket.on("peer-hangup",()=>{setState("The other person ended the call.");cleanup();});
 socket.on("session-ended",()=>{alert("This account was signed in on another device.");location.reload();});
 $("hangup").onclick=()=>{if(peer)socket.emit("hangup",{to:peer});cleanup();setState("Call ended.");};
