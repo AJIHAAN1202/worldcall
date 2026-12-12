@@ -443,7 +443,8 @@ socket.on("board-clear",({from})=>{
 window.addEventListener("resize",()=>{if(!$("worldBoard").classList.contains("hidden"))resizeBoard();});
 
 $("logout").onclick=()=>location.reload();
-\n
+
+
 // WorldCall room personalisation, invite links, focus and rejoin.
 const preferenceKey=()=>me?"worldcall_preferences_"+me.number:"worldcall_preferences";
 function readPreferences(){try{return JSON.parse(localStorage.getItem(preferenceKey())||"{}");}catch(e){return {};}}
