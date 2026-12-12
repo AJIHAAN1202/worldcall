@@ -91,6 +91,18 @@ io.on("connection", socket => {
     const from=sessions.get(socket.id), target=online.get(String(to||""));
     if(from && target) io.to(target).emit("peer-hangup",{from});
   });
+  socket.on("room-chat",({to,text})=>{
+    const from=sessions.get(socket.id), target=online.get(String(to||""));
+    const clean=String(text||"").trim().slice(0,1000);
+    if(!from||!target||!clean)return;
+    io.to(target).emit("room-chat",{from,name:publicUser(from)?.name||"Guest",text:clean,at:Date.now()});
+  });
+  socket.on("room-reaction",({to,reaction})=>{
+    const from=sessions.get(socket.id), target=online.get(String(to||""));
+    const allowed=["👏","❤️","😂","👍","🎉","✨"];
+    if(!from||!target||!allowed.includes(reaction))return;
+    io.to(target).emit("room-reaction",{from,name:publicUser(from)?.name||"Guest",reaction});
+  });
   socket.on("disconnect",()=>{
     const n=sessions.get(socket.id); if(n && online.get(n)===socket.id) online.delete(n);
     sessions.delete(socket.id);
