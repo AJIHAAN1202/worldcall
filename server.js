@@ -97,6 +97,11 @@ io.on("connection", socket => {
     const from=sessions.get(socket.id), target=online.get(String(to||""));
     if(from && target) io.to(target).emit("signal",{from,data});
   });
+  socket.on("screen-share-state",({to,active,kind})=>{
+    const from=sessions.get(socket.id), target=online.get(String(to||""));
+    if(!from||!target||!users.has(String(to||"")))return;
+    io.to(target).emit("screen-share-state",{from,active:active===true,kind:kind==="camera"?"camera":"screen"});
+  });
   socket.on("page-control-request",({to},reply=()=>{})=>{
     const from=sessions.get(socket.id), target=online.get(String(to||""));
     if(!from)return reply({ok:false,error:"Sign in again before requesting access."});
