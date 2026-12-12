@@ -1,0 +1,20 @@
+{
+  "id": "/",
+  "name": "WorldCall",
+  "short_name": "WorldCall",
+  "description": "Talk beyond borders with internet voice calls.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#10182b",
+  "theme_color": "#10182b",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
