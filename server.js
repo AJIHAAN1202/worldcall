@@ -97,22 +97,35 @@ io.on("connection", socket => {
     const from=sessions.get(socket.id), target=online.get(String(to||""));
     if(from && target) io.to(target).emit("signal",{from,data});
   });
-  socket.on("page-control-request",({to})=>{
+  socket.on("page-control-request",({to},reply=()=>{})=>{
     const from=sessions.get(socket.id), target=online.get(String(to||""));
-    if(from && target) io.to(target).emit("page-control-request",{from});
+    if(!from)return reply({ok:false,error:"Sign in again before requesting access."});
+    if(!target)return reply({ok:false,error:"The other participant is offline."});
+    io.to(target).emit("page-control-request",{from});
+    reply({ok:true});
   });
-  socket.on("page-control-response",({to,approved})=>{
+  socket.on("page-control-response",({to,approved},reply=()=>{})=>{
     const from=sessions.get(socket.id), target=online.get(String(to||""));
-    if(from && target) io.to(target).emit("page-control-response",{from,approved:approved===true});
+    if(!from)return reply({ok:false,error:"Sign in again before responding."});
+    if(!target)return reply({ok:false,error:"The other participant is offline."});
+    io.to(target).emit("page-control-response",{from,approved:approved===true});
+    reply({ok:true});
   });
-  socket.on("page-control-revoke",({to})=>{
+  socket.on("page-control-revoke",({to},reply=()=>{})=>{
     const from=sessions.get(socket.id), target=online.get(String(to||""));
-    if(from && target) io.to(target).emit("page-control-revoke",{from});
+    if(!from)return reply({ok:false,error:"Sign in again before revoking access."});
+    if(!target)return reply({ok:false,error:"The other participant is offline."});
+    io.to(target).emit("page-control-revoke",{from});
+    reply({ok:true});
   });
   socket.on("page-control-pointer",({to,x,y})=>{
     const from=sessions.get(socket.id), target=online.get(String(to||""));
     if(!from||!target||!Number.isFinite(x)||!Number.isFinite(y))return;
-    io.to(target).emit("page-control-pointer",{from,x:Math.max(0,Math.min(1,x)),y:Math.max(0,Math.min(1,y))});
+    io.to(target).volatile.emit("page-control-pointer",{from,x:Math.max(0,Math.min(1,x)),y:Math.max(0,Math.min(1,y))});
+  });
+  socket.on("page-control-pointer-hide",({to})=>{
+    const from=sessions.get(socket.id), target=online.get(String(to||""));
+    if(from&&target)io.to(target).emit("page-control-pointer-hide",{from});
   });
   socket.on("meeting-hand",({to,raised})=>{
     const from=sessions.get(socket.id),target=online.get(String(to||""));
