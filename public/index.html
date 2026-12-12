@@ -25,7 +25,8 @@
 <div class="callbox"><label for="dial">Call a WorldCall number</label><div class="dialrow"><input id="dial" inputmode="numeric" placeholder="Enter 8-digit number"><button id="call" class="primary">Call</button></div></div>
 <div class="callbox pstn"><label for="phone">Call an ordinary phone number</label><div class="dialrow"><input id="phone" inputmode="tel" placeholder="+ country code and number"><button id="pstn" class="secondary">Phone call</button></div><p id="pstnInfo" class="hint">Requires a configured paid telecom provider and verified caller ID.</p></div>
 <div id="callState" class="callstate">You are ready to call.</div>
-<div class="actions"><button id="mute" class="secondary" disabled>Mute</button><button id="hangup" class="danger" disabled>End call</button><button id="logout" class="secondary">Log out</button></div>
+<div id="screenSharePanel" class="screen-share hidden"><div class="screen-share-title">Shared screen</div><video id="remoteVideo" autoplay playsinline></video><p class="hint">Only view content the other person has chosen to share. WorldCall does not provide remote control.</p></div>
+<div class="actions"><button id="mute" class="secondary" disabled>Mute</button><button id="shareScreen" class="secondary" disabled>Share screen</button><button id="hangup" class="danger" disabled>End call</button><button id="logout" class="secondary">Log out</button></div>
 <p class="hint">Keep this page open while waiting for calls. Allow microphone access when your browser asks.</p>
 </section>
 <footer>WorldCall prototype · Use only with people you know and trust.</footer>
