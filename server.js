@@ -114,6 +114,17 @@ io.on("connection", socket => {
     if(!from||!target||!Number.isFinite(x)||!Number.isFinite(y))return;
     io.to(target).emit("page-control-pointer",{from,x:Math.max(0,Math.min(1,x)),y:Math.max(0,Math.min(1,y))});
   });
+  socket.on("board-stroke",({to,a,b,color,width})=>{
+    const from=sessions.get(socket.id), target=online.get(String(to||""));
+    if(!from||!target||!a||!b||![a.x,a.y,b.x,b.y].every(Number.isFinite))return;
+    const point=p=>({x:Math.max(0,Math.min(1,p.x)),y:Math.max(0,Math.min(1,p.y))});
+    const safeColor=/^#[0-9a-f]{6}$/i.test(String(color||""))?color:"#7c6cff";
+    io.to(target).emit("board-stroke",{from,a:point(a),b:point(b),color:safeColor,width:Math.max(2,Math.min(14,Number(width)||4))});
+  });
+  socket.on("board-clear",({to})=>{
+    const from=sessions.get(socket.id), target=online.get(String(to||""));
+    if(from&&target)io.to(target).emit("board-clear",{from});
+  });
   socket.on("hangup",({to})=>{
     const from=sessions.get(socket.id), target=online.get(String(to||""));
     if(from && target) io.to(target).emit("peer-hangup",{from});
