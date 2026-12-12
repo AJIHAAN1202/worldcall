@@ -65,25 +65,35 @@ $("authForm").onsubmit=e=>{
 $("copy").onclick=()=>navigator.clipboard?.writeText(me.number);
 $("call").onclick=()=>startCall($("dial").value.trim());
 async function startCall(to){
- if(!me)return setState("Please log in before starting a meeting.");
+ if(!me||!authPassword)return setState("Please sign in before starting a meeting.");
  if(!socket.connected)return setState("Not connected to WorldCall server. Refresh and try again.");
  if(!/^\d{8}$/.test(to))return setState("Enter the other person's 8-digit WorldCall ID.");
  if(peer)return setState("End your current call before starting another.");
  if(!navigator.mediaDevices?.getUserMedia)return setState("Microphone access needs a secure browser connection. Open the https WorldCall website.");
- peer=to;localStorage.setItem("worldcall_last_peer",to);$("call").disabled=true;setState("Checking the other person's availability…");
- socket.timeout(10000).emit("call-user",{to},async(err,r)=>{
-  if(err){$("call").disabled=false;peer=null;return setState("WorldCall server did not respond. Refresh and try again.");}
-  if(!r?.ok){$("call").disabled=false;peer=null;return setState(r?.error||"Could not start the meeting.");}
-  try{
-   setState("Allow microphone access to start the meeting…");
-   localStream=await getMic();createPeer(localStream);updateControlUI();
-   const offer=await pc.createOffer();await pc.setLocalDescription(offer);
-   socket.emit("signal",{to:peer,data:{description:pc.localDescription}});
-   setState("Calling… waiting for the other person to accept.");
-  }catch(e){
-   setState(e.name==="NotAllowedError"?"Microphone permission was blocked. Allow microphone access in browser settings.":"Could not start call: "+e.message);
-   cleanup();
-  }finally{$("call").disabled=false;}
+ $("call").disabled=true;setState("Restoring your secure sign-in…");
+ // Re-authenticate on this exact Socket.IO connection before asking the server to place the call.
+ socket.timeout(8000).emit("login",{number:me.number,password:authPassword},(loginErr,session)=>{
+  if(loginErr||!session?.ok){
+   $("call").disabled=false;
+   return setState(session?.error||"Your sign-in could not be restored. Please log out and sign in again.");
+  }
+  me=session.user;
+  setState("Checking the other person's availability…");
+  socket.timeout(10000).emit("call-user",{to},async(err,r)=>{
+   if(err){$("call").disabled=false;return setState("WorldCall server did not respond. Refresh and try again.");}
+   if(!r?.ok){$("call").disabled=false;return setState(r?.error||"Could not start the meeting.");}
+   peer=to;localStorage.setItem("worldcall_last_peer",to);
+   try{
+    setState("Allow microphone access to start the meeting…");
+    localStream=await getMic();createPeer(localStream);updateControlUI();
+    const offer=await pc.createOffer();await pc.setLocalDescription(offer);
+    socket.emit("signal",{to:peer,data:{description:pc.localDescription}});
+    setState("Calling… waiting for the other person to accept.");
+   }catch(e){
+    setState(e.name==="NotAllowedError"?"Microphone permission was blocked. Allow microphone access in browser settings.":"Could not start call: "+e.message);
+    cleanup();
+   }finally{$("call").disabled=false;}
+  });
  });
 }
 socket.on("incoming-call",async({from})=>{
