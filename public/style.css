@@ -91,3 +91,20 @@ button:disabled{cursor:not-allowed}
 .board-foot{font-size:9px;color:#9cabc2;margin-top:8px}
 #toggleBoard.active{border-color:#a99aff!important;background:#3a3560!important}
 @media(max-width:600px){.board-top{align-items:flex-start}.board-tools{width:100%}.board-tools button{flex:1;min-height:40px}#boardCanvas{height:250px;touch-action:none}}
+
+/* Live meeting tools */
+.live-tools{margin-top:12px;padding:14px;border:1px solid #34415b;border-radius:15px;background:#121d30}
+.live-tools-head{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-bottom:10px}
+.live-tools-head b{font-size:13px}.live-tools-head span,.poll-card small{font-size:10px;color:#9eabc0}
+.poll-card,.timer-card{padding:12px;border-radius:12px;background:#1a2940;margin-top:8px}
+.poll-card>b{display:block;font-size:13px;margin-bottom:9px}
+.poll-options{display:flex;flex-wrap:wrap;gap:8px}
+.poll-option{padding:9px 13px;border-radius:9px;background:#293a58;color:#fff;border:1px solid #526585}
+.poll-option:active{transform:scale(.98)}
+.poll-card small{display:block;margin-top:10px}
+.timer-card{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.timer-card small{display:block;color:#9eabc0;font-size:9px;letter-spacing:1px}
+.timer-card strong{display:block;font-size:27px;letter-spacing:2px;font-variant-numeric:tabular-nums}
+.timer-card button{padding:8px 12px}
+#raiseHand.active{border-color:#f2c66d!important;background:#4a3c24!important}
+@media(max-width:600px){.live-tools-head{align-items:flex-start}.poll-options{display:grid;grid-template-columns:1fr 1fr}.poll-option{min-height:42px}.timer-card strong{font-size:24px}}
