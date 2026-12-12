@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#10182b"><title>WorldCall</title>
+<meta name="theme-color" content="#10182b"><meta name="description" content="Talk beyond borders with WorldCall."><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg" type="image/svg+xml"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="WorldCall"><title>WorldCall</title>
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
@@ -34,4 +34,5 @@
 <script src="/socket.io/socket.io.js"></script>
 <script src="https://sdk.twilio.com/js/voice/releases/2.11.1/twilio.min.js"></script>
 <script src="/app.js"></script>
+<script>if ("serviceWorker" in navigator) { window.addEventListener("load", () => navigator.serviceWorker.register("/service-worker.js").catch(err => console.error("WorldCall service worker:", err))); }</script>
 </body></html>
