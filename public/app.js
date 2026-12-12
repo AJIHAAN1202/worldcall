@@ -15,7 +15,8 @@ socket.on("connect",()=>{
 socket.on("disconnect",()=>{$("net").textContent="Reconnecting…";});
 function setState(t){$("callState").textContent=t;}
 function showMessage(t){$("authMsg").textContent=t||"";}
-function controls(active){$("hangup").disabled=!active;$("mute").disabled=!active;$("react").disabled=!active;$("shareScreen").disabled=!active||!navigator.mediaDevices?.getDisplayMedia;}
+const isPhone=()=>/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+function controls(active){$("hangup").disabled=!active;$("mute").disabled=!active;$("react").disabled=!active;$("shareScreen").disabled=!active||!screenSender;$("shareScreen").textContent=screenStream?"Stop sharing":(isPhone()&&!navigator.mediaDevices?.getDisplayMedia?"Share camera":"Share screen");}
 function createPeer(stream){
  pc=new RTCPeerConnection(rtcConfig);
  stream.getAudioTracks().forEach(t=>pc.addTrack(t,stream));
@@ -39,7 +40,7 @@ function cleanup(){
  if(localStream){localStream.getTracks().forEach(t=>t.stop());localStream=null;}
  if(screenStream){screenStream.getTracks().forEach(t=>t.stop());screenStream=null;}
  screenSender=null;pageControlGranted=false;pageControlRequested=false;pageControlRequestSent=false;pageControlEnabled=false;updateControlUI();$("remotePointer").classList.add("hidden");$("remoteAudio").srcObject=null;$("remoteVideo").srcObject=null;$("screenSharePanel").classList.add("hidden");
- $("shareScreen").textContent="Share screen";peer=null;incoming=null;controls(false);
+ $("shareScreen").textContent=isPhone()&&!navigator.mediaDevices?.getDisplayMedia?"Share camera":"Share screen";peer=null;incoming=null;controls(false);
 }
 document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{
  mode=b.dataset.mode;document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x===b));
@@ -166,20 +167,42 @@ document.querySelector(".stage").addEventListener("pointermove",e=>{
  socket.emit("page-control-pointer",{to:peer,x:(e.clientX-r.left)/r.width,y:(e.clientY-r.top)/r.height});
 });
 
+async function startCameraShare(){
+ const camera=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1280},height:{ideal:720}},audio:false});
+ const track=camera.getVideoTracks()[0];
+ await screenSender.replaceTrack(track);
+ screenStream=camera;
+ track.onended=()=>{if(screenStream)stopScreenShare();};
+ $("shareScreen").textContent="Stop sharing";
+ $("screenSharePanel").classList.remove("hidden");
+ $("screenSharePanel").querySelector(".screen-share-title").textContent="LIVE CAMERA SHARED WITH YOU";
+ setState("Your phone camera is being shared. This is a camera view, not a phone-screen broadcast.");
+}
 $("shareScreen").onclick=async()=>{
  if(!pc||!peer)return setState("Start a call first.");
  if(pc.connectionState!=="connected")return setState("Wait until the call is fully connected.");
  if(screenStream){await stopScreenShare();return;}
- if(!screenSender)return setState("Screen sharing is not ready. End the call and reconnect.");
+ if(!screenSender)return setState("Video sharing is not ready. End the call and reconnect.");
  try{
-  const chosen=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:{ideal:15,max:30}},audio:false});
-  const track=chosen.getVideoTracks()[0];
-  await screenSender.replaceTrack(track);
-  screenStream=chosen;
-  track.onended=()=>{if(screenStream)stopScreenShare();};
-  $("shareScreen").textContent="Stop sharing";
-  setState("You're sharing your selected screen or window. Stop anytime.");
- }catch(e){setState(e.name==="NotAllowedError"?"Screen sharing was cancelled.":"Screen share error: "+e.message);if(screenStream)screenStream.getTracks().forEach(t=>t.stop());screenStream=null;}
+  if(navigator.mediaDevices?.getDisplayMedia){
+   try{
+    const chosen=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:{ideal:15,max:30}},audio:false});
+    const track=chosen.getVideoTracks()[0];
+    await screenSender.replaceTrack(track);
+    screenStream=chosen;
+    $("screenSharePanel").querySelector(".screen-share-title").textContent="SCREEN SHARED WITH YOU";
+    track.onended=()=>{if(screenStream)stopScreenShare();};
+    $("shareScreen").textContent="Stop sharing";
+    setState("You're sharing your selected screen. Stop anytime.");
+    return;
+   }catch(e){
+    if(e.name==="NotAllowedError"||e.name==="AbortError")throw e;
+    if(!isPhone())throw e;
+   }
+  }
+  if(!isPhone())return setState("This browser doesn't support screen sharing. Try a desktop browser.");
+  await startCameraShare();
+ }catch(e){setState(e.name==="NotAllowedError"||e.name==="AbortError"?"Sharing was cancelled.":e.name==="NotFoundError"?"No camera was found on this device.":"Sharing unavailable: "+e.message);}
 };
 async function stopScreenShare(){
  if(!screenStream)return;
