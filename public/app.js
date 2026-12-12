@@ -16,7 +16,7 @@ socket.on("disconnect",()=>{$("net").textContent="Reconnecting…";});
 function setState(t){$("callState").textContent=t;}
 function showMessage(t){$("authMsg").textContent=t||"";}
 const isPhone=()=>/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
-function controls(active){$("hangup").disabled=!active;$("mute").disabled=!active;$("react").disabled=!active;$("toggleBoard").disabled=!active;$("shareScreen").disabled=!active||!screenSender;$("shareScreen").textContent=screenStream?"Stop sharing":(isPhone()&&!navigator.mediaDevices?.getDisplayMedia?"Share camera":"Share screen");}
+function controls(active){$("hangup").disabled=!active;$("mute").disabled=!active;$("react").disabled=!active;$("toggleBoard").disabled=!active;$("raiseHand").disabled=!active;$("createPoll").disabled=!active;$("focusTimer").disabled=!active;$("shareScreen").disabled=!active||!screenSender;$("shareScreen").textContent=screenStream?"Stop sharing":(isPhone()&&!navigator.mediaDevices?.getDisplayMedia?"Share camera":"Share screen");}
 function createPeer(stream){
  pc=new RTCPeerConnection(rtcConfig);
  stream.getAudioTracks().forEach(t=>pc.addTrack(t,stream));
@@ -36,7 +36,7 @@ function attachPeerHandlers(){
 async function getMic(){return navigator.mediaDevices.getUserMedia({audio:true,video:false});}
 async function flushCandidates(){if(!pc?.remoteDescription)return;for(const c of pendingCandidates.splice(0)){try{await pc.addIceCandidate(c);}catch(e){console.warn(e);}}}
 function cleanup(){
- $("worldBoard").classList.add("hidden");$("toggleBoard").classList.remove("active");
+ stopSharedTimer(false);$("liveTools").classList.add("hidden");$("worldBoard").classList.add("hidden");$("toggleBoard").classList.remove("active");$("raiseHand").classList.remove("active");
  pendingCandidates=[];if(pc){pc.close();pc=null;}
  if(localStream){localStream.getTracks().forEach(t=>t.stop());localStream=null;}
  if(screenStream){screenStream.getTracks().forEach(t=>t.stop());screenStream=null;}
@@ -290,6 +290,93 @@ document.querySelectorAll("[data-reaction]").forEach(btn=>btn.onclick=()=>{
 });
 socket.on("room-reaction",data=>{$("reactionFeed").textContent=(data.name||"Someone")+" reacted "+data.reaction;});
 
+
+
+/* Meeting extras: hand raise, quick polls, and a synchronized focus timer. */
+let handRaised=false,sharedTimerInterval=null,sharedTimerEnd=0;
+function setHandState(raised,who){
+ if(who==="me"){handRaised=raised;$("raiseHand").classList.toggle("active",raised);$("raiseHand").querySelector("small").textContent=raised?"Lower hand":"Raise hand";}
+ $("liveTools").classList.remove("hidden");
+ $("handStatus").textContent=raised?(who==="me"?"Your hand is raised":"The other participant raised a hand"):"No raised hands";
+}
+$("raiseHand").onclick=()=>{
+ if(!peer)return;
+ setHandState(!handRaised,"me");
+ socket.emit("meeting-hand",{to:peer,raised:handRaised});
+};
+socket.on("meeting-hand",({from,raised})=>{
+ if(from!==peer)return;
+ setHandState(!!raised,"peer");
+});
+let activePoll=null;
+$("createPoll").onclick=()=>{
+ if(!peer)return;
+ const question=prompt("What should the poll ask?");if(!question?.trim())return;
+ const raw=prompt("Enter 2–4 options separated by commas (example: Yes, No, Maybe)");if(!raw)return;
+ const options=raw.split(",").map(x=>x.trim()).filter(Boolean).slice(0,4);
+ if(options.length<2)return setState("A poll needs at least two options.");
+ activePoll={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),question:question.trim().slice(0,120),options:options.map(x=>x.slice(0,50)),votes:{}};
+ showPoll(activePoll);
+ socket.emit("meeting-poll",{to:peer,poll:{id:activePoll.id,question:activePoll.question,options:activePoll.options}});
+};
+function showPoll(poll){
+ activePoll={...poll,votes:activePoll?.id===poll.id?activePoll.votes:{}};
+ $("liveTools").classList.remove("hidden");$("pollCard").classList.remove("hidden");
+ $("pollQuestion").textContent=poll.question;$("pollOptions").replaceChildren();
+ poll.options.forEach((option,index)=>{
+  const b=document.createElement("button");b.className="poll-option";b.textContent=option;
+  b.onclick=()=>{if(!peer||!activePoll)return;socket.emit("meeting-poll-vote",{to:peer,pollId:poll.id,index});recordVote(index,"me");};
+  $("pollOptions").append(b);
+ });
+ renderPollResults();
+}
+function recordVote(index,who){
+ if(!activePoll||index<0||index>=activePoll.options.length)return;
+ activePoll.votes[who]=index;renderPollResults();
+}
+function renderPollResults(){
+ if(!activePoll)return;
+ const counts=activePoll.options.map((_,i)=>Object.values(activePoll.votes).filter(v=>v===i).length);
+ $("pollResults").textContent="Votes: "+counts.join(" · ")+"  (option order)";
+}
+socket.on("meeting-poll",({from,poll})=>{
+ if(from!==peer||!poll||!Array.isArray(poll.options)||poll.options.length<2||poll.options.length>4)return;
+ showPoll({id:String(poll.id),question:String(poll.question).slice(0,120),options:poll.options.map(x=>String(x).slice(0,50))});
+});
+socket.on("meeting-poll-vote",({from,pollId,index})=>{
+ if(from!==peer||!activePoll||activePoll.id!==pollId||!Number.isInteger(index))return;
+ recordVote(index,"peer");
+});
+function stopSharedTimer(notify=true){
+ if(sharedTimerInterval)clearInterval(sharedTimerInterval);
+ sharedTimerInterval=null;sharedTimerEnd=0;
+ if($("timerCard"))$("timerCard").classList.add("hidden");
+ if(notify&&peer)socket.emit("meeting-timer-stop",{to:peer});
+}
+function renderTimer(){
+ const remaining=Math.max(0,Math.ceil((sharedTimerEnd-Date.now())/1000));
+ $("timerDisplay").textContent=String(Math.floor(remaining/60)).padStart(2,"0")+":"+String(remaining%60).padStart(2,"0");
+ if(remaining<=0){stopSharedTimer(false);setState("Focus timer complete.");}
+}
+function startSharedTimer(seconds,notify=true){
+ seconds=Math.max(30,Math.min(3600,Math.round(seconds)));
+ stopSharedTimer(false);sharedTimerEnd=Date.now()+seconds*1000;
+ $("liveTools").classList.remove("hidden");$("timerCard").classList.remove("hidden");
+ renderTimer();sharedTimerInterval=setInterval(renderTimer,250);
+ if(notify&&peer)socket.emit("meeting-timer-start",{to:peer,seconds});
+}
+$("focusTimer").onclick=()=>{
+ if(!peer)return;
+ const minutes=Number(prompt("Set a shared focus timer in minutes (1–60):","5"));
+ if(!Number.isFinite(minutes)||minutes<1||minutes>60)return;
+ startSharedTimer(minutes*60,true);
+};
+$("stopTimer").onclick=()=>stopSharedTimer(true);
+socket.on("meeting-timer-start",({from,seconds})=>{
+ if(from!==peer||!Number.isFinite(seconds))return;
+ startSharedTimer(seconds,false);setState("Your partner started a shared focus timer.");
+});
+socket.on("meeting-timer-stop",({from})=>{if(from===peer)stopSharedTimer(false);});
 
 /* WorldBoard: shared, in-app collaborative canvas. It never controls the device or other tabs. */
 const boardCanvas=$("boardCanvas"),boardCtx=boardCanvas.getContext("2d");
