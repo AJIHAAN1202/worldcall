@@ -112,12 +112,38 @@ const contactKey=()=>me?"worldcall_contacts_"+me.number:"worldcall_contacts";
 let contacts=[];
 function renderContacts(){
  const root=$("contactList");root.replaceChildren();
- if(!contacts.length){const p=document.createElement("p");p.className="empty-note";p.textContent="Your saved people will appear here.";root.append(p);return;}
- contacts.forEach(id=>{const row=document.createElement("div");row.className="contact-item";const label=document.createElement("span");label.textContent="◉  "+id;const del=document.createElement("button");del.textContent="×";del.title="Remove contact";del.onclick=()=>{contacts=contacts.filter(x=>x!==id);localStorage.setItem(contactKey(),JSON.stringify(contacts));renderContacts();};row.append(label,del);row.onclick=e=>{if(e.target!==del){$("dial").value=id;$("dial").focus();}};root.append(row);});
+ if(!contacts.length){const p=document.createElement("p");p.className="empty-note";p.textContent="No friends added yet. Enter a WorldCall ID above.";root.append(p);return;}
+ contacts.forEach(item=>{
+  const id=typeof item==="string"?item:item.number;
+  const name=typeof item==="string"?id:(item.name||id);
+  const row=document.createElement("div");row.className="contact-item";
+  const label=document.createElement("span");label.textContent="◉  "+name+(name!==id?" · "+id:"");
+  const call=document.createElement("button");call.textContent="Call";call.title="Call this friend";
+  call.onclick=()=>{$("dial").value=id;startCall(id);};
+  const del=document.createElement("button");del.textContent="×";del.title="Remove friend";
+  del.onclick=()=>{contacts=contacts.filter(x=>(typeof x==="string"?x:x.number)!==id);localStorage.setItem(contactKey(),JSON.stringify(contacts));renderContacts();};
+  row.append(label,call,del);root.append(row);
+ });
 }
 function loadContacts(){try{contacts=JSON.parse(localStorage.getItem(contactKey())||"[]");if(!Array.isArray(contacts))contacts=[];}catch(e){contacts=[];}renderContacts();}
-$("saveContact").onclick=()=>{const id=$("contactId").value.trim();if(!/^\d{8}$/.test(id)||id===me?.number)return setState("Enter another person's valid 8-digit WorldCall ID.");if(!contacts.includes(id)){contacts.push(id);localStorage.setItem(contactKey(),JSON.stringify(contacts));renderContacts();}$("contactId").value="";};
-$("addContact").onclick=()=>{$("contactId").focus();};
+function addFriend(){
+ const id=$("contactId").value.trim();
+ if(!/^\d{8}$/.test(id))return setState("Enter a valid 8-digit WorldCall ID first.");
+ if(id===me?.number)return setState("You cannot add yourself as a friend.");
+ if(contacts.some(x=>(typeof x==="string"?x:x.number)===id)){ $("contactId").value="";return setState("This person is already in your contacts.");}
+ setState("Checking WorldCall ID…");$("saveContact").disabled=true;$("addContact").disabled=true;
+ socket.timeout(8000).emit("lookup-user",{number:id},(err,result)=>{
+  $("saveContact").disabled=false;$("addContact").disabled=false;
+  if(err)return setState("WorldCall server did not respond. Try again.");
+  if(!result?.ok)return setState(result?.error||"Could not find that WorldCall ID.");
+  contacts.push({number:id,name:result.user.name});
+  localStorage.setItem(contactKey(),JSON.stringify(contacts));renderContacts();
+  $("contactId").value="";setState("Friend added: "+result.user.name);
+ });
+}
+$("saveContact").onclick=addFriend;
+$("addContact").onclick=()=>{$("contactId").focus();$("contactId").scrollIntoView({behavior:"smooth",block:"center"});setState("Enter your friend's 8-digit WorldCall ID, then press Add.");};
+$("contactId").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();addFriend();}});
 function appendChatMessage(msg){
  const root=$("chatMessages");const empty=root.querySelector(".chat-empty");if(empty)empty.remove();
  const bubble=document.createElement("div");bubble.className="chat-bubble"+(msg.from===me?.number?" mine":"");
