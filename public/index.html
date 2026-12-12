@@ -1,39 +1,42 @@
 <!doctype html>
-<html lang="en">
-<head>
+<html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#10182b"><meta name="description" content="Talk beyond borders with WorldCall."><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg" type="image/svg+xml"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="WorldCall"><title>WorldCall</title>
-<link rel="stylesheet" href="/style.css">
-</head>
-<body>
+<meta name="theme-color" content="#090d18"><meta name="description" content="WorldCall — your space to meet, talk and create.">
+<link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg" type="image/svg+xml">
+<title>WorldCall — Meet beyond borders</title><link rel="stylesheet" href="/style.css">
+</head><body>
+<div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
 <main class="shell">
-<header><div class="mark">W<span>●</span></div><div><b>WorldCall</b><small>Talk beyond borders</small></div><span id="net" class="status">Connecting…</span></header>
-<section id="auth" class="panel">
-<div class="eyebrow">YOUR PERSONAL CALLING SPACE</div><h1>Calls made simple.</h1>
-<p class="muted">Create a WorldCall number and call another signed-in user over the internet.</p>
+<header class="topbar"><div class="brand-mark">W<span>✦</span></div><div class="brand-copy"><b>WorldCall</b><small>MEET BEYOND BORDERS</small></div><div class="top-spacer"></div><span class="live-pill"><i></i><span id="net">Connecting…</span></span></header>
+<section id="auth" class="auth-wrap">
+<div class="auth-visual"><div class="eyebrow">YOUR WORLD. ONE ROOM.</div><h1>Good conversations<br><em>start here.</em></h1><p>A calmer, brighter place for calls, collaboration and catching up.</p><div class="orbital"><div class="orbit orbit-a"></div><div class="orbit orbit-b"></div><div class="orbit-core">W</div><span class="orbit-dot dot-a">✦</span><span class="orbit-dot dot-b">●</span><span class="orbit-dot dot-c">✧</span></div></div>
+<div class="auth-card panel"><div class="eyebrow">WELCOME TO WORLDCALL</div><h2>Your space is waiting.</h2><p class="muted">Create an account or sign in to enter your meeting space.</p>
 <div class="tabs"><button class="tab active" data-mode="register">Create account</button><button class="tab" data-mode="login">Log in</button></div>
-<form id="authForm">
-<label id="nameLabel">Your name</label><input id="name" placeholder="e.g. Alex" autocomplete="name">
-<label id="numberLabel" class="hidden">WorldCall number</label><input id="number" class="hidden" placeholder="8-digit number" inputmode="numeric">
+<form id="authForm"><label id="nameLabel">Display name</label><input id="name" placeholder="What should people call you?" autocomplete="name">
+<label id="numberLabel" class="hidden">WorldCall ID</label><input id="number" class="hidden" placeholder="Your 8-digit ID" inputmode="numeric">
 <label>Password</label><input id="password" type="password" minlength="8" placeholder="At least 8 characters" required>
-<button class="primary" type="submit" id="authSubmit">Create my number</button>
-</form><p id="authMsg" class="message"></p>
+<button class="primary full" type="submit" id="authSubmit">Create my space <span>↗</span></button></form><p id="authMsg" class="message"></p><div class="secure-note">✦ Private space · Only connect with people you trust</div></div>
 </section>
-<section id="app" class="panel hidden">
-<div class="eyebrow">YOUR WORLDCall ID</div><h1 id="welcome">Hello!</h1>
-<div class="my-number"><small>Your WorldCall number</small><strong id="myNumber">—</strong><button id="copy" class="secondary">Copy</button></div>
-<div class="callbox"><label for="dial">Call a WorldCall number</label><div class="dialrow"><input id="dial" inputmode="numeric" placeholder="Enter 8-digit number"><button id="call" class="primary">Call</button></div></div>
-<div class="callbox pstn"><label for="phone">Call an ordinary phone number</label><div class="dialrow"><input id="phone" inputmode="tel" placeholder="+ country code and number"><button id="pstn" class="secondary">Phone call</button></div><p id="pstnInfo" class="hint">Requires a configured paid telecom provider and verified caller ID.</p></div>
-<div id="callState" class="callstate">You are ready to call.</div>
-<div id="screenSharePanel" class="screen-share hidden"><div class="screen-share-title">Shared screen</div><video id="remoteVideo" autoplay playsinline></video><p class="hint">Only view content the other person has chosen to share. WorldCall does not provide remote control.</p></div>
-<div class="actions"><button id="mute" class="secondary" disabled>Mute</button><button id="shareScreen" class="secondary" disabled>Share screen</button><button id="hangup" class="danger" disabled>End call</button><button id="logout" class="secondary">Log out</button></div>
-<p class="hint">Keep this page open while waiting for calls. Allow microphone access when your browser asks.</p>
+<section id="app" class="workspace hidden">
+<aside class="side-panel panel"><div class="profile-row"><div class="avatar avatar-me">✦</div><div class="profile-meta"><b id="welcome">Welcome</b><small>YOUR WORLDCALL ID</small></div></div>
+<div class="id-card"><small>Your personal ID</small><strong id="myNumber">—</strong><button id="copy" class="copy-btn" title="Copy ID">▢</button></div>
+<div class="side-heading">YOUR SPACE <span>✧</span></div><div class="nav-item active"><span>◈</span> Meeting room</div><div class="nav-item"><span>♡</span> Contacts <small>saved here</small></div>
+<div class="side-heading contact-heading">CONTACTS <button id="addContact" class="tiny-add">+</button></div><div class="add-contact-row"><input id="contactId" placeholder="Add WorldCall ID" inputmode="numeric"><button id="saveContact">Add</button></div><div id="contactList" class="contact-list"><p class="empty-note">Your saved people will appear here.</p></div>
+<div class="side-bottom"><div class="ai-mini"><span>✧</span><div><b>WorldCall AI</b><small>Meeting helper · coming soon</small></div></div><button id="logout" class="logout-btn">↪ Sign out</button></div>
+</aside>
+<section class="meeting-area"><div class="meeting-top"><div><div class="eyebrow">YOUR PERSONAL MEETING SPACE</div><h1>Make it a good one<span> ✦</span></h1><p>Bring your people together, wherever they are.</p></div><div class="room-tag"><i></i> PRIVATE ROOM</div></div>
+<div class="room-card"><div class="room-toolbar"><div><span class="room-icon">◉</span><b>Live room</b><small id="callState">Ready when you are</small></div><span class="room-lock">⌑ End-to-end connection</span></div>
+<div class="stage"><div class="stage-glow"></div><div class="stage-content" id="stageWelcome"><div class="stage-emblem">W<span>✦</span></div><h2>Your room, your people.</h2><p>Start a call with a WorldCall ID to bring someone in.</p><div class="invite-row"><input id="dial" inputmode="numeric" placeholder="Enter an 8-digit WorldCall ID"><button id="call" class="primary">Start meeting ↗</button></div></div>
+<div id="screenSharePanel" class="screen-share hidden"><div class="screen-share-title">SCREEN SHARED WITH YOU</div><video id="remoteVideo" autoplay playsinline></video></div><div class="stage-caption">WORLDCall · A SPACE TO CONNECT</div></div>
+<div class="room-controls"><button id="mute" class="control-btn" disabled><span>♩</span><small>Mute</small></button><button id="shareScreen" class="control-btn" disabled><span>▣</span><small>Share screen</small></button><button id="react" class="control-btn" disabled><span>✧</span><small>React</small></button><button id="hangup" class="end-btn" disabled>End meeting</button></div>
+<div id="reactionTray" class="reaction-tray hidden"><button data-reaction="👏">👏</button><button data-reaction="❤️">❤️</button><button data-reaction="😂">😂</button><button data-reaction="👍">👍</button><button data-reaction="🎉">🎉</button><button data-reaction="✨">✨</button></div><div id="reactionFeed" class="reaction-feed"></div></div>
+<div class="feature-strip"><div><span>✦</span><b>Stay in sync</b><small>Voice and screen sharing</small></div><div><span>⌁</span><b>Keep the flow</b><small>Chat while you talk</small></div><div><span>♡</span><b>Your people</b><small>Save favourite contacts</small></div></div>
 </section>
-<footer>WorldCall prototype · Use only with people you know and trust.</footer>
+<aside class="chat-panel panel"><div class="chat-head"><div><div class="eyebrow">THE CONVERSATION</div><h2>Room chat</h2></div><span class="chat-status">● LIVE</span></div><div id="chatMessages" class="chat-messages"><div class="chat-empty"><div>✧</div><b>Say hello.</b><p>Messages sent during your call will show up here.</p></div></div><div class="chat-compose"><textarea id="chatInput" rows="2" placeholder="Write a message…"></textarea><div class="chat-compose-bottom"><small>Be kind. Keep it human.</small><button id="sendChat" aria-label="Send message">↑</button></div></div><div class="chat-foot">Messages are live during the current session.</div></aside>
+</section>
+<footer class="page-footer">WorldCall prototype · Built for better conversations</footer>
 </main>
 <audio id="remoteAudio" autoplay></audio>
-<script src="/socket.io/socket.io.js"></script>
-<script src="https://sdk.twilio.com/js/voice/releases/2.11.1/twilio.min.js"></script>
-<script src="/app.js"></script>
-<script>if ("serviceWorker" in navigator) { window.addEventListener("load", () => navigator.serviceWorker.register("/service-worker.js").catch(err => console.error("WorldCall service worker:", err))); }</script>
+<script src="/socket.io/socket.io.js"></script><script src="/app.js"></script>
+<script>if("serviceWorker"in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/service-worker.js").catch(console.error));}</script>
 </body></html>
