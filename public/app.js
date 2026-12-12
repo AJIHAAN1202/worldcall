@@ -39,10 +39,7 @@ $("authForm").onsubmit=e=>{
   $("welcome").textContent="Welcome, "+me.name;$("myNumber").textContent=me.number;checkPstn();
  });
 };
-async function checkPstn(){
- const r=await fetch("/api/config").then(x=>x.json()).catch(()=>({pstnReady:false}));
- $("pstn").disabled=!r.pstnReady;$("pstnInfo").textContent=r.pstnReady?"Provider configured. International calling may incur charges.":"Ordinary phone calls need a separately configured paid telecom provider.";
-}
+
 $("copy").onclick=()=>navigator.clipboard?.writeText(me.number);
 $("call").onclick=()=>startCall($("dial").value.trim());
 async function startCall(to){
@@ -97,7 +94,6 @@ async function stopScreenShare(){
  setState("Screen sharing stopped.");
 }
 $("mute").onclick=()=>{muted=!muted;localStream?.getAudioTracks().forEach(t=>t.enabled=!muted);$("mute").textContent=muted?"Unmute":"Mute";};
-$("pstn").onclick=()=>setState("Ordinary phone calling is not configured on this prototype.");
 
 const contactKey=()=>me?"worldcall_contacts_"+me.number:"worldcall_contacts";
 let contacts=[];
