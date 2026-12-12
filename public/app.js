@@ -171,7 +171,9 @@ $("revokeControl").onclick=()=>{
 };
 socket.on("page-control-request",({from})=>{
  if(from!==peer||!pc||pc.connectionState!=="connected")return;
- pageControlRequested=true;updateControlUI();setState("Incoming page-access request. Approve or decline in the Screen Access panel.");
+ pageControlRequested=true;updateControlUI();
+ $("controlPanel").scrollIntoView({behavior:"smooth",block:"center"});
+ setState("Incoming page-access request. Approve or decline in the Screen Access panel.");
 });
 socket.on("page-control-response",({from,approved})=>{
  if(from!==peer)return;
