@@ -79,3 +79,15 @@ button:disabled{cursor:not-allowed}
  button{touch-action:manipulation}
  .stage .remote-pointer{font-size:30px}
 }
+
+/* Shared WorldBoard */
+.world-board{margin-top:14px;padding:12px;border:1px solid #3c4b68;border-radius:16px;background:linear-gradient(145deg,#17243a,#101827)}
+.board-top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+.board-top b,.board-top small{display:block}.board-top b{font-size:14px}.board-top small{font-size:10px;color:#9cabc2;margin-top:3px}
+.board-tools{display:flex;align-items:center;gap:7px;flex-wrap:wrap}.board-tools label{font-size:10px;color:#cbd5e5;display:flex;align-items:center;gap:5px}
+.board-tools input{width:32px;height:30px;padding:2px;border:0;background:transparent}
+.board-tools button{padding:8px 10px;border-radius:8px;font-size:10px}
+#boardCanvas{display:block;width:100%;height:300px;background:#f8f9ff;border-radius:10px;touch-action:none;cursor:crosshair}
+.board-foot{font-size:9px;color:#9cabc2;margin-top:8px}
+#toggleBoard.active{border-color:#a99aff!important;background:#3a3560!important}
+@media(max-width:600px){.board-top{align-items:flex-start}.board-tools{width:100%}.board-tools button{flex:1;min-height:40px}#boardCanvas{height:250px;touch-action:none}}
