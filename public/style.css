@@ -44,3 +44,38 @@ button:disabled{cursor:not-allowed}
 .stage .remote-pointer{position:absolute;z-index:8;left:50%;top:50%;pointer-events:none;color:#b7ffdf;font-size:24px;text-shadow:0 2px 10px #000,0 0 12px #49d6a5;transform:translate(-35%,-35%)}
 
 .screen-share-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}.screen-share-head .screen-share-title{margin:0}.screen-fullscreen{padding:7px 10px;font-size:10px}.screen-share:fullscreen{background:#050914;padding:18px;display:flex;flex-direction:column;justify-content:center}.screen-share:fullscreen video{width:100%;height:calc(100vh - 65px);max-height:none;object-fit:contain}
+
+/* Mobile meeting usability */
+@media(max-width:600px){
+ body{overflow-x:hidden}
+ .shell{padding:12px}
+ .topbar{gap:8px}
+ .brand-copy small{font-size:8px}
+ .meeting-top h1{font-size:24px}
+ .room-card{padding:10px;border-radius:16px}
+ .room-toolbar{align-items:flex-start}
+ .room-lock{max-width:115px;text-align:right;line-height:1.4}
+ .stage{min-height:300px}
+ .stage-content{padding:22px 12px}
+ .stage-content h2{font-size:19px}
+ .invite-row{gap:10px}
+ .invite-row input,.invite-row button{min-height:46px;font-size:14px}
+ .room-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+ .control-btn{min-width:0;width:100%;min-height:64px;padding:8px 4px}
+ .end-btn{grid-column:1/-1;width:100%;min-height:46px}
+ .control-panel{padding:11px;align-items:stretch}
+ .control-actions{display:grid;grid-template-columns:1fr 1fr}
+ .control-actions button{min-height:42px}
+ .screen-share{padding:8px}
+ .screen-share video{max-height:55vh;min-height:150px}
+ .screen-fullscreen{min-height:38px}
+ .chat-panel{min-height:300px}
+ .chat-messages{min-height:120px;max-height:34vh}
+ .chat-compose textarea{font-size:16px}
+ input,textarea{font-size:16px!important}
+ .side-panel{padding:14px}
+}
+@media(hover:none) and (pointer:coarse){
+ button{touch-action:manipulation}
+ .stage .remote-pointer{font-size:30px}
+}
