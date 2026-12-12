@@ -56,7 +56,7 @@ socket.on("incoming-call",async({from})=>{
  try{
   localStream=await getMic(); pc=new RTCPeerConnection(rtcConfig);
   localStream.getTracks().forEach(t=>pc.addTrack(t,localStream));
-  pc.ontrack=e=>$("remoteAudio").srcObject=e.streams[0];
+  pc.ontrack=e=>{if(e.track.kind==="video"){$("remoteVideo").srcObject=e.streams[0];$("screenSharePanel").classList.remove("hidden");}else $("remoteAudio").srcObject=e.streams[0];};
   pc.onicecandidate=e=>{if(e.candidate)socket.emit("signal",{to:peer,data:{candidate:e.candidate}})};
   controls(true);setState("Connecting…");
  }catch(e){setState("Microphone permission is needed: "+e.message);cleanup();}
@@ -70,7 +70,7 @@ socket.on("signal",async({from,data})=>{
    if(data.description.type==="offer"&&!pc){
     localStream=await getMic();pc=new RTCPeerConnection(rtcConfig);
     localStream.getTracks().forEach(t=>pc.addTrack(t,localStream));
-    pc.ontrack=e=>$("remoteAudio").srcObject=e.streams[0];
+    pc.ontrack=e=>{if(e.track.kind==="video"){$("remoteVideo").srcObject=e.streams[0];$("screenSharePanel").classList.remove("hidden");}else $("remoteAudio").srcObject=e.streams[0];};
     pc.onicecandidate=e=>{if(e.candidate)socket.emit("signal",{to:peer,data:{candidate:e.candidate}})};
    }
    await pc.setRemoteDescription(data.description);
