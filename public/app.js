@@ -1,6 +1,6 @@
 const socket=io();
 const $=id=>document.getElementById(id);
-let mode="register", me=null, peer=null, pc=null, localStream=null, incoming=null, muted=false, twilioDevice=null, twilioCall=null;
+let mode="register", me=null, peer=null, pc=null, localStream=null, screenStream=null, screenSender=null, incoming=null, muted=false, twilioDevice=null, twilioCall=null;
 const rtcConfig={iceServers:[{urls:"stun:stun.l.google.com:19302"}]};
 socket.on("connect",()=>$("net").textContent="Connected");
 socket.on("disconnect",()=>$("net").textContent="Reconnecting…");
@@ -30,7 +30,7 @@ $("copy").onclick=()=>navigator.clipboard?.writeText(me.number);
 $("call").onclick=()=>startCall($("dial").value.trim());
 async function getMic(){return await navigator.mediaDevices.getUserMedia({audio:true,video:false});}
 function setState(t){$("callState").textContent=t;}
-function controls(active){$("hangup").disabled=!active;$("mute").disabled=!active;}
+function controls(active){$("hangup").disabled=!active;$("mute").disabled=!active;$("shareScreen").disabled=!active||!navigator.mediaDevices?.getDisplayMedia;}
 async function startCall(to){
  if(!/^\d{8}$/.test(to))return setState("Enter a valid 8-digit WorldCall number.");
  peer=to; setState("Calling "+to+"…");
@@ -39,7 +39,7 @@ async function startCall(to){
   try{
    localStream=await getMic(); pc=new RTCPeerConnection(rtcConfig);
    localStream.getTracks().forEach(t=>pc.addTrack(t,localStream));
-   pc.ontrack=e=>$("remoteAudio").srcObject=e.streams[0];
+   pc.ontrack=e=>{if(e.track.kind==="video"){$("remoteVideo").srcObject=e.streams[0];$("screenSharePanel").classList.remove("hidden");}else $("remoteAudio").srcObject=e.streams[0];};
    pc.onicecandidate=e=>{if(e.candidate)socket.emit("signal",{to:peer,data:{candidate:e.candidate}})};
    const offer=await pc.createOffer(); await pc.setLocalDescription(offer);
    socket.emit("signal",{to:peer,data:{description:pc.localDescription}});
@@ -84,10 +84,12 @@ socket.on("signal",async({from,data})=>{
 socket.on("peer-hangup",()=>{setState("The other person ended the call.");cleanup();});
 socket.on("session-ended",()=>{alert("Your account was signed in on another device.");location.reload();});
 function cleanup(){
- if(pc){pc.close();pc=null;} if(localStream){localStream.getTracks().forEach(t=>t.stop());localStream=null;}
- $("remoteAudio").srcObject=null;peer=null;incoming=null;controls(false);
+ if(pc){pc.close();pc=null;} if(localStream){localStream.getTracks().forEach(t=>t.stop());localStream=null;} if(screenStream){screenStream.getTracks().forEach(t=>t.stop());screenStream=null;} screenSender=null;
+ $("remoteAudio").srcObject=null;$("remoteVideo").srcObject=null;$("screenSharePanel").classList.add("hidden");$("shareScreen").textContent="Share screen";peer=null;incoming=null;controls(false);
 }
 $("hangup").onclick=()=>{if(peer)socket.emit("hangup",{to:peer});if(twilioCall)twilioCall.disconnect();cleanup();setState("Call ended.");};
+$("shareScreen").onclick=async()=>{if(!pc||!peer)return setState("Start a WorldCall first.");if(screenStream){await stopScreenShare();return;}try{screenStream=await navigator.mediaDevices.getDisplayMedia({video:true,audio:false});const track=screenStream.getVideoTracks()[0];screenSender=pc.addTrack(track,screenStream);track.onended=()=>{if(screenStream)stopScreenShare();};const offer=await pc.createOffer();await pc.setLocalDescription(offer);socket.emit("signal",{to:peer,data:{description:pc.localDescription}});$("shareScreen").textContent="Stop sharing";setState("Sharing your screen. You can stop at any time.");}catch(e){if(e.name==="NotAllowedError")setState("Screen sharing was cancelled.");else setState("Could not share screen: "+e.message);if(screenStream){screenStream.getTracks().forEach(t=>t.stop());screenStream=null;}screenSender=null;}};
+async function stopScreenShare(){if(!screenStream)return;if(screenSender&&pc){try{pc.removeTrack(screenSender);}catch(_){}screenSender=null;}screenStream.getTracks().forEach(t=>t.stop());screenStream=null;$("shareScreen").textContent="Share screen";if(pc&&peer){try{const offer=await pc.createOffer();await pc.setLocalDescription(offer);socket.emit("signal",{to:peer,data:{description:pc.localDescription}});}catch(e){setState("Screen sharing stopped; reconnect if video remains visible.");}}else $("screenSharePanel").classList.add("hidden");setState("Screen sharing stopped.");}
 $("mute").onclick=()=>{muted=!muted;if(localStream)localStream.getAudioTracks().forEach(t=>t.enabled=!muted);$("mute").textContent=muted?"Unmute":"Mute";};
 $("pstn").onclick=async()=>{
  const to=$("phone").value.trim();
