@@ -108,3 +108,28 @@ button:disabled{cursor:not-allowed}
 .timer-card button{padding:8px 12px}
 #raiseHand.active{border-color:#f2c66d!important;background:#4a3c24!important}
 @media(max-width:600px){.live-tools-head{align-items:flex-start}.poll-options{display:grid;grid-template-columns:1fr 1fr}.poll-option{min-height:42px}.timer-card strong{font-size:24px}}
+\n
+/* Room personalisation and focus-mode interface */
+.room-personalise{margin-top:13px;padding:14px;border:1px solid #34435c;border-radius:15px;background:linear-gradient(145deg,#18253a,#111b2c)}
+.personalise-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}
+.personalise-head b,.personalise-head small{display:block}.personalise-head b{font-size:12px}.personalise-head small{font-size:9px;color:#95a4bc;margin-top:4px}
+.personalise-head button,.personalise-actions button{font-size:10px;padding:9px 11px}
+.personalise-grid{display:grid;grid-template-columns:1fr 1fr 1.4fr;gap:9px}
+.personalise-grid label{font-size:9px;color:#aebbd0;margin:0}
+.personalise-grid select{display:block;width:100%;margin-top:6px;padding:10px 9px;border:1px solid #34445e;border-radius:9px;background:#0d1727;color:#edf2fb;font:11px 'DM Sans'}
+.personalise-grid input{display:block;margin-top:6px;padding:10px 9px;font-size:11px}
+.personalise-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:11px}
+.low-data-setting{display:flex;align-items:center;gap:6px;margin:0 0 0 auto;font-size:10px;color:#b5c2d6}
+.low-data-setting input{width:15px;height:15px;margin:0;accent-color:#9b8cff}
+.personalise-message{min-height:13px;margin:9px 0 0;color:#94a5bf;font-size:9px}
+body[data-room-theme="sunset"] .room-card{border-color:#76506a}
+body[data-room-theme="forest"] .room-card{border-color:#3d776a}
+body[data-room-theme="midnight"] .room-card{border-color:#53617c}
+body[data-stage-background="dawn"] .stage{background:radial-gradient(ellipse at 50% 42%,#654a67 0,#302d4c 45%,#171b2d 80%)}
+body[data-stage-background="ocean"] .stage{background:radial-gradient(ellipse at 50% 42%,#1e6570 0,#18364b 45%,#101827 80%)}
+body[data-stage-background="citrus"] .stage{background:radial-gradient(ellipse at 50% 42%,#765c39 0,#3e3440 45%,#101827 80%)}
+body[data-stage-background="default"] .stage{background:radial-gradient(ellipse at 50% 42%,#29345b 0,#18243b 37%,#101827 75%)}
+body.focus-mode .side-panel,body.focus-mode .chat-panel,body.focus-mode .feature-strip{display:none!important}
+body.focus-mode .workspace{grid-template-columns:minmax(0,1fr)}
+body.focus-mode .meeting-area{max-width:1100px;margin:auto;width:100%}
+@media(max-width:760px){.personalise-grid{grid-template-columns:1fr 1fr}.personalise-grid .status-setting{grid-column:1/-1}.personalise-head{align-items:flex-start;flex-wrap:wrap}.low-data-setting{margin-left:0;width:100%}}
