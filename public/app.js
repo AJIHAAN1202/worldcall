@@ -36,7 +36,11 @@ function attachPeerHandlers(){
 async function getMic(){return navigator.mediaDevices.getUserMedia({audio:true,video:false});}
 async function flushCandidates(){if(!pc?.remoteDescription)return;for(const c of pendingCandidates.splice(0)){try{await pc.addIceCandidate(c);}catch(e){console.warn(e);}}}
 function cleanup(){
- stopSharedTimer(false);$("liveTools").classList.add("hidden");$("worldBoard").classList.add("hidden");$("toggleBoard").classList.remove("active");$("raiseHand").classList.remove("active");
+ if(peer&&sharedTimerInterval)socket.emit("meeting-timer-stop",{to:peer});
+ stopSharedTimer(false);activePoll=null;handRaised=false;
+ $("raiseHand").classList.remove("active");$("raiseHand").querySelector("small").textContent="Raise hand";
+ $("handStatus").textContent="No raised hands";$("pollCard").classList.add("hidden");
+ $("liveTools").classList.add("hidden");$("worldBoard").classList.add("hidden");$("toggleBoard").classList.remove("active");$("raiseHand").classList.remove("active");
  pendingCandidates=[];if(pc){pc.close();pc=null;}
  if(localStream){localStream.getTracks().forEach(t=>t.stop());localStream=null;}
  if(screenStream){screenStream.getTracks().forEach(t=>t.stop());screenStream=null;}
