@@ -1,6 +1,7 @@
 const socket=io();
 const $=id=>document.getElementById(id);
 let mode="register",me=null,authPassword=null,peer=null,pc=null,localStream=null,screenStream=null,screenSender=null,incoming=null,muted=false,pendingCandidates=[];
+let pageControlGranted=false,pageControlRequested=false,pageControlEnabled=false,controlPointerTimer=0;
 const rtcConfig={iceServers:[{urls:"stun:stun.l.google.com:19302"}]};
 socket.on("connect",()=>{
  $("net").textContent="Online";
@@ -30,7 +31,7 @@ function cleanup(){
  pendingCandidates=[];if(pc){pc.close();pc=null;}
  if(localStream){localStream.getTracks().forEach(t=>t.stop());localStream=null;}
  if(screenStream){screenStream.getTracks().forEach(t=>t.stop());screenStream=null;}
- screenSender=null;$("remoteAudio").srcObject=null;$("remoteVideo").srcObject=null;$("screenSharePanel").classList.add("hidden");
+ screenSender=null;pageControlGranted=false;pageControlRequested=false;pageControlEnabled=false;updateControlUI();$("remoteAudio").srcObject=null;$("remoteVideo").srcObject=null;$("screenSharePanel").classList.add("hidden");
  $("shareScreen").textContent="Share screen";peer=null;incoming=null;controls(false);
 }
 document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{
@@ -96,6 +97,69 @@ socket.on("signal",async({from,data})=>{
 socket.on("peer-hangup",()=>{setState("The other person ended the call.");cleanup();});
 socket.on("session-ended",()=>{alert("This account was signed in on another device.");location.reload();});
 $("hangup").onclick=()=>{if(peer)socket.emit("hangup",{to:peer});cleanup();setState("Call ended.");};
+
+function updateControlUI(){
+ const active=!!peer;
+ $("controlPanel").classList.toggle("hidden",!active);
+ $("requestControl").classList.toggle("hidden",pageControlGranted||pageControlEnabled);
+ $("requestControl").disabled=pageControlRequested;
+ $("requestControl").textContent=pageControlRequested?"Request sent…":"Request page control";
+ $("approveControl").classList.toggle("hidden",!pageControlRequested);
+ $("denyControl").classList.toggle("hidden",!pageControlRequested);
+ $("revokeControl").classList.toggle("hidden",!pageControlEnabled);
+ $("controlStatus").textContent=pageControlEnabled?"You approved page-pointer access. Revoke it any time.":pageControlGranted?"Page pointer access granted. Move over the meeting stage to show your pointer.":pageControlRequested?"The other person asked to point on your meeting page. Approve only if you trust them.":"Control is off. This only shares a pointer inside WorldCall—not your desktop.";
+}
+$("requestControl").onclick=()=>{
+ if(!peer||!socket.connected)return setState("Join a call first.");
+ pageControlGranted=false;pageControlRequested=true;updateControlUI();
+ socket.emit("page-control-request",{to:peer});
+ setState("Page control request sent. Wait for approval.");
+};
+$("approveControl").onclick=()=>{
+ if(!peer||!pageControlRequested)return;
+ pageControlEnabled=true;pageControlRequested=false;updateControlUI();
+ socket.emit("page-control-response",{to:peer,approved:true});
+ setState("Page pointer access approved. Revoke it whenever you want.");
+};
+$("denyControl").onclick=()=>{
+ if(!peer)return;pageControlRequested=false;updateControlUI();
+ socket.emit("page-control-response",{to:peer,approved:false});
+ setState("Page control request declined.");
+};
+$("revokeControl").onclick=()=>{
+ if(!peer)return;pageControlEnabled=false;pageControlGranted=false;updateControlUI();
+ socket.emit("page-control-revoke",{to:peer});
+ setState("Page control access revoked.");
+};
+socket.on("page-control-request",({from})=>{
+ if(from!==peer)return;
+ pageControlRequested=true;updateControlUI();setState("The other person is requesting page-pointer access.");
+});
+socket.on("page-control-response",({from,approved})=>{
+ if(from!==peer)return;
+ pageControlRequested=false;pageControlGranted=!!approved;updateControlUI();
+ setState(approved?"Your page-pointer request was approved. Move over the meeting stage.":"Your page-pointer request was declined.");
+});
+socket.on("page-control-revoke",({from})=>{
+ if(from!==peer)return;
+ pageControlGranted=false;pageControlRequested=false;updateControlUI();$("remotePointer").classList.add("hidden");
+ setState("The other person revoked page-pointer access.");
+});
+socket.on("page-control-pointer",({from,x,y})=>{
+ if(from!==peer||!pageControlEnabled)return;
+ const stage=document.querySelector(".stage"),marker=$("remotePointer");
+ const rect=stage.getBoundingClientRect();
+ marker.style.left=(Math.max(0,Math.min(1,x))*rect.width)+"px";
+ marker.style.top=(Math.max(0,Math.min(1,y))*rect.height)+"px";
+ marker.classList.remove("hidden");
+ clearTimeout(controlPointerTimer);controlPointerTimer=setTimeout(()=>marker.classList.add("hidden"),1300);
+});
+document.querySelector(".stage").addEventListener("pointermove",e=>{
+ if(!pageControlGranted||!peer||!socket.connected)return;
+ const r=e.currentTarget.getBoundingClientRect();
+ socket.emit("page-control-pointer",{to:peer,x:(e.clientX-r.left)/r.width,y:(e.clientY-r.top)/r.height});
+});
+
 $("shareScreen").onclick=async()=>{
  if(!pc||!peer)return setState("Start a call first.");
  if(pc.connectionState!=="connected"||pc.signalingState!=="stable")return setState("Wait until the call is fully connected.");
