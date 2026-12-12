@@ -1,0 +1,36 @@
+# WorldCall
+
+WorldCall is a starter web app for browser-to-browser voice calls, with an optional, separately configured ordinary-phone calling integration.
+
+## What works in this starter
+- Create an account and receive an automatically generated 8-digit WorldCall ID.
+- Log in using that ID and password.
+- Call another online WorldCall user with browser microphone audio.
+- Incoming-call prompt, mute, hang up.
+- Responsive layout for laptop and phone browsers.
+
+## Important limitations
+- This is a prototype, not a deployed public service. The account store is in server memory and resets whenever the server restarts.
+- WebRTC uses a public STUN server only. Some networks need a TURN relay for reliable calls.
+- Ordinary mobile/landline calling is NOT active until a telecom provider is configured. It costs money, requires a provider-issued phone number and compliant account setup. A parent/guardian or other authorized adult should own and configure that provider account and review any charges.
+- Do not use this prototype for emergency calls. It does not support emergency services.
+- Before public launch, add a persistent database, secure authentication, rate limits, abuse reporting/blocking, privacy policy, HTTPS, TURN, and security review.
+
+## Run locally
+1. Install Node.js 18 or newer.
+2. In this folder run `npm install`.
+3. Run `npm start`.
+4. Open `http://localhost:3000`.
+
+For a two-device test, both devices must reach the same hosted server. `localhost` on the phone is the phone itself, not the laptop. Use HTTPS hosting for microphone access on phones and browsers.
+
+## Enable ordinary phone calls (adult-managed setup)
+This project includes a Twilio Programmable Voice integration point. It is intentionally disabled until configured.
+1. An authorized adult creates and funds a provider account and obtains a voice-capable number.
+2. Configure a TwiML Voice Application with its Voice URL set to `https://YOUR-HTTPS-DOMAIN/voice/outbound`.
+3. Copy `.env.example` to `.env` and fill the provider credentials and app/number values from the provider console.
+4. Keep `.env` private. Never commit it to Git or send it in chat.
+5. Deploy the server to HTTPS and check `/api/config` reports `pstnReady: true`.
+6. Check local calling rules, destination permissions, caller-ID verification and rates before placing any call.
+
+The provider integration is a starting point and must be reviewed and tested by the adult account owner before use.

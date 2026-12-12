@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#10182b"><title>WorldCall</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main class="shell">
+<header><div class="mark">W<span>●</span></div><div><b>WorldCall</b><small>Talk beyond borders</small></div><span id="net" class="status">Connecting…</span></header>
+<section id="auth" class="panel">
+<div class="eyebrow">YOUR PERSONAL CALLING SPACE</div><h1>Calls made simple.</h1>
+<p class="muted">Create a WorldCall number and call another signed-in user over the internet.</p>
+<div class="tabs"><button class="tab active" data-mode="register">Create account</button><button class="tab" data-mode="login">Log in</button></div>
+<form id="authForm">
+<label id="nameLabel">Your name</label><input id="name" placeholder="e.g. Alex" autocomplete="name">
+<label id="numberLabel" class="hidden">WorldCall number</label><input id="number" class="hidden" placeholder="8-digit number" inputmode="numeric">
+<label>Password</label><input id="password" type="password" minlength="8" placeholder="At least 8 characters" required>
+<button class="primary" type="submit" id="authSubmit">Create my number</button>
+</form><p id="authMsg" class="message"></p>
+</section>
+<section id="app" class="panel hidden">
+<div class="eyebrow">YOUR WORLDCall ID</div><h1 id="welcome">Hello!</h1>
+<div class="my-number"><small>Your WorldCall number</small><strong id="myNumber">—</strong><button id="copy" class="secondary">Copy</button></div>
+<div class="callbox"><label for="dial">Call a WorldCall number</label><div class="dialrow"><input id="dial" inputmode="numeric" placeholder="Enter 8-digit number"><button id="call" class="primary">Call</button></div></div>
+<div class="callbox pstn"><label for="phone">Call an ordinary phone number</label><div class="dialrow"><input id="phone" inputmode="tel" placeholder="+ country code and number"><button id="pstn" class="secondary">Phone call</button></div><p id="pstnInfo" class="hint">Requires a configured paid telecom provider and verified caller ID.</p></div>
+<div id="callState" class="callstate">You are ready to call.</div>
+<div class="actions"><button id="mute" class="secondary" disabled>Mute</button><button id="hangup" class="danger" disabled>End call</button><button id="logout" class="secondary">Log out</button></div>
+<p class="hint">Keep this page open while waiting for calls. Allow microphone access when your browser asks.</p>
+</section>
+<footer>WorldCall prototype · Use only with people you know and trust.</footer>
+</main>
+<audio id="remoteAudio" autoplay></audio>
+<script src="/socket.io/socket.io.js"></script>
+<script src="https://sdk.twilio.com/js/voice/releases/2.11.1/twilio.min.js"></script>
+<script src="/app.js"></script>
+</body></html>

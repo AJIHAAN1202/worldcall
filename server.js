@@ -1,0 +1,100 @@
+const express = require("express");
+const http = require("http");
+const crypto = require("crypto");
+const { Server } = require("socket.io");
+const twilio = require("twilio");
+
+const app = express();
+const server = http.createServer(app);
+const io = new Server(server);
+app.use(express.json());
+app.use(express.static("public"));
+
+const users = new Map();       // Demo-only memory store; use a database for production.
+const online = new Map();
+const sessions = new Map();
+
+const env = process.env;
+const pstnReady = Boolean(env.TWILIO_ACCOUNT_SID && env.TWILIO_API_KEY_SID &&
+  env.TWILIO_API_KEY_SECRET && env.TWILIO_TWIML_APP_SID);
+
+function makeNumber() {
+  let n;
+  do { n = String(10000000 + crypto.randomInt(0, 90000000)); } while (users.has(n));
+  return n;
+}
+function publicUser(number) {
+  const u = users.get(number);
+  return u ? { number, name: u.name } : null;
+}
+function passwordHash(password, salt) {
+  return crypto.scryptSync(password, salt, 64).toString("hex");
+}
+
+app.get("/api/config", (_req, res) => res.json({ pstnReady }));
+app.post("/api/voice-token", (req, res) => {
+  if (!pstnReady) return res.status(503).json({
+    error: "Calling ordinary phone numbers is not configured yet. A telecom provider account, paid voice service, and verified phone number are required."
+  });
+  const identity = String(req.body.identity || "");
+  if (!/^[a-zA-Z0-9_-]{1,50}$/.test(identity)) return res.status(400).json({error:"Invalid identity"});
+  const AccessToken = twilio.jwt.AccessToken;
+  const VoiceGrant = AccessToken.VoiceGrant;
+  const token = new AccessToken(env.TWILIO_ACCOUNT_SID, env.TWILIO_API_KEY_SID,
+    env.TWILIO_API_KEY_SECRET, { identity, ttl: 3600 });
+  token.addGrant(new VoiceGrant({ outgoingApplicationSid: env.TWILIO_TWIML_APP_SID }));
+  res.json({ token: token.toJwt() });
+});
+
+// Twilio Voice webhook: configure your TwiML App voice URL as https://YOUR-DOMAIN/voice/outbound
+app.post("/voice/outbound", express.urlencoded({ extended: false }), (req, res) => {
+  if (!env.TWILIO_PHONE_NUMBER) return res.status(503).send("Voice provider is not configured.");
+  const to = String(req.body.To || "");
+  if (!/^\\+[1-9]\\d{7,14}$/.test(to)) return res.status(400).send("Use international format, e.g. +14155550123");
+  const response = new twilio.twiml.VoiceResponse();
+  const dial = response.dial({ callerId: env.TWILIO_PHONE_NUMBER });
+  dial.number(to);
+  res.type("text/xml").send(response.toString());
+});
+
+io.on("connection", socket => {
+  socket.on("register", ({name,password}, reply=()=>{}) => {
+    name = String(name||"").trim().slice(0,30);
+    password = String(password||"");
+    if (name.length < 2 || password.length < 8) return reply({ok:false,error:"Enter a name and a password of at least 8 characters."});
+    const number = makeNumber(), salt = crypto.randomBytes(16).toString("hex");
+    users.set(number,{name,salt,hash:passwordHash(password,salt)});
+    online.set(number,socket.id); sessions.set(socket.id,number);
+    reply({ok:true,user:publicUser(number)});
+  });
+  socket.on("login", ({number,password}, reply=()=>{}) => {
+    number=String(number||"").trim(); const u=users.get(number);
+    if(!u || passwordHash(String(password||""),u.salt)!==u.hash) return reply({ok:false,error:"Number or password is incorrect. Demo accounts reset when the server restarts."});
+    const old=online.get(number); if(old && old!==socket.id) io.to(old).emit("session-ended");
+    online.set(number,socket.id); sessions.set(socket.id,number);
+    reply({ok:true,user:publicUser(number)});
+  });
+  socket.on("call-user",({to},reply=()=>{})=>{
+    const from=sessions.get(socket.id); to=String(to||"").trim();
+    if(!from) return reply({ok:false,error:"Sign in first."});
+    if(!users.has(to)) return reply({ok:false,error:"WorldCall number not found."});
+    if(to===from) return reply({ok:false,error:"You cannot call yourself."});
+    const target=online.get(to); if(!target) return reply({ok:false,error:"That user is offline."});
+    io.to(target).emit("incoming-call",{from:publicUser(from)});
+    reply({ok:true,to:publicUser(to)});
+  });
+  socket.on("signal",({to,data})=>{
+    const from=sessions.get(socket.id), target=online.get(String(to||""));
+    if(from && target) io.to(target).emit("signal",{from,data});
+  });
+  socket.on("hangup",({to})=>{
+    const from=sessions.get(socket.id), target=online.get(String(to||""));
+    if(from && target) io.to(target).emit("peer-hangup",{from});
+  });
+  socket.on("disconnect",()=>{
+    const n=sessions.get(socket.id); if(n && online.get(n)===socket.id) online.delete(n);
+    sessions.delete(socket.id);
+  });
+});
+const port=process.env.PORT||3000;
+server.listen(port,()=>console.log("WorldCall listening on "+port));
