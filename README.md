@@ -42,3 +42,13 @@ The provider integration is a starting point and must be reviewed and tested by 
 - Shared focus timer (30 seconds to 60 minutes).
 
 These collaboration events are relayed live to the other online participant. The current prototype does not yet persist accounts, poll history, board contents, or meeting history across server restarts. Poll results are a lightweight prototype and are not suitable for formal voting.
+
+## Latest room-experience batch
+- Four room theme choices and four stage background presets (saved locally per account on that device).
+- Personal status message (local profile preference; not yet synced to contacts).
+- Copyable friend-invite link that pre-fills the sender's WorldCall ID after sign-in.
+- Rejoin-last-person shortcut (starts a fresh call; it does not reconnect to an ended session).
+- Focus mode hides side panels and the feature strip.
+- Low-data preference caps outgoing shared-video bitrate/framerate when supported by the browser. It applies to screen/camera sharing, not the audio call.
+
+These settings are device-local. They do not yet represent persistent cloud profiles or synced meeting-room state.
