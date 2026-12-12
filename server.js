@@ -114,6 +114,30 @@ io.on("connection", socket => {
     if(!from||!target||!Number.isFinite(x)||!Number.isFinite(y))return;
     io.to(target).emit("page-control-pointer",{from,x:Math.max(0,Math.min(1,x)),y:Math.max(0,Math.min(1,y))});
   });
+  socket.on("meeting-hand",({to,raised})=>{
+    const from=sessions.get(socket.id),target=online.get(String(to||""));
+    if(from&&target)io.to(target).emit("meeting-hand",{from,raised:raised===true});
+  });
+  socket.on("meeting-poll",({to,poll})=>{
+    const from=sessions.get(socket.id),target=online.get(String(to||""));
+    if(!from||!target||!poll||typeof poll.question!=="string"||!Array.isArray(poll.options)||poll.options.length<2||poll.options.length>4)return;
+    const safe={id:String(poll.id||"").slice(0,40),question:poll.question.trim().slice(0,120),options:poll.options.map(x=>String(x).trim().slice(0,50))};
+    if(!safe.question||safe.options.some(x=>!x))return;
+    io.to(target).emit("meeting-poll",{from,poll:safe});
+  });
+  socket.on("meeting-poll-vote",({to,pollId,index})=>{
+    const from=sessions.get(socket.id),target=online.get(String(to||""));
+    if(from&&target&&typeof pollId==="string"&&pollId.length<=40&&Number.isInteger(index)&&index>=0&&index<4)
+      io.to(target).emit("meeting-poll-vote",{from,pollId,index});
+  });
+  socket.on("meeting-timer-start",({to,seconds})=>{
+    const from=sessions.get(socket.id),target=online.get(String(to||""));
+    if(from&&target&&Number.isFinite(seconds))io.to(target).emit("meeting-timer-start",{from,seconds:Math.max(30,Math.min(3600,Math.round(seconds)))});
+  });
+  socket.on("meeting-timer-stop",({to})=>{
+    const from=sessions.get(socket.id),target=online.get(String(to||""));
+    if(from&&target)io.to(target).emit("meeting-timer-stop",{from});
+  });
   socket.on("board-stroke",({to,a,b,color,width})=>{
     const from=sessions.get(socket.id), target=online.get(String(to||""));
     if(!from||!target||!a||!b||![a.x,a.y,b.x,b.y].every(Number.isFinite))return;
