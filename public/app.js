@@ -16,10 +16,17 @@ socket.on("disconnect",()=>{$("net").textContent="Reconnecting…";});
 function setState(t){$("callState").textContent=t;}
 function showMessage(t){$("authMsg").textContent=t||"";}
 function controls(active){$("hangup").disabled=!active;$("mute").disabled=!active;$("react").disabled=!active;$("shareScreen").disabled=!active||!navigator.mediaDevices?.getDisplayMedia;}
+function createPeer(stream){
+ pc=new RTCPeerConnection(rtcConfig);
+ stream.getAudioTracks().forEach(t=>pc.addTrack(t,stream));
+ const videoTransceiver=pc.addTransceiver("video",{direction:"sendrecv"});
+ screenSender=videoTransceiver.sender;
+ attachPeerHandlers();
+}
 function attachPeerHandlers(){
  pc.ontrack=e=>{
   const stream=e.streams?.[0]||new MediaStream([e.track]);
-  if(e.track.kind==="video"){$("remoteVideo").srcObject=stream;$("screenSharePanel").classList.remove("hidden");$("remoteVideo").play().catch(()=>{});}
+  if(e.track.kind==="video"){$("remoteVideo").srcObject=stream;$("screenSharePanel").classList.remove("hidden");$("remoteVideo").play().catch(()=>{});e.track.onended=()=>{$("remoteVideo").srcObject=null;$("screenSharePanel").classList.add("hidden");};}
   else $("remoteAudio").srcObject=stream;
  };
  pc.onicecandidate=e=>{if(e.candidate&&peer)socket.emit("signal",{to:peer,data:{candidate:e.candidate}});};
@@ -31,7 +38,7 @@ function cleanup(){
  pendingCandidates=[];if(pc){pc.close();pc=null;}
  if(localStream){localStream.getTracks().forEach(t=>t.stop());localStream=null;}
  if(screenStream){screenStream.getTracks().forEach(t=>t.stop());screenStream=null;}
- screenSender=null;pageControlGranted=false;pageControlRequested=false;pageControlEnabled=false;$("remoteAudio").srcObject=null;$("remoteVideo").srcObject=null;$("screenSharePanel").classList.add("hidden");
+ screenSender=null;pageControlGranted=false;pageControlRequested=false;pageControlEnabled=false;updateControlUI();$("remotePointer").classList.add("hidden");$("remoteAudio").srcObject=null;$("remoteVideo").srcObject=null;$("screenSharePanel").classList.add("hidden");
  $("shareScreen").textContent="Share screen";peer=null;incoming=null;controls(false);
 }
 document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{
@@ -63,8 +70,7 @@ async function startCall(to){
   if(!r?.ok){$("call").disabled=false;peer=null;return setState(r?.error||"Could not start the meeting.");}
   try{
    setState("Allow microphone access to start the meeting…");
-   localStream=await getMic();pc=new RTCPeerConnection(rtcConfig);
-   localStream.getTracks().forEach(t=>pc.addTrack(t,localStream));attachPeerHandlers();
+   localStream=await getMic();createPeer(localStream);updateControlUI();
    const offer=await pc.createOffer();await pc.setLocalDescription(offer);
    socket.emit("signal",{to:peer,data:{description:pc.localDescription}});
    setState("Calling… waiting for the other person to accept.");
@@ -79,7 +85,7 @@ socket.on("incoming-call",async({from})=>{
  incoming=from;
  if(!confirm("Incoming WorldCall from "+from.name+" ("+from.number+"). Accept?")){socket.emit("hangup",{to:from.number});incoming=null;setState("Call declined.");return;}
  peer=from.number;
- try{localStream=await getMic();pc=new RTCPeerConnection(rtcConfig);localStream.getTracks().forEach(t=>pc.addTrack(t,localStream));attachPeerHandlers();setState("Joining call…");}
+ try{localStream=await getMic();createPeer(localStream);updateControlUI();setState("Joining call…");}
  catch(e){setState("Microphone permission is needed: "+e.message);cleanup();}
  incoming=null;
 });
@@ -87,7 +93,7 @@ socket.on("signal",async({from,data})=>{
  if(!peer)peer=from;if(peer!==from)return;
  try{
   if(data.description){
-   if(!pc){localStream=await getMic();pc=new RTCPeerConnection(rtcConfig);localStream.getTracks().forEach(t=>pc.addTrack(t,localStream));attachPeerHandlers();}
+   if(!pc){localStream=await getMic();createPeer(localStream);updateControlUI();}
    await pc.setRemoteDescription(data.description);await flushCandidates();
    if(data.description.type==="offer"){const answer=await pc.createAnswer();await pc.setLocalDescription(answer);socket.emit("signal",{to:peer,data:{description:pc.localDescription}});}
    if(pc.connectionState==="connected")controls(true);
@@ -162,22 +168,34 @@ document.querySelector(".stage").addEventListener("pointermove",e=>{
 
 $("shareScreen").onclick=async()=>{
  if(!pc||!peer)return setState("Start a call first.");
- if(pc.connectionState!=="connected"||pc.signalingState!=="stable")return setState("Wait until the call is fully connected.");
+ if(pc.connectionState!=="connected")return setState("Wait until the call is fully connected.");
  if(screenStream){await stopScreenShare();return;}
+ if(!screenSender)return setState("Screen sharing is not ready. End the call and reconnect.");
  try{
-  screenStream=await navigator.mediaDevices.getDisplayMedia({video:true,audio:false});
-  const track=screenStream.getVideoTracks()[0];screenSender=pc.addTrack(track,screenStream);
+  const chosen=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:{ideal:15,max:30}},audio:false});
+  const track=chosen.getVideoTracks()[0];
+  await screenSender.replaceTrack(track);
+  screenStream=chosen;
   track.onended=()=>{if(screenStream)stopScreenShare();};
-  const offer=await pc.createOffer();await pc.setLocalDescription(offer);socket.emit("signal",{to:peer,data:{description:pc.localDescription}});
-  $("shareScreen").textContent="Stop sharing";setState("You're sharing your screen. Stop anytime.");
- }catch(e){setState(e.name==="NotAllowedError"?"Screen sharing was cancelled.":"Screen share error: "+e.message);if(screenStream)screenStream.getTracks().forEach(t=>t.stop());screenStream=null;screenSender=null;}
+  $("shareScreen").textContent="Stop sharing";
+  setState("You're sharing your selected screen or window. Stop anytime.");
+ }catch(e){setState(e.name==="NotAllowedError"?"Screen sharing was cancelled.":"Screen share error: "+e.message);if(screenStream)screenStream.getTracks().forEach(t=>t.stop());screenStream=null;}
 };
 async function stopScreenShare(){
- if(!screenStream)return;if(screenSender&&pc){try{pc.removeTrack(screenSender);}catch(e){}screenSender=null;}
- screenStream.getTracks().forEach(t=>t.stop());screenStream=null;$("shareScreen").textContent="Share screen";
- if(pc&&peer&&pc.signalingState==="stable"){try{const offer=await pc.createOffer();await pc.setLocalDescription(offer);socket.emit("signal",{to:peer,data:{description:pc.localDescription}});}catch(e){setState("Screen stopped; reconnect if video remains.");}}
+ if(!screenStream)return;
+ try{if(screenSender)await screenSender.replaceTrack(null);}catch(e){console.warn("Could not stop screen track cleanly",e);}
+ screenStream.getTracks().forEach(t=>t.stop());screenStream=null;
+ $("shareScreen").textContent="Share screen";
  setState("Screen sharing stopped.");
 }
+$("remoteFullscreen").onclick=async()=>{
+ const video=$("remoteVideo");
+ try{
+  if(!video.srcObject)return setState("No shared screen is being received yet.");
+  if(document.fullscreenElement)await document.exitFullscreen();
+  else await $("screenSharePanel").requestFullscreen();
+ }catch(e){setState("Fullscreen is unavailable in this browser: "+e.message);}
+};
 $("mute").onclick=()=>{muted=!muted;localStream?.getAudioTracks().forEach(t=>t.enabled=!muted);$("mute").textContent=muted?"Unmute":"Mute";};
 
 const contactKey=()=>me?"worldcall_contacts_"+me.number:"worldcall_contacts";
