@@ -1,7 +1,7 @@
 const socket=io();
 const $=id=>document.getElementById(id);
 let mode="register",me=null,authPassword=null,peer=null,pc=null,localStream=null,screenStream=null,screenSender=null,incoming=null,muted=false,pendingCandidates=[];
-let pageControlGranted=false,pageControlRequested=false,pageControlEnabled=false,controlPointerTimer=0;
+let pageControlGranted=false,pageControlRequested=false,pageControlRequestSent=false,pageControlEnabled=false,controlPointerTimer=0;
 const rtcConfig={iceServers:[{urls:"stun:stun.l.google.com:19302"}]};
 socket.on("connect",()=>{
  $("net").textContent="Online";
@@ -38,7 +38,7 @@ function cleanup(){
  pendingCandidates=[];if(pc){pc.close();pc=null;}
  if(localStream){localStream.getTracks().forEach(t=>t.stop());localStream=null;}
  if(screenStream){screenStream.getTracks().forEach(t=>t.stop());screenStream=null;}
- screenSender=null;pageControlGranted=false;pageControlRequested=false;pageControlEnabled=false;updateControlUI();$("remotePointer").classList.add("hidden");$("remoteAudio").srcObject=null;$("remoteVideo").srcObject=null;$("screenSharePanel").classList.add("hidden");
+ screenSender=null;pageControlGranted=false;pageControlRequested=false;pageControlRequestSent=false;pageControlEnabled=false;updateControlUI();$("remotePointer").classList.add("hidden");$("remoteAudio").srcObject=null;$("remoteVideo").srcObject=null;$("screenSharePanel").classList.add("hidden");
  $("shareScreen").textContent="Share screen";peer=null;incoming=null;controls(false);
 }
 document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{
@@ -107,9 +107,9 @@ $("hangup").onclick=()=>{if(peer)socket.emit("hangup",{to:peer});cleanup();setSt
 function updateControlUI(){
  const active=!!peer;
  $("controlPanel").classList.toggle("hidden",!active);
- $("requestControl").classList.toggle("hidden",pageControlGranted||pageControlEnabled);
- $("requestControl").disabled=pageControlRequested;
- $("requestControl").textContent=pageControlRequested?"Request sent…":"Request page control";
+ $("requestControl").classList.toggle("hidden",pageControlGranted||pageControlRequestSent||pageControlEnabled);
+ $("requestControl").disabled=pageControlRequestSent;
+ $("requestControl").textContent=pageControlRequestSent?"Request sent…":"Request page control";
  $("approveControl").classList.toggle("hidden",!pageControlRequested);
  $("denyControl").classList.toggle("hidden",!pageControlRequested);
  $("revokeControl").classList.toggle("hidden",!pageControlEnabled);
@@ -117,7 +117,7 @@ function updateControlUI(){
 }
 $("requestControl").onclick=()=>{
  if(!peer||!socket.connected)return setState("Join a call first.");
- pageControlGranted=false;pageControlRequested=true;updateControlUI();
+ pageControlGranted=false;pageControlRequestSent=true;updateControlUI();
  socket.emit("page-control-request",{to:peer});
  setState("Page control request sent. Wait for approval.");
 };
@@ -143,12 +143,12 @@ socket.on("page-control-request",({from})=>{
 });
 socket.on("page-control-response",({from,approved})=>{
  if(from!==peer)return;
- pageControlRequested=false;pageControlGranted=!!approved;updateControlUI();
+ pageControlRequestSent=false;pageControlGranted=!!approved;updateControlUI();
  setState(approved?"Your page-pointer request was approved. Move over the meeting stage.":"Your page-pointer request was declined.");
 });
 socket.on("page-control-revoke",({from})=>{
  if(from!==peer)return;
- pageControlGranted=false;pageControlRequested=false;updateControlUI();$("remotePointer").classList.add("hidden");
+ pageControlGranted=false;pageControlRequested=false;pageControlRequestSent=false;updateControlUI();$("remotePointer").classList.add("hidden");
  setState("The other person revoked page-pointer access.");
 });
 socket.on("page-control-pointer",({from,x,y})=>{
