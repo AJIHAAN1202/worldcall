@@ -97,6 +97,23 @@ io.on("connection", socket => {
     const from=sessions.get(socket.id), target=online.get(String(to||""));
     if(from && target) io.to(target).emit("signal",{from,data});
   });
+  socket.on("page-control-request",({to})=>{
+    const from=sessions.get(socket.id), target=online.get(String(to||""));
+    if(from && target) io.to(target).emit("page-control-request",{from});
+  });
+  socket.on("page-control-response",({to,approved})=>{
+    const from=sessions.get(socket.id), target=online.get(String(to||""));
+    if(from && target) io.to(target).emit("page-control-response",{from,approved:approved===true});
+  });
+  socket.on("page-control-revoke",({to})=>{
+    const from=sessions.get(socket.id), target=online.get(String(to||""));
+    if(from && target) io.to(target).emit("page-control-revoke",{from});
+  });
+  socket.on("page-control-pointer",({to,x,y})=>{
+    const from=sessions.get(socket.id), target=online.get(String(to||""));
+    if(!from||!target||!Number.isFinite(x)||!Number.isFinite(y))return;
+    io.to(target).emit("page-control-pointer",{from,x:Math.max(0,Math.min(1,x)),y:Math.max(0,Math.min(1,y))});
+  });
   socket.on("hangup",({to})=>{
     const from=sessions.get(socket.id), target=online.get(String(to||""));
     if(from && target) io.to(target).emit("peer-hangup",{from});
