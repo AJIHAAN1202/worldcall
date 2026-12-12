@@ -42,3 +42,5 @@ button:disabled{cursor:not-allowed}
 .control-actions{display:flex;gap:7px;flex-wrap:wrap}.control-actions button{border-radius:9px;padding:9px 11px;font-size:10px;cursor:pointer}
 .secondary{border:1px solid #53617a;background:#26354d;color:#e5edf8}.danger{background:#8e4058;color:#fff}
 .stage .remote-pointer{position:absolute;z-index:8;left:50%;top:50%;pointer-events:none;color:#b7ffdf;font-size:24px;text-shadow:0 2px 10px #000,0 0 12px #49d6a5;transform:translate(-35%,-35%)}
+
+.screen-share-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}.screen-share-head .screen-share-title{margin:0}.screen-fullscreen{padding:7px 10px;font-size:10px}.screen-share:fullscreen{background:#050914;padding:18px;display:flex;flex-direction:column;justify-content:center}.screen-share:fullscreen video{width:100%;height:calc(100vh - 65px);max-height:none;object-fit:contain}
