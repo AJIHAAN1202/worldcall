@@ -70,7 +70,7 @@ async function startCall(to){
  if(!/^\d{8}$/.test(to))return setState("Enter the other person's 8-digit WorldCall ID.");
  if(peer)return setState("End your current call before starting another.");
  if(!navigator.mediaDevices?.getUserMedia)return setState("Microphone access needs a secure browser connection. Open the https WorldCall website.");
- peer=to;$("call").disabled=true;setState("Checking the other person's availability…");
+ peer=to;localStorage.setItem("worldcall_last_peer",to);$("call").disabled=true;setState("Checking the other person's availability…");
  socket.timeout(10000).emit("call-user",{to},async(err,r)=>{
   if(err){$("call").disabled=false;peer=null;return setState("WorldCall server did not respond. Refresh and try again.");}
   if(!r?.ok){$("call").disabled=false;peer=null;return setState(r?.error||"Could not start the meeting.");}
@@ -459,13 +459,23 @@ function applyRoomPreferences(){
  $("rejoinLast").disabled=!/^\d{8}$/.test(last||"")||last===me?.number;
 }
 function savePreferences(patch){const next={...readPreferences(),...patch};localStorage.setItem(preferenceKey(),JSON.stringify(next));return next;}
+async function applyLowDataToVideo(){
+ if(!screenSender)return;
+ try{
+  const params=screenSender.getParameters();
+  if(!params.encodings||!params.encodings.length)params.encodings=[{}];
+  params.encodings[0].maxBitrate=readPreferences().lowData?280000:1500000;
+  params.encodings[0].maxFramerate=readPreferences().lowData?10:24;
+  await screenSender.setParameters(params);
+ }catch(e){console.warn("Could not apply video data preference",e);}
+}
 ["roomTheme","stageBackground"].forEach(id=>$(id).addEventListener("change",()=>{
  const key=id==="roomTheme"?"theme":"background";savePreferences({[key]:$(id).value});applyRoomPreferences();
  $("personaliseMessage").textContent="Room appearance updated on this device.";
 }));
 $("saveStatus").onclick=()=>{const status=$("personalStatus").value.trim().slice(0,60);savePreferences({status});$("personaliseMessage").textContent=status?"Status saved on this device.":"Status cleared.";};
 $("focusMode").onclick=()=>{const enabled=!document.body.classList.contains("focus-mode");savePreferences({focus:enabled});applyRoomPreferences();$("personaliseMessage").textContent=enabled?"Focus mode is on. Chat and extra panels are tucked away.":"Focus mode is off.";};
-$("lowDataMode").onchange=()=>{savePreferences({lowData:$("lowDataMode").checked});$("personaliseMessage").textContent=$("lowDataMode").checked?"Low-data preference saved. Video bitrate controls are part of a later media upgrade.":"Low-data preference turned off.";};
+$("lowDataMode").onchange=()=>{savePreferences({lowData:$("lowDataMode").checked});applyLowDataToVideo();$("personaliseMessage").textContent=$("lowDataMode").checked?"Low-data preference saved. Video bitrate controls are part of a later media upgrade.":"Low-data preference turned off.";};
 $("copyInvite").onclick=async()=>{
  if(!me)return;const url=new URL(location.href);url.search="";url.hash="";url.searchParams.set("friend",me.number);
  try{await navigator.clipboard.writeText(url.toString());$("personaliseMessage").textContent="Invite link copied. The recipient can sign in and call your WorldCall ID.";}
