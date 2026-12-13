@@ -3,7 +3,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#080909"><meta name="description" content="WorldCall — calls, collaboration and game nights in one place."><meta name="application-name" content="WorldCall"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="WorldCall"><meta name="mobile-web-app-capable" content="yes">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg" type="image/svg+xml">
-<title>WorldCall — Meet beyond borders</title><link rel="stylesheet" href="/style.css?v=26">
+<title>WorldCall — Meet beyond borders</title><link rel="stylesheet" href="/style.css?v=27">
 </head><body>
 <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
 <main class="shell">
@@ -120,11 +120,11 @@
  <div class="launcher-row"><a href="https://store.steampowered.com/" target="_blank" rel="noopener noreferrer" class="launcher-tile steam-tile"><b>STEAM</b><small>Open store ↗</small></a><a href="https://store.epicgames.com/" target="_blank" rel="noopener noreferrer" class="launcher-tile epic-tile"><b>EPIC GAMES</b><small>Open store ↗</small></a></div>
  <div class="game-grid"><a class="game-tile game-fortnite" href="https://www.fortnite.com/" target="_blank" rel="noopener noreferrer"><b>FORTNITE</b><small>Battle royale · Epic</small></a><a class="game-tile game-rocket" href="https://www.rocketleague.com/" target="_blank" rel="noopener noreferrer"><b>ROCKET LEAGUE</b><small>Cars × football</small></a><a class="game-tile game-fall" href="https://www.fallguys.com/" target="_blank" rel="noopener noreferrer"><b>FALL GUYS</b><small>Party knockout</small></a><a class="game-tile game-among" href="https://www.innersloth.com/games/among-us/" target="_blank" rel="noopener noreferrer"><b>AMONG US</b><small>Social deduction</small></a><a class="game-tile game-roblox" href="https://www.roblox.com/" target="_blank" rel="noopener noreferrer"><b>ROBLOX</b><small>Explore experiences</small></a><a class="game-tile game-minecraft" href="https://www.minecraft.net/" target="_blank" rel="noopener noreferrer"><b>MINECRAFT</b><small>Build together</small></a></div><p class="gaming-note">Shortcuts open official game pages on your own device. WorldCall cannot install or remotely control games on another person's PC.</p></section>
 </section>
-<aside class="chat-panel panel"><div class="chat-head"><div><div class="eyebrow">THE CONVERSATION</div><h2>Room chat</h2></div><span class="chat-status">● LIVE</span></div><div id="chatMessages" class="chat-messages"><div class="chat-empty"><div>✧</div><b>Say hello.</b><p>Messages sent during your call will show up here.</p></div></div><div class="chat-compose"><textarea id="chatInput" rows="2" placeholder="Write a message…"></textarea><div class="chat-compose-bottom"><small>Be kind. Keep it human.</small><div class="chat-actions"><button id="voiceNote" class="voice-note-btn" aria-label="Record voice note">🎙 Voice note</button><button id="sendChat" aria-label="Send message">↑</button></div></div></div><div class="chat-foot">Messages are live during the current session.</div></aside>
+<aside class="chat-panel panel"><div class="chat-head"><div><div class="eyebrow">THE CONVERSATION</div><h2>Room chat</h2></div><span class="chat-status">● LIVE</span></div><div id="chatMessages" class="chat-messages"><div class="chat-empty"><div>✧</div><b>Say hello.</b><p>Your conversation history is saved to your account.</p></div></div><div class="chat-compose"><textarea id="chatInput" rows="2" placeholder="Write a message…"></textarea><div class="chat-compose-bottom"><small>Be kind. Keep it human.</small><div class="chat-actions"><button id="voiceNote" class="voice-note-btn" aria-label="Record voice note">🎙 Voice note</button><button id="sendChat" aria-label="Send message">↑</button></div></div></div><div class="chat-foot">Your latest 50 messages with this person are saved to your account.</div></aside>
 </section>
 <footer class="page-footer">WorldCall prototype · Built for better conversations</footer>
 </main>
 <audio id="remoteAudio" autoplay></audio>
-<script src="/socket.io/socket.io.js"></script><script src="/app.js?v=26"></script>
+<script src="/socket.io/socket.io.js"></script><script src="/app.js?v=27"></script>
 <script>if("serviceWorker"in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/service-worker.js").catch(console.error));}</script>
 </body></html>
