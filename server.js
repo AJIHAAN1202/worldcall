@@ -18,6 +18,7 @@ const groupCallRooms = new Map();
 const sessions = new Map();
 
 const env = process.env;
+const DEVELOPER_EMAIL = "tyagiraghav.1212@gmail.com";
 const pstnReady = Boolean(env.TWILIO_ACCOUNT_SID && env.TWILIO_API_KEY_SID &&
   env.TWILIO_API_KEY_SECRET && env.TWILIO_TWIML_APP_SID);
 
@@ -30,6 +31,8 @@ function publicUser(number) {
   const id=String(number||"").trim(),u=users.get(id);
   return u ? {
     number:id,name:u.name,username:u.username||("player_"+id),
+    role:normaliseEmail(u.email)===DEVELOPER_EMAIL?"developer":"customer",
+    isDeveloper:normaliseEmail(u.email)===DEVELOPER_EMAIL,
     avatarData:u.avatarData||null,theme:u.theme||"aurora",
     profileComplete:u.profileComplete===true
   } : null;
