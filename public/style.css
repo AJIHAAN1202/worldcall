@@ -236,3 +236,42 @@ button:focus-visible,a:focus-visible{outline:2px solid #c6ed69;outline-offset:3p
 .device-settings>label{min-width:0}
 .device-settings select{width:100%;min-width:0}
 @media(max-width:760px){.device-settings{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+
+/* Teams-style active meeting stage */
+.meeting-live-layout{position:relative;z-index:2;display:flex;flex-direction:column;gap:10px;width:100%;height:100%;min-height:0;padding:12px}
+.stage:has(#meetingLiveLayout:not(.hidden)){display:block;min-height:470px;background:#080a08}
+.meeting-video-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;flex:1;min-height:280px}
+.meeting-video-tile{position:relative;display:flex;align-items:center;justify-content:center;min-width:0;min-height:210px;overflow:hidden;border:1px solid #3a4136;border-radius:13px;background:radial-gradient(ellipse at 50% 35%,#272d24,#10130f 75%)}
+.meeting-video-tile video{display:block;width:100%;height:100%;min-height:210px;object-fit:cover;background:#050605}
+.meeting-video-tile video.hidden{display:none}
+.video-placeholder{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;color:#eef1e9;background:radial-gradient(ellipse at 50% 35%,#292f25,#11140f 75%)}
+.video-placeholder.hidden{display:none}
+.video-placeholder span{display:grid;place-items:center;width:54px;height:54px;border-radius:18px;background:#c6ed69;color:#11140d;font-weight:900;font-size:15px}
+.video-placeholder b{font:700 12px Manrope}
+.video-placeholder small{font-size:9px;color:#a0a99a}
+.tile-caption{position:absolute;left:9px;bottom:8px;z-index:2;padding:5px 8px;border:1px solid #ffffff20;border-radius:7px;background:#080a08d9;color:#eef1e9;font-size:9px}
+.screen-share{width:100%;padding:10px;border:1px solid #41483a;border-radius:13px;background:#070907}
+.screen-share video{display:block;width:100%;max-height:min(58vh,540px);min-height:210px;object-fit:contain;background:#030403;border-radius:9px}
+.meeting-live-layout.presenting .screen-share{flex:1;min-height:0}
+.meeting-live-layout.presenting .screen-share video{height:100%;max-height:58vh;min-height:220px}
+.meeting-live-layout.presenting .meeting-video-grid{flex:none;min-height:118px;height:128px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.meeting-live-layout.presenting .meeting-video-tile,.meeting-live-layout.presenting .meeting-video-tile video{min-height:118px}
+.meeting-live-layout.presenting .video-placeholder span{width:34px;height:34px;border-radius:11px;font-size:11px}
+.meeting-live-layout.presenting .video-placeholder small{display:none}
+.local-share-preview{position:absolute;right:20px;top:20px;z-index:6;width:min(25%,170px);padding:5px;border:1px solid #c6ed69;border-radius:10px;background:#080a08e8}
+.local-share-preview video{display:block;width:100%;aspect-ratio:16/9;object-fit:contain;background:#000;border-radius:6px}
+.local-share-preview span{display:block;padding:4px 2px 1px;color:#c6ed69;font-size:8px;letter-spacing:1px}
+.stage-caption{z-index:7}
+#toggleAccessPanel.active{border-color:#c6ed69!important;background:#2a3023!important}
+.control-panel{margin:8px 0 6px}
+@media(max-width:600px){
+ .stage:has(#meetingLiveLayout:not(.hidden)){min-height:400px}
+ .meeting-live-layout{padding:7px;gap:7px}
+ .meeting-video-grid{grid-template-columns:1fr;min-height:0}
+ .meeting-video-tile,.meeting-video-tile video{min-height:190px}
+ .meeting-live-layout.presenting .meeting-video-grid{height:104px;min-height:104px}
+ .meeting-live-layout.presenting .meeting-video-tile,.meeting-live-layout.presenting .meeting-video-tile video{min-height:96px}
+ .meeting-live-layout.presenting .video-placeholder b{font-size:9px}
+ .local-share-preview{width:32%;right:12px;top:12px}
+}
