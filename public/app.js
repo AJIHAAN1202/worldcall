@@ -1742,7 +1742,7 @@ function renderPlayPlayerSearchResults(players,parties){
    const card=document.createElement("div");card.className="play-player-card";
    const info=document.createElement("div");info.className="play-player-info";
    const tag=document.createElement("b");tag.textContent=player.gamerTag;
-   const detail=document.createElement("small");detail.textContent=[player.name,player.game||"Game not set",player.platform,player.status].filter(Boolean).join(" · ");
+   const detail=document.createElement("small");detail.textContent=[player.game||"Game not set",player.platform,player.status].filter(Boolean).join(" · ");
    info.append(tag,detail);card.append(info);
    if(owned.length){
     const controls=document.createElement("div");controls.className="play-player-actions";
