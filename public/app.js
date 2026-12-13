@@ -298,6 +298,9 @@ $("profileSettingsForm").onsubmit=event=>{
  });
 };
 function enterAuthenticatedWorkspace(){
+ const developer=me?.isDeveloper===true&&me?.role==="developer";
+ $("developerBadge")?.classList.toggle("hidden",!developer);
+ $("developerConsoleButton")?.classList.toggle("hidden",!developer);
  profileSetupActive=false;
  $("profileSetup").classList.add("hidden");
  $("auth").classList.add("hidden");
@@ -325,6 +328,16 @@ function enterAuthenticatedWorkspace(){
   setState("Invite link opened. Start a meeting when ready.");
  }
 }
+
+// Developer console visibility is driven only by the server-issued account role.
+(()=>{
+ const button=$("developerConsoleButton");
+ if(!button)return;
+ button.addEventListener("click",()=>{
+  if(me?.isDeveloper!==true||me?.role!=="developer"){button.classList.add("hidden");return;}
+  alert("Developer access confirmed for the WorldCall owner account. Customer accounts do not receive developer controls.");
+ });
+})();
 
 /* WorldCall global search, live presence and opt-in generic desktop notifications. */
 let worldCallPresence = new Map();
