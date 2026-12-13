@@ -3093,7 +3093,8 @@ socket.on("play-party-poll-updated",m=>{if(m?.partyId)loadPlayTogether();});
     if(err||!data?.ok){services.textContent=data?.error||"Owner console could not connect.";return;}
     const s=data.stats;stats.innerHTML="";
     [["ACCOUNTS",s.accounts],["ONLINE",s.online],["NEW THIS WEEK",s.newThisWeek]].forEach(([label,value])=>{const card=document.createElement("article"),small=document.createElement("small"),b=document.createElement("b");small.textContent=label;b.textContent=value;card.append(small,b);stats.append(card);});
-\n    services.textContent="Services · Database: "+data.environment.database+" · AI key: "+(data.environment.ai?"configured":"missing")+" · Email: "+(data.environment.email?"configured":"missing")+" · Voice: "+(data.environment.voice?"configured":"not configured");
+
+    services.textContent="Services · Database: "+data.environment.database+" · AI key: "+(data.environment.ai?"configured":"missing")+" · Email: "+(data.environment.email?"configured":"missing")+" · Voice: "+(data.environment.voice?"configured":"not configured");
    });
   };
   const loadUsers=()=>{
