@@ -330,3 +330,14 @@ button:focus-visible,a:focus-visible{outline:2px solid #c6ed69;outline-offset:3p
 .remember-login:has(input:checked){border-color:#6caa9a;background:linear-gradient(135deg,#172b2b,#14232d);box-shadow:0 0 0 3px #8bf0cf0b}
 .remember-login:has(input:checked) .remember-checkmark{background:#8bf0cf;border-color:#8bf0cf;color:#0b1720}
 .remember-login:focus-within{outline:2px solid #8bf0cf;outline-offset:3px}
+
+/* Personal chat inbox */
+.conversation-list{display:flex;flex-direction:column;gap:5px;max-height:230px;overflow:auto;margin:7px 0 14px}
+.conversation-item{display:flex;align-items:center;gap:9px;width:100%;padding:9px 8px;border:1px solid transparent;border-radius:11px;background:transparent;color:var(--text);text-align:left;cursor:pointer}
+.conversation-item:hover,.conversation-item.active{background:#1a2634;border-color:#34465a}
+.conversation-avatar{display:grid;place-items:center;width:30px;height:30px;flex:0 0 30px;border-radius:10px;background:#26372f;color:#a9f0d5;font-weight:800}
+.conversation-copy{display:flex;flex:1;min-width:0;flex-direction:column;gap:3px}
+.conversation-copy b{font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.conversation-copy small{font-size:9px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.conversation-item time{font-size:8px;color:var(--muted);white-space:nowrap}
+.contact-item button{padding:5px 7px}
