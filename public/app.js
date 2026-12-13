@@ -251,7 +251,7 @@ $("loginForm").onsubmit=event=>{
  if(!identifier||!password)return showAuthMessage("Enter your WorldCall ID or email and password.");
  $("loginSubmit").disabled=true;
  $("loginSubmit").textContent="Signing in…";
- socket.timeout(12000).emit("login",{identifier,password},(error,result)=>{
+ socket.timeout(12000).emit("login",{identifier,password,remember:$("rememberLogin").checked},(error,result)=>{
   $("loginSubmit").disabled=false;
   $("loginSubmit").textContent="Log in";
   if(error)return showAuthMessage("WorldCall did not respond. Try again.");
