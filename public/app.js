@@ -796,7 +796,7 @@ function stopChatTyping(){
  lastTypingSentAt=0;
 }
 function prepareChatSwitch(nextId){
- if(selectedChatId!==nextId)stopChatTyping();
+ stopChatTyping();
  clearTimeout(remoteTypingTimer);remoteTypingTimer=null;
  $("typingIndicator").classList.add("hidden");
 }
