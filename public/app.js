@@ -3033,3 +3033,87 @@ socket.on("play-party-poll-updated",m=>{if(m?.partyId)loadPlayTogether();});
  socket.on("call-ai-answer",payload=>{if(!payload||!payload.answer)return;addMessage("assistant","WORLDCALL AI",payload.answer);if(payload.question&&payload.sender!==me?.number)addMessage("context",payload.senderName||"YOUR FRIEND",payload.question);if(panel.classList.contains("hidden")){panel.classList.remove("hidden");button.classList.add("active");}});
  socket.on("call-ai-unavailable",payload=>{if(payload?.message)status.textContent=payload.message;});
 })();
+
+
+// WorldCall AI workspace and owner-only control center.
+(()=>{
+ const ai=$("worldCallAIWorkspace"),owner=$("worldCallOwnerConsole"),launch=$("openWorldCallAI");
+ if(launch&&ai){
+  const input=$("wcAiInput"),form=$("wcAiForm"),send=$("wcAiSend"),messages=$("wcAiMessages"),status=$("wcAiStatus");
+  let thread=[];
+  const key=()=>"worldcall_ai_thread_"+String(me?.number||"guest");
+  const persist=()=>{try{localStorage.setItem(key(),JSON.stringify(thread.slice(-40)));}catch(e){}};
+  const addMessage=(role,text)=>{
+   const article=document.createElement("article");article.className="wc-ai-message "+role;
+   const who=document.createElement("b");who.textContent=role==="user"?"YOU":"WORLDCALL AI";
+   const body=document.createElement("p");body.textContent=text;article.append(who,body);messages.append(article);
+  };
+  const render=()=>{
+   messages.replaceChildren();
+   if(!thread.length){
+    const welcome=document.createElement("div");welcome.className="wc-ai-welcome";
+    const orb=document.createElement("div");orb.className="wc-ai-orb";orb.textContent="✧";
+    const kicker=document.createElement("span");kicker.textContent="YOUR WORLD. YOUR IDEAS.";
+    const title=document.createElement("h1");title.textContent="What are we figuring out today?";
+    const desc=document.createElement("p");desc.textContent="Explore ideas, learn something new, solve problems or build something.";
+    const suggestions=document.createElement("div");suggestions.className="wc-ai-suggestions";
+    [["Explain a topic","Explain a difficult topic in simple steps."],["Brainstorm ideas","Help me brainstorm creative ideas."],["Coding help","Help me understand and improve some code."]].forEach(([label,prompt])=>{const b=document.createElement("button");b.type="button";b.textContent=label;b.onclick=()=>{input.value=prompt;input.focus();};suggestions.append(b);});
+    welcome.append(orb,kicker,title,desc,suggestions);messages.append(welcome);
+   }else thread.forEach(item=>addMessage(item.role,item.text));
+   messages.scrollTop=messages.scrollHeight;
+  };
+  const openAI=()=>{
+   if(!me){return;}
+   try{const saved=JSON.parse(localStorage.getItem(key())||"[]");thread=Array.isArray(saved)?saved.filter(x=>x&&["user","assistant"].includes(x.role)&&typeof x.text==="string").slice(-40):[];}catch(e){thread=[];}
+   render();ai.classList.remove("hidden");document.body.classList.add("wc-ai-open");input.focus();
+  };
+  const closeAI=()=>{ai.classList.add("hidden");document.body.classList.remove("wc-ai-open");};
+  launch.addEventListener("click",openAI);$("wcAiClose").addEventListener("click",closeAI);
+  ai.addEventListener("click",e=>{if(e.target===ai)closeAI();});
+  $("wcAiNewChat").addEventListener("click",()=>{thread=[];persist();render();status.textContent="New conversation started.";});
+  $("wcAiClear").addEventListener("click",()=>{thread=[];persist();render();status.textContent="Conversation cleared from this device.";});
+  form.addEventListener("submit",e=>{
+   e.preventDefault();const prompt=input.value.trim();if(!prompt||send.disabled)return;
+   if(!me?.number){status.textContent="Sign in to use WorldCall AI.";return;}
+   const previous=thread.slice(-12).map(x=>({role:x.role,text:x.text}));
+   thread.push({role:"user",text:prompt});render();input.value="";send.disabled=true;input.disabled=true;status.textContent="WorldCall AI is thinking…";
+   socket.timeout(50000).emit("standalone-ai-ask",{question:prompt,history:previous},(error,result)=>{
+    send.disabled=false;input.disabled=false;
+    if(error||!result?.ok){thread.pop();render();status.textContent=result?.error||"AI took too long. Please try again.";return;}
+    thread.push({role:"assistant",text:result.answer});thread=thread.slice(-40);persist();render();status.textContent="Answered by WorldCall AI.";input.focus();
+   });
+  });
+  input.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();form.requestSubmit();}});
+ }
+ const ownerButton=$("developerConsoleButton");
+ if(ownerButton&&owner){
+  const close=()=>owner.classList.add("hidden");
+  $("wcOwnerClose").addEventListener("click",close);owner.addEventListener("click",e=>{if(e.target===owner)close();});
+  const stats=$("wcOwnerStats"),services=$("wcOwnerServices"),users=$("wcOwnerUsers"),search=$("wcOwnerSearch");
+  const loadOverview=()=>{
+   socket.timeout(12000).emit("owner:overview",{},(err,data)=>{
+    if(err||!data?.ok){services.textContent=data?.error||"Owner console could not connect.";return;}
+    const s=data.stats;stats.innerHTML="";
+    [["ACCOUNTS",s.accounts],["ONLINE",s.online],["NEW THIS WEEK",s.newThisWeek]].forEach(([label,value])=>{const card=document.createElement("article"),small=document.createElement("small"),b=document.createElement("b");small.textContent=label;b.textContent=value;card.append(small,b);stats.append(card);});
+    services.textContent="Services · Database: "+data.environment.database+" · AI key: "+(data.environment.ai?"configured":"missing")+" · Email: "+(data.environment.email?"configured":"missing")+" · Voice: "+(data.environment.voice?"configured":"not configured");
+   });
+  };
+  const loadUsers=()=>{
+   socket.timeout(12000).emit("owner:users",{query:search.value.trim()},(err,data)=>{
+    users.replaceChildren();if(err||!data?.ok){users.textContent=data?.error||"Could not load customer accounts.";return;}
+    if(!data.users.length){users.textContent="No matching accounts.";return;}
+    data.users.forEach(item=>{
+     const row=document.createElement("article"),main=document.createElement("div"),name=document.createElement("b"),email=document.createElement("small"),meta=document.createElement("span");
+     name.textContent=item.name+" · "+item.number;email.textContent=item.email+" · @"+item.username;meta.textContent=item.verified?"Verified":"Unverified";
+     main.append(name,email);row.append(main,meta);users.append(row);
+    });
+   });
+  };
+  let searchTimer;
+  search.addEventListener("input",()=>{clearTimeout(searchTimer);searchTimer=setTimeout(loadUsers,250);});
+  ownerButton.addEventListener("click",()=>{
+   if(me?.isDeveloper!==true||me?.role!=="developer")return;
+   owner.classList.remove("hidden");stats.textContent="Loading…";services.textContent="Checking services…";users.textContent="Loading accounts…";loadOverview();loadUsers();
+  });
+ }
+})();
