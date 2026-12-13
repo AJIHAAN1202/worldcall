@@ -414,3 +414,19 @@ button:focus-visible,a:focus-visible{outline:2px solid #c6ed69;outline-offset:3p
 .space-manage-button:hover,.space-leave-button:hover,.space-message-remove:hover{color:var(--text,#fff);border-color:var(--accent,#888)}
 .space-leave-button{width:100%;margin-top:9px;color:var(--muted,#aaa)}
 .space-message-remove{display:block;margin-top:7px;margin-left:auto;font-size:9px}
+
+/* WorldCall PlayTogether */
+.playtogether-panel{display:flex;flex-direction:column;gap:10px;margin:5px 0 13px}
+.play-profile{padding:11px;border:1px solid #343d30;border-radius:12px;background:linear-gradient(145deg,#171d15,#10140f)}
+.play-profile-heading,.play-section-heading,.play-party-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.play-profile-heading b,.play-section-heading b{font-size:9px;letter-spacing:1.1px;color:#c6ed69}.play-profile-heading span{font-size:8px;color:#9ba691}
+.play-profile input,.play-profile select,.play-join-row input,.play-party-invite input,.playtogether-panel #gamePartyCreatePanel input,.playtogether-panel #gamePartyCreatePanel select{width:100%;min-width:0;margin-top:7px;padding:9px 10px;border:1px solid #394333;border-radius:8px;background:#0c110b;color:#edf0e8;font-size:10px}
+.play-profile-fields{display:grid;grid-template-columns:1fr 1fr;gap:6px}.play-profile .full{width:100%;margin-top:8px;padding:8px;font-size:9px}
+.play-section-heading{padding:2px 2px 0}.play-party-list{display:flex;flex-direction:column;gap:8px}
+.play-party-card{padding:10px;border:1px solid #384333;border-radius:11px;background:#151a13}.play-party-top b{font-size:11px;color:#f0f2eb}.play-party-top small{font-size:9px;color:#c6ed69}
+.play-party-card>p{margin:5px 0 8px;font-size:9px;color:#9eaa95}.play-party-roster{display:flex;flex-wrap:wrap;gap:5px}.play-party-roster span{padding:4px 6px;border:1px solid #394534;border-radius:99px;color:#cbd4c1;font-size:8px}
+.play-party-code{display:flex;align-items:center;gap:7px;margin-top:9px;padding:7px;border-radius:8px;background:#0d120c}.play-party-code span{font-size:7px;letter-spacing:1px;color:#8f9b86}.play-party-code b{flex:1;color:#c6ed69;font-size:12px;letter-spacing:1.5px}.play-party-code button{padding:5px 7px}
+.play-party-invite{display:flex;gap:6px;margin-top:8px}.play-party-invite input{flex:1;margin:0}.play-party-invite button{font-size:8px;padding:7px}
+.play-party-leave{width:100%;margin-top:8px;padding:7px;border:1px solid #55403a;border-radius:8px;background:#211714;color:#e5b4a8;font-size:9px;cursor:pointer}
+.play-join-row{display:flex;gap:6px}.play-join-row input{flex:1;margin:0}.play-join-row button{padding:8px 10px;font-size:9px}.play-hint{color:#8f9a87;font-size:8px;line-height:1.5}
+@media(max-width:760px){.play-profile-fields{grid-template-columns:1fr}.play-party-invite{flex-wrap:wrap}.play-party-invite input{min-width:100%}}

@@ -174,6 +174,7 @@ function finishAuthentication(user,password){
  loadConversations();
  loadGroups();
  loadSpaces();
+ loadPlayTogether();
  $("welcome").textContent="Welcome, "+me.name;
  $("myNumber").textContent=me.number;
  applyRoomPreferences();
@@ -1730,3 +1731,29 @@ if(worldCallInstallButton){
  });
 }
 updateWorldCallInstallButton();
+
+
+/* WorldCall PlayTogether */
+function renderPlayParties(parties){
+ const root=$("playPartyList");root.replaceChildren();
+ if(!parties?.length){const empty=document.createElement("p");empty.className="empty-note";empty.textContent="No active parties yet. Create one or join with an invite code.";root.append(empty);return;}
+ parties.forEach(p=>{
+  const card=document.createElement("div");card.className="play-party-card";
+  const top=document.createElement("div");top.className="play-party-top";const title=document.createElement("b");title.textContent=p.name;const count=document.createElement("small");count.textContent=p.memberCount+"/8";top.append(title,count);
+  const game=document.createElement("p");game.textContent=p.game+" · "+p.platform;
+  const roster=document.createElement("div");roster.className="play-party-roster";(p.members||[]).forEach(m=>{const chip=document.createElement("span");chip.textContent=m.name+(m.role==="owner"?" · host":"");roster.append(chip);});
+  const code=document.createElement("div");code.className="play-party-code";const label=document.createElement("span");label.textContent="INVITE CODE";const value=document.createElement("b");value.textContent=p.inviteCode;const copy=document.createElement("button");copy.type="button";copy.className="space-manage-button";copy.textContent="Copy";copy.onclick=()=>navigator.clipboard?.writeText(p.inviteCode).then(()=>setState("Party code copied."),()=>setState("Browser blocked clipboard access."));code.append(label,value,copy);card.append(top,game,roster,code);
+  if(p.owner===me?.number){const row=document.createElement("div");row.className="play-party-invite";const input=document.createElement("input");input.inputMode="numeric";input.maxLength=8;input.placeholder="Friend's 8-digit ID";const add=document.createElement("button");add.type="button";add.className="secondary";add.textContent="Add player";add.onclick=()=>{const number=input.value.trim();if(!/^\d{8}$/.test(number))return setState("Enter a friend's 8-digit WorldCall ID.");add.disabled=true;socket.timeout(10000).emit("invite-game-party-member",{partyId:p.id,number},(e,r)=>{add.disabled=false;if(e||!r?.ok)return setState(r?.error||"Could not add player.");input.value="";setState(r.message);loadPlayTogether();});};row.append(input,add);card.append(row);}
+  const leave=document.createElement("button");leave.type="button";leave.className="play-party-leave";leave.textContent=p.owner===me?.number?"Close party":"Leave party";leave.onclick=()=>{if(!confirm(p.owner===me?.number?"Close this party for everyone?":"Leave this party?"))return;leave.disabled=true;socket.timeout(10000).emit("leave-game-party",{partyId:p.id},(e,r)=>{leave.disabled=false;if(e||!r?.ok)return setState(r?.error||"Could not update party.");loadPlayTogether();setState(r.closed?"Party closed.":"You left the party.");});};card.append(leave);root.append(card);
+ });
+}
+function loadPlayTogether(){
+ if(!me)return;socket.timeout(10000).emit("load-playtogether",{},(e,r)=>{if(e||!r?.ok)return setState(r?.error||"PlayTogether could not be loaded.");const p=r.profile||{};$("playGamerTag").value=p.gamer_tag||"";$("playPreferredGame").value=p.preferred_game||"";$("playPlatform").value=p.platform||"PC";$("playStatus").value=p.status||"Online";$("playProfileStatus").textContent=p.gamer_tag?"Profile saved":"Not set up";renderPlayParties(r.parties||[]);});
+}
+$("savePlayProfile").onclick=()=>{$("savePlayProfile").disabled=true;socket.timeout(10000).emit("save-game-profile",{gamerTag:$("playGamerTag").value,game:$("playPreferredGame").value,platform:$("playPlatform").value,status:$("playStatus").value},(e,r)=>{$("savePlayProfile").disabled=false;if(e||!r?.ok)return setState(r?.error||"Gaming profile could not be saved.");$("playProfileStatus").textContent="Saved";setState("Gaming profile saved.");});};
+$("newGameParty").onclick=()=>{$("gamePartyCreatePanel").classList.toggle("hidden");if(!$("gamePartyCreatePanel").classList.contains("hidden"))$("gamePartyName").focus();};
+$("cancelGameParty").onclick=()=>{$("gamePartyCreatePanel").classList.add("hidden");$("gamePartyName").value="";$("gamePartyGame").value="";};
+$("createGameParty").onclick=()=>{const name=$("gamePartyName").value.trim(),game=$("gamePartyGame").value.trim(),platform=$("gamePartyPlatform").value;if(name.length<2||game.length<2)return setState("Enter a party name and game title.");$("createGameParty").disabled=true;socket.timeout(12000).emit("create-game-party",{name,game,platform},(e,r)=>{$("createGameParty").disabled=false;if(e||!r?.ok)return setState(r?.error||"Party could not be created.");$("gamePartyCreatePanel").classList.add("hidden");$("gamePartyName").value="";$("gamePartyGame").value="";loadPlayTogether();setState("Party created. Share its invite code with friends.");});};
+$("joinGameParty").onclick=()=>{const inviteCode=$("joinGamePartyCode").value.trim().toUpperCase();if(!/^[A-F0-9]{8}$/.test(inviteCode))return setState("Enter the 8-character invite code.");$("joinGameParty").disabled=true;socket.timeout(10000).emit("join-game-party",{inviteCode},(e,r)=>{$("joinGameParty").disabled=false;if(e||!r?.ok)return setState(r?.error||"Could not join party.");$("joinGamePartyCode").value="";loadPlayTogether();setState("You joined "+r.party.name+".");});};
+socket.on("play-party-updated",()=>loadPlayTogether());
+socket.on("play-party-invited",()=>{setState("You were added to a WorldCall gaming party.");loadPlayTogether();});
