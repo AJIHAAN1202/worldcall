@@ -1028,6 +1028,7 @@ socket.on("space-message-removed",data=>{
  if(selectedChatType==="space"&&data.channelId===selectedChannelId){const node=$("chatMessages").querySelector('[data-space-message-id="'+CSS.escape(String(data.messageId))+'"]');node?.remove();}
 });
 socket.on("space-room-chat",msg=>{
+ if(msg.from!==me?.number)notifyWorldCallMessage("space-"+msg.channelId);
  if(selectedChatType==="space"&&msg.channelId===selectedChannelId){appendSpaceChatMessage({...msg,canModerate:["owner","admin"].includes(currentSpaceRole)});playUISound("message");}
 });
 function loadGroups(){
@@ -1237,6 +1238,7 @@ function sendGroupChatText(text){
  });
 }
 socket.on("group-room-chat",msg=>{
+ if(msg.from!==me?.number)notifyWorldCallMessage("group-"+msg.groupId);
  if(selectedChatType==="group"&&msg.groupId===selectedGroupId){
   appendGroupChatMessage(msg);playUISound("message");
   socket.timeout(8000).emit("mark-group-read",{groupId:selectedGroupId},()=>{});
@@ -1547,6 +1549,7 @@ function sendChat(){
 $("sendChat").onclick=sendChat;
 $("chatInput").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();sendChat();}});
 socket.on("room-chat",msg=>{
+ if(msg.from!==me?.number)notifyWorldCallMessage("direct-"+msg.from);
  if(msg.from===selectedChatId){
   appendChatMessage(msg);playUISound("message");
   socket.emit("mark-chat-read",{with:msg.from});
