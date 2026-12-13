@@ -1,6 +1,6 @@
 const socket=io();
 const $=id=>document.getElementById(id);
-let mode="register",me=null,authPassword=null,peer=null,peerName=null,selectedChatId=null,pc=null,localStream=null,cameraStream=null,screenStream=null,screenSender=null,incoming=null,muted=false,videoEnabled=false,pendingCandidates=[];
+let mode="register",me=null,authPassword=null,peer=null,peerName=null,selectedChatId=null,replyingToMessage=null,pc=null,localStream=null,cameraStream=null,screenStream=null,screenSender=null,incoming=null,muted=false,videoEnabled=false,pendingCandidates=[];
 let accessPanelOpen=false;
 let pageControlGranted=false,pageControlRequested=false,pageControlRequestSent=false,pageControlEnabled=false,controlPointerTimer=0,controlRequestTimer=0,lastControlPointerAt=0,remoteShareState=null;
 let perfTimer=null,perfPrevious=new Map(),perfSeries={ping:[],bandwidth:[],fps:[]},uiFpsFrame=0,uiFpsCount=0,uiFpsLast=0,uiFpsValue=0;
@@ -605,6 +605,7 @@ function clearChatMessages(){
 }
 function loadChatHistory(other){
  if(!other||!me)return;
+ setReplyingToMessage(null);
  selectedChatId=other;
  socket.timeout(10000).emit("load-room-history",{with:other},(err,result)=>{
   if(err||!result?.ok){setState(result?.error||"Could not load saved messages.");return;}
@@ -620,18 +621,77 @@ function loadChatHistory(other){
   result.messages.forEach(appendChatMessage);
  });
 }
+function setReplyingToMessage(msg){
+ replyingToMessage=msg?{id:String(msg.id),from:msg.from,name:msg.name||"WorldCall user",text:String(msg.text||"").slice(0,240)}:null;
+ const panel=$("replyComposer");
+ if(!replyingToMessage){panel.classList.add("hidden");$("replyComposerText").textContent="";return;}
+ $("replyComposerText").textContent=(replyingToMessage.from===me?.number?"You":replyingToMessage.name)+": "+replyingToMessage.text;
+ panel.classList.remove("hidden");$("chatInput").focus();
+}
+$("cancelReply").onclick=()=>setReplyingToMessage(null);
+function renderMessageReactions(bubble,messageId,reactions){
+ let bar=bubble.querySelector(".message-reactions");
+ if(!bar){bar=document.createElement("div");bar.className="message-reactions";bubble.append(bar);}
+ bar.replaceChildren();
+ (Array.isArray(reactions)?reactions:[]).forEach(item=>{
+  if(!["👏","❤️","😂","👍","🎉","✨"].includes(item.emoji)||!Number.isFinite(Number(item.count))||Number(item.count)<1)return;
+  const chip=document.createElement("button");chip.type="button";
+  chip.className="message-reaction-chip"+(item.reactedByMe?" active":"");
+  chip.textContent=item.emoji+" "+item.count;
+  chip.setAttribute("aria-label",item.emoji+" reaction, "+item.count+" total");
+  chip.onclick=()=>sendMessageReaction(messageId,item.emoji);bar.append(chip);
+ });
+ if(!bar.childElementCount)bar.remove();
+}
+function sendMessageReaction(messageId,reaction){
+ socket.timeout(8000).emit("message-reaction",{messageId,reaction},(err,result)=>{
+  if(err||!result?.ok){setState(result?.error||"Reaction could not be saved.");return;}
+  updateMessageReactions(messageId,result.reactions||[]);
+ });
+}
+function updateMessageReactions(messageId,reactions){
+ const id=String(messageId||"");
+ if(!/^[1-9]\d{0,17}$/.test(id))return;
+ const bubble=$("chatMessages").querySelector('[data-message-id="'+id+'"]');
+ if(bubble)renderMessageReactions(bubble,id,reactions);
+}
 function appendChatMessage(msg){
-  const root=$("chatMessages");const empty=root.querySelector(".chat-empty");if(empty)empty.remove();
-  const bubble=document.createElement("div");bubble.className="chat-bubble"+(msg.from===me?.number?" mine":"");
-  const author=document.createElement("b");author.textContent=msg.from===me?.number?"You":(msg.name||"Guest");
-  const body=document.createElement("div");
-  if(msg.audio){
-   const blob=msg.audio instanceof Blob?msg.audio:new Blob([msg.audio],{type:msg.type||"audio/webm"});
-   const player=document.createElement("audio");player.controls=true;player.preload="metadata";player.src=URL.createObjectURL(blob);player.className="voice-note-player";body.append(player);
-   const note=document.createElement("small");note.textContent="Voice note · "+Math.round(msg.duration||0)+" sec";body.append(note);
-  }else body.textContent=msg.text||"";
-  const time=document.createElement("time");time.textContent=new Date(msg.at||Date.now()).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});
-  bubble.append(author,body,time);root.append(bubble);root.scrollTop=root.scrollHeight;
+ const root=$("chatMessages");const empty=root.querySelector(".chat-empty");if(empty)empty.remove();
+ const bubble=document.createElement("div");bubble.className="chat-bubble"+(msg.from===me?.number?" mine":"");
+ const author=document.createElement("b");author.textContent=msg.from===me?.number?"You":(msg.name||"Guest");
+ bubble.append(author);
+ if(msg.id)bubble.dataset.messageId=String(msg.id);
+ if(msg.replyTo){
+  const quote=document.createElement("div");quote.className="message-reply-quote";
+  const quoteLabel=document.createElement("b");quoteLabel.textContent="↪ "+(msg.replyTo.from===me?.number?"You":(msg.replyTo.name||"Reply"));
+  const quoteText=document.createElement("span");quoteText.textContent=String(msg.replyTo.text||"").slice(0,180);
+  quote.append(quoteLabel,quoteText);bubble.append(quote);
+ }
+ const body=document.createElement("div");
+ if(msg.audio){
+  const blob=msg.audio instanceof Blob?msg.audio:new Blob([msg.audio],{type:msg.type||"audio/webm"});
+  const player=document.createElement("audio");player.controls=true;player.preload="metadata";player.src=URL.createObjectURL(blob);player.className="voice-note-player";body.append(player);
+  const note=document.createElement("small");note.textContent="Voice note · "+Math.round(msg.duration||0)+" sec";body.append(note);
+ }else body.textContent=msg.text||"";
+ bubble.append(body);
+ const time=document.createElement("time");time.textContent=new Date(msg.at||Date.now()).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});
+ bubble.append(time);
+ if(msg.id&&!msg.audio){
+  const actions=document.createElement("div");actions.className="message-actions";
+  const replyButton=document.createElement("button");replyButton.type="button";replyButton.className="message-action-btn";replyButton.textContent="Reply";
+  replyButton.onclick=()=>setReplyingToMessage(msg);
+  const reactButton=document.createElement("button");reactButton.type="button";reactButton.className="message-action-btn";reactButton.textContent="React";
+  const picker=document.createElement("div");picker.className="message-reaction-picker hidden";
+  ["👏","❤️","😂","👍","🎉","✨"].forEach(emoji=>{
+   const choice=document.createElement("button");choice.type="button";choice.textContent=emoji;choice.setAttribute("aria-label","React with "+emoji);
+   choice.onclick=()=>{sendMessageReaction(msg.id,emoji);picker.classList.add("hidden");};
+   picker.append(choice);
+  });
+  reactButton.onclick=()=>picker.classList.toggle("hidden");
+  actions.append(replyButton,reactButton);bubble.append(actions,picker);
+  renderMessageReactions(bubble,msg.id,msg.reactions||[]);
+ }
+ root.append(bubble);root.scrollTop=root.scrollHeight;
 }
 let voiceRecorder=null,voiceChunks=[],voiceStart=0,voiceTimer=null;
 $("voiceNote").onclick=async()=>{
@@ -664,14 +724,18 @@ function sendChat(){
  const recipient=selectedChatId;
  if(!recipient)return setState("Choose a person from Messages before sending a chat.");
  if(text.length>1000)return setState("Please keep messages under 1,000 characters.");
- socket.timeout(10000).emit("room-chat",{to:recipient,text},(err,result)=>{
+ const replyToId=replyingToMessage?.id||null;
+ socket.timeout(10000).emit("room-chat",{to:recipient,text,replyToId},(err,result)=>{
   if(err||!result?.ok){setState(result?.error||"Message could not be saved. Try again.");return;}
-  appendChatMessage(result.message);$("chatInput").value="";loadConversations();playUISound("message");
+  appendChatMessage(result.message);$("chatInput").value="";setReplyingToMessage(null);loadConversations();playUISound("message");
  });
 }
 $("sendChat").onclick=sendChat;
 $("chatInput").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();sendChat();}});
 socket.on("room-chat",msg=>{if(msg.from===selectedChatId){appendChatMessage(msg);playUISound("message");}loadConversations();});
+socket.on("message-reaction-update",data=>{
+ if(data?.messageId&&data.reactions&&selectedChatId)updateMessageReactions(data.messageId,data.reactions);
+});
 $("react").onclick=()=>{$("reactionTray").classList.toggle("hidden");};
 document.querySelectorAll("[data-reaction]").forEach(btn=>btn.onclick=()=>{
  if(!peer)return setState("Join a call before reacting.");

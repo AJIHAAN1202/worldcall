@@ -341,3 +341,24 @@ button:focus-visible,a:focus-visible{outline:2px solid #c6ed69;outline-offset:3p
 .conversation-copy small{font-size:9px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .conversation-item time{font-size:8px;color:var(--muted);white-space:nowrap}
 .contact-item button{padding:5px 7px}
+
+
+/* Persistent message replies and reactions */
+.reply-composer{display:flex;align-items:center;justify-content:space-between;gap:9px;padding:8px 10px;margin:0 0 8px;border:1px solid #465544;border-left:3px solid #c6ed69;border-radius:9px;background:#171d15}
+.reply-composer>div{display:flex;flex:1;min-width:0;flex-direction:column;gap:3px}
+.reply-composer small{font-size:8px;letter-spacing:1.2px;color:#c6ed69;font-weight:800}
+.reply-composer strong{font-size:10px;color:#dce5d4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.reply-composer>button{flex:0 0 25px;width:25px;height:25px;border:1px solid #48513d;border-radius:8px;background:#242b20;color:#dce5d4;font-size:17px;cursor:pointer}
+.message-reply-quote{display:flex;flex-direction:column;gap:3px;padding:6px 8px;margin:0 0 7px;border-left:2px solid #c6ed69;border-radius:4px;background:#111811;color:#c7d0c0}
+.message-reply-quote b{font-size:8px;color:#c6ed69;margin:0}
+.message-reply-quote span{font-size:9px;overflow-wrap:anywhere;color:#adb8a7}
+.message-actions{display:flex;gap:6px;margin-top:7px}
+.message-action-btn{border:1px solid #465044;border-radius:7px;background:#242b21;color:#bdc8b4;padding:4px 8px;font-size:9px;cursor:pointer}
+.message-action-btn:hover,.message-reaction-chip:hover{border-color:#c6ed69;color:#f0f5e9}
+.message-reaction-picker{display:flex;gap:4px;margin-top:6px;padding:5px;border:1px solid #394434;border-radius:9px;background:#111710}
+.message-reaction-picker button{width:30px;height:28px;border:0;border-radius:7px;background:#252e22;font-size:15px;cursor:pointer}
+.message-reactions{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
+.message-reaction-chip{border:1px solid #45503e;border-radius:99px;background:#252d21;color:#dce8d1;padding:3px 8px;font-size:9px;cursor:pointer}
+.message-reaction-chip.active{border-color:#c6ed69;background:#344027;color:#eff9dc}
+.chat-bubble .message-actions,.chat-bubble .message-reaction-picker{max-width:100%}
+@media(max-width:760px){.message-reaction-picker button{width:34px;height:34px}.message-action-btn{padding:6px 9px;min-height:30px}}
