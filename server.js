@@ -666,6 +666,8 @@ io.on("connection", socket => {
     try{
       const from=sessions.get(socket.id),id=String(groupId||"");
       if(!from||!/^[1-9]\d{0,17}$/.test(id))return;
+      const membership=await pool.query("SELECT 1 FROM worldcall_group_members WHERE group_id=$1 AND user_number=$2",[id,from]);
+      if(!membership.rowCount)return;
       const members=await pool.query("SELECT user_number FROM worldcall_group_members WHERE group_id=$1 AND user_number<>$2",[id,from]);
       for(const member of members.rows){
         const target=online.get(String(member.user_number).trim());
