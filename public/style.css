@@ -391,3 +391,18 @@ button:focus-visible,a:focus-visible{outline:2px solid #c6ed69;outline-offset:3p
 .group-chat-bubble{border-left:2px solid #748d52}
 .group-chat-bubble.mine{border-left-color:#c6ed69}
 @media(max-width:760px){.chat-head-actions{align-items:flex-start;flex-direction:column;gap:4px}.group-builder>div{flex-direction:column}}
+
+/* WorldCall Spaces */
+#spaceChannelList{max-height:170px;padding-left:8px;border-left:1px solid #394432;margin-left:8px}
+#spaceChannelList .conversation-item{padding:7px 9px}
+#spaceChannelList .conversation-item b{font-size:10px;color:#c6ed69}
+#spaceChannelTools{margin-top:5px}
+#spaceChannelTools input{font-size:10px}
+
+/* Space member management */
+.space-members-list{display:flex;flex-direction:column;gap:7px;margin-top:9px;max-height:190px;overflow:auto}
+.space-member-row{display:flex;align-items:center;gap:6px;padding:7px;border:1px solid var(--line,#343a32);border-radius:9px;min-width:0}
+.space-member-info{display:flex;flex:1;min-width:0;flex-direction:column;gap:2px}
+.space-member-info b{font-size:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.space-member-info small{font-size:9px;color:var(--muted,#9a9a91)}
+.space-member-row button{font-size:9px;padding:5px 7px;white-space:nowrap}

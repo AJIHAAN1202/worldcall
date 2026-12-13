@@ -100,6 +100,13 @@ async function initialiseAccountTables() {
     "user_number CHAR(8) NOT NULL REFERENCES worldcall_users(number) ON DELETE CASCADE, " +
     "read_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (message_id,user_number))");
   await pool.query("CREATE INDEX IF NOT EXISTS worldcall_group_message_reads_user_idx ON worldcall_group_message_reads (user_number,message_id)");
+  await pool.query("CREATE TABLE IF NOT EXISTS worldcall_spaces (id BIGSERIAL PRIMARY KEY,name VARCHAR(60) NOT NULL,owner CHAR(8) NOT NULL REFERENCES worldcall_users(number) ON DELETE CASCADE,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
+  await pool.query("CREATE TABLE IF NOT EXISTS worldcall_space_members (space_id BIGINT NOT NULL REFERENCES worldcall_spaces(id) ON DELETE CASCADE,user_number CHAR(8) NOT NULL REFERENCES worldcall_users(number) ON DELETE CASCADE,role VARCHAR(12) NOT NULL DEFAULT 'member',joined_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),PRIMARY KEY(space_id,user_number))");
+  await pool.query("CREATE INDEX IF NOT EXISTS worldcall_space_members_user_idx ON worldcall_space_members(user_number,space_id)");
+  await pool.query("CREATE TABLE IF NOT EXISTS worldcall_space_channels (id BIGSERIAL PRIMARY KEY,space_id BIGINT NOT NULL REFERENCES worldcall_spaces(id) ON DELETE CASCADE,name VARCHAR(40) NOT NULL,created_by CHAR(8) NOT NULL REFERENCES worldcall_users(number),created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),UNIQUE(space_id,name))");
+  await pool.query("CREATE INDEX IF NOT EXISTS worldcall_space_channels_space_idx ON worldcall_space_channels(space_id,id)");
+  await pool.query("CREATE TABLE IF NOT EXISTS worldcall_space_messages (id BIGSERIAL PRIMARY KEY,channel_id BIGINT NOT NULL REFERENCES worldcall_space_channels(id) ON DELETE CASCADE,sender CHAR(8) NOT NULL REFERENCES worldcall_users(number) ON DELETE CASCADE,body VARCHAR(1000) NOT NULL,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
+  await pool.query("CREATE INDEX IF NOT EXISTS worldcall_space_messages_recent_idx ON worldcall_space_messages(channel_id,created_at DESC,id DESC)");
   databaseReady = true;
   console.log("WorldCall account database is ready.");
 }
@@ -856,6 +863,156 @@ io.on("connection", socket => {
         if(target)io.to(target).volatile.emit("group-typing",{groupId:id,from,name:publicUser(from)?.name||"WorldCall user",typing:typing===true});
       }
     }catch(error){console.warn("WorldCall group typing event failed:",error.message);}
+  });
+  socket.on("load-spaces",async (_payload={},reply=()=>{})=>{
+    try{
+      const from=sessions.get(socket.id);if(!from)return reply({ok:false,error:"Sign in first."});
+      const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
+      const result=await pool.query("SELECT s.id,s.name,s.owner,sm.role,(SELECT COUNT(*)::int FROM worldcall_space_members x WHERE x.space_id=s.id) AS member_count FROM worldcall_spaces s JOIN worldcall_space_members sm ON sm.space_id=s.id WHERE sm.user_number=$1 ORDER BY s.created_at DESC,s.id DESC",[from]);
+      reply({ok:true,spaces:result.rows.map(r=>({id:String(r.id),name:r.name,owner:String(r.owner).trim(),role:r.role,memberCount:Number(r.member_count)||1}))});
+    }catch(error){console.error("WorldCall spaces list error:",error.message);reply({ok:false,error:"Spaces could not be loaded."});}
+  });
+  socket.on("create-space",async ({name}={},reply=()=>{})=>{
+    const from=sessions.get(socket.id),clean=String(name||"").trim().replace(/\s+/g," ").slice(0,60);
+    if(!from)return reply({ok:false,error:"Sign in first."});
+    if(clean.length<2)return reply({ok:false,error:"Space names need at least 2 characters."});
+    const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
+    let client;
+    try{
+      client=await pool.connect();await client.query("BEGIN");
+      const created=await client.query("INSERT INTO worldcall_spaces(name,owner) VALUES($1,$2) RETURNING id,name,owner",[clean,from]);
+      const space=created.rows[0],id=String(space.id);
+      await client.query("INSERT INTO worldcall_space_members(space_id,user_number,role) VALUES($1,$2,'owner')",[id,from]);
+      await client.query("INSERT INTO worldcall_space_channels(space_id,name,created_by) VALUES($1,'general',$2)",[id,from]);
+      await client.query("COMMIT");
+      reply({ok:true,space:{id,name:space.name,owner:from,role:"owner",memberCount:1}});
+    }catch(error){if(client)try{await client.query("ROLLBACK");}catch(_){};console.error("WorldCall space create error:",error.message);reply({ok:false,error:"The space could not be created."});}
+    finally{client?.release();}
+  });
+  socket.on("load-space-channels",async ({spaceId}={},reply=()=>{})=>{
+    try{
+      const from=sessions.get(socket.id),id=String(spaceId||"");
+      if(!from)return reply({ok:false,error:"Sign in first."});
+      if(!/^[1-9]\d{0,17}$/.test(id))return reply({ok:false,error:"Choose a valid space."});
+      const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
+      const access=await pool.query("SELECT role FROM worldcall_space_members WHERE space_id=$1 AND user_number=$2",[id,from]);
+      if(!access.rowCount)return reply({ok:false,error:"You are not a member of this space."});
+      const channels=await pool.query("SELECT id,name FROM worldcall_space_channels WHERE space_id=$1 ORDER BY id",[id]);
+      const space=await pool.query("SELECT name FROM worldcall_spaces WHERE id=$1",[id]);
+      reply({ok:true,space:{id,name:space.rows[0].name,role:access.rows[0].role},channels:channels.rows.map(c=>({id:String(c.id),name:c.name}))});
+    }catch(error){console.error("WorldCall channel list error:",error.message);reply({ok:false,error:"Channels could not be loaded."});}
+  });
+  socket.on("load-space-members",async ({spaceId}={},reply=()=>{})=>{
+    try{
+      const from=sessions.get(socket.id),id=String(spaceId||"");
+      if(!from)return reply({ok:false,error:"Sign in first."});
+      if(!/^[1-9]\d{0,17}$/.test(id))return reply({ok:false,error:"Choose a valid space."});
+      const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
+      const access=await pool.query("SELECT role FROM worldcall_space_members WHERE space_id=$1 AND user_number=$2",[id,from]);
+      if(!access.rowCount)return reply({ok:false,error:"You are not a member of this space."});
+      const result=await pool.query("SELECT m.user_number,m.role,u.name FROM worldcall_space_members m JOIN worldcall_users u ON u.number=m.user_number WHERE m.space_id=$1 ORDER BY CASE m.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END,u.name",[id]);
+      reply({ok:true,members:result.rows.map(r=>({number:String(r.user_number).trim(),name:r.name,role:r.role})),myRole:access.rows[0].role});
+    }catch(error){console.error("WorldCall space members error:",error.message);reply({ok:false,error:"Members could not be loaded."});}
+  });
+  socket.on("add-space-members",async ({spaceId,members}={},reply=()=>{})=>{
+    let client;
+    try{
+      const from=sessions.get(socket.id),id=String(spaceId||"");
+      if(!from)return reply({ok:false,error:"Sign in first."});
+      if(!/^[1-9]\d{0,17}$/.test(id))return reply({ok:false,error:"Choose a valid space."});
+      const ids=[...new Set((Array.isArray(members)?members:[]).map(x=>String(x).trim()).filter(x=>/^[0-9]{8}$/.test(x)&&x!==from))].slice(0,50);
+      if(!ids.length)return reply({ok:false,error:"Enter at least one valid WorldCall ID."});
+      const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
+      client=await pool.connect();await client.query("BEGIN");
+      const access=await client.query("SELECT role FROM worldcall_space_members WHERE space_id=$1 AND user_number=$2 FOR UPDATE",[id,from]);
+      if(!access.rowCount||!["owner","admin"].includes(access.rows[0].role)){await client.query("ROLLBACK");return reply({ok:false,error:"Only owners and admins can invite members."});}
+      const count=await client.query("SELECT COUNT(*)::int AS total FROM worldcall_space_members WHERE space_id=$1",[id]);
+      if(Number(count.rows[0].total)+ids.length>500){await client.query("ROLLBACK");return reply({ok:false,error:"A space can have up to 500 members."});}
+      const found=await client.query("SELECT number FROM worldcall_users WHERE number=ANY($1::char(8)[])",[ids]);
+      const foundIds=found.rows.map(r=>String(r.number).trim());
+      if(foundIds.length!==ids.length){await client.query("ROLLBACK");return reply({ok:false,error:"One or more WorldCall IDs were not found. Check the IDs and try again."});}
+      let added=0;
+      for(const target of ids){
+        const saved=await client.query("INSERT INTO worldcall_space_members(space_id,user_number,role) VALUES($1,$2,'member') ON CONFLICT(space_id,user_number) DO NOTHING",[id,target]);
+        added+=saved.rowCount;
+      }
+      await client.query("COMMIT");
+      const membersResult=await pool.query("SELECT m.user_number,m.role,u.name FROM worldcall_space_members m JOIN worldcall_users u ON u.number=m.user_number WHERE m.space_id=$1 ORDER BY CASE m.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END,u.name",[id]);
+      reply({ok:true,added,members:membersResult.rows.map(r=>({number:String(r.user_number).trim(),name:r.name,role:r.role}))});
+    }catch(error){if(client)try{await client.query("ROLLBACK");}catch(_){};console.error("WorldCall invite members error:",error.message);reply({ok:false,error:"Members could not be added."});}
+    finally{client?.release();}
+  });
+  socket.on("set-space-member-role",async ({spaceId,memberNumber,role}={},reply=()=>{})=>{
+    try{
+      const from=sessions.get(socket.id),id=String(spaceId||""),target=String(memberNumber||"").trim(),nextRole=role==="admin"?"admin":"member";
+      if(!from)return reply({ok:false,error:"Sign in first."});
+      if(!/^[1-9]\d{0,17}$/.test(id)||!/^[0-9]{8}$/.test(target))return reply({ok:false,error:"Invalid member details."});
+      const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
+      const owner=await pool.query("SELECT role FROM worldcall_space_members WHERE space_id=$1 AND user_number=$2",[id,from]);
+      if(!owner.rowCount||owner.rows[0].role!=="owner")return reply({ok:false,error:"Only the space owner can change admin roles."});
+      if(target===from)return reply({ok:false,error:"The owner role cannot be changed here."});
+      const changed=await pool.query("UPDATE worldcall_space_members SET role=$3 WHERE space_id=$1 AND user_number=$2 AND role<>'owner' RETURNING user_number",[id,target,nextRole]);
+      if(!changed.rowCount)return reply({ok:false,error:"Member not found."});
+      reply({ok:true});
+    }catch(error){console.error("WorldCall role update error:",error.message);reply({ok:false,error:"The member role could not be updated."});}
+  });
+  socket.on("remove-space-member",async ({spaceId,memberNumber}={},reply=()=>{})=>{
+    try{
+      const from=sessions.get(socket.id),id=String(spaceId||""),target=String(memberNumber||"").trim();
+      if(!from)return reply({ok:false,error:"Sign in first."});
+      if(!/^[1-9]\d{0,17}$/.test(id)||!/^[0-9]{8}$/.test(target))return reply({ok:false,error:"Invalid member details."});
+      const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
+      const access=await pool.query("SELECT role FROM worldcall_space_members WHERE space_id=$1 AND user_number=$2",[id,from]);
+      if(!access.rowCount||!["owner","admin"].includes(access.rows[0].role))return reply({ok:false,error:"Only owners and admins can remove members."});
+      if(target===from)return reply({ok:false,error:"You cannot remove yourself from here."});
+      if(access.rows[0].role!=="owner"){
+        const targetRole=await pool.query("SELECT role FROM worldcall_space_members WHERE space_id=$1 AND user_number=$2",[id,target]);
+        if(targetRole.rows[0]?.role!=="member")return reply({ok:false,error:"Admins cannot remove the owner or another admin."});
+      }
+      const removed=await pool.query("DELETE FROM worldcall_space_members WHERE space_id=$1 AND user_number=$2 AND role<>'owner' RETURNING user_number",[id,target]);
+      if(!removed.rowCount)return reply({ok:false,error:"Member not found or cannot be removed."});
+      reply({ok:true});
+    }catch(error){console.error("WorldCall member removal error:",error.message);reply({ok:false,error:"The member could not be removed."});}
+  });
+  socket.on("create-space-channel",async ({spaceId,name}={},reply=()=>{})=>{
+    try{
+      const from=sessions.get(socket.id),id=String(spaceId||""),clean=String(name||"").trim().toLowerCase().replace(/[^a-z0-9-]/g,"-").replace(/-+/g,"-").replace(/^-|-$/g,"").slice(0,40);
+      if(!from)return reply({ok:false,error:"Sign in first."});
+      if(!/^[1-9]\d{0,17}$/.test(id)||clean.length<2)return reply({ok:false,error:"Use a channel name with at least 2 letters or numbers."});
+      const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
+      const access=await pool.query("SELECT role FROM worldcall_space_members WHERE space_id=$1 AND user_number=$2",[id,from]);
+      if(!access.rowCount||!["owner","admin"].includes(access.rows[0].role))return reply({ok:false,error:"Only space owners and admins can create channels."});
+      const saved=await pool.query("INSERT INTO worldcall_space_channels(space_id,name,created_by) VALUES($1,$2,$3) ON CONFLICT(space_id,name) DO NOTHING RETURNING id,name",[id,clean,from]);
+      if(!saved.rowCount)return reply({ok:false,error:"That channel already exists."});
+      reply({ok:true,channel:{id:String(saved.rows[0].id),name:saved.rows[0].name}});
+    }catch(error){console.error("WorldCall channel create error:",error.message);reply({ok:false,error:"The channel could not be created."});}
+  });
+  socket.on("load-space-history",async ({channelId}={},reply=()=>{})=>{
+    try{
+      const from=sessions.get(socket.id),id=String(channelId||"");
+      if(!from)return reply({ok:false,error:"Sign in first."});
+      if(!/^[1-9]\d{0,17}$/.test(id))return reply({ok:false,error:"Choose a valid channel."});
+      const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
+      const access=await pool.query("SELECT c.id,c.name,c.space_id,s.name AS space_name FROM worldcall_space_channels c JOIN worldcall_spaces s ON s.id=c.space_id JOIN worldcall_space_members m ON m.space_id=s.id WHERE c.id=$1 AND m.user_number=$2",[id,from]);
+      if(!access.rowCount)return reply({ok:false,error:"You cannot access this channel."});
+      const rows=await pool.query("SELECT m.id,m.sender,m.body,m.created_at,u.name FROM worldcall_space_messages m JOIN worldcall_users u ON u.number=m.sender WHERE m.channel_id=$1 ORDER BY m.created_at DESC,m.id DESC LIMIT 50",[id]);
+      reply({ok:true,channel:{id, name:access.rows[0].name,spaceId:String(access.rows[0].space_id),spaceName:access.rows[0].space_name},messages:rows.rows.reverse().map(m=>({id:String(m.id),from:String(m.sender).trim(),name:m.name,text:m.body,at:new Date(m.created_at).getTime()}))});
+    }catch(error){console.error("WorldCall channel history error:",error.message);reply({ok:false,error:"Channel history could not be loaded."});}
+  });
+  socket.on("space-chat",async ({channelId,text}={},reply=()=>{})=>{
+    try{
+      const from=sessions.get(socket.id),id=String(channelId||""),clean=String(text||"").trim();
+      if(!from)return reply({ok:false,error:"Sign in first."});
+      if(!/^[1-9]\d{0,17}$/.test(id)||!clean||clean.length>1000)return reply({ok:false,error:"Enter a message of 1–1,000 characters."});
+      const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
+      const access=await pool.query("SELECT c.space_id FROM worldcall_space_channels c JOIN worldcall_space_members m ON m.space_id=c.space_id WHERE c.id=$1 AND m.user_number=$2",[id,from]);
+      if(!access.rowCount)return reply({ok:false,error:"You cannot send messages in this channel."});
+      const saved=await pool.query("INSERT INTO worldcall_space_messages(channel_id,sender,body) VALUES($1,$2,$3) RETURNING id,created_at",[id,from,clean]);
+      const message={id:String(saved.rows[0].id),channelId:id,from,name:publicUser(from)?.name||"WorldCall user",text:clean,at:new Date(saved.rows[0].created_at).getTime()};
+      const members=await pool.query("SELECT user_number FROM worldcall_space_members WHERE space_id=$1 AND user_number<>$2",[access.rows[0].space_id,from]);
+      for(const member of members.rows){const target=online.get(String(member.user_number).trim());if(target)io.to(target).emit("space-room-chat",message);}
+      reply({ok:true,message});
+    }catch(error){console.error("WorldCall space message error:",error.message);reply({ok:false,error:"The channel message could not be saved."});}
   });
   socket.on("load-conversations",async (_payload={},reply=()=>{})=>{
     try {

@@ -1,6 +1,6 @@
 const socket=io();
 const $=id=>document.getElementById(id);
-let mode="register",me=null,authPassword=null,peer=null,peerName=null,selectedChatId=null,selectedChatType="direct",selectedGroupId=null,selectedGroupName="",replyingToMessage=null,editingMessageId=null,typingStopTimer=null,remoteTypingTimer=null,lastTypingSentAt=0,pendingReadMessageIds=new Set(),pc=null,localStream=null,cameraStream=null,screenStream=null,screenSender=null,incoming=null,muted=false,videoEnabled=false,pendingCandidates=[];
+let mode="register",me=null,authPassword=null,peer=null,peerName=null,selectedChatId=null,selectedChatType="direct",selectedGroupId=null,selectedGroupName="",selectedSpaceId=null,selectedChannelId=null,selectedChannelName="",replyingToMessage=null,editingMessageId=null,typingStopTimer=null,remoteTypingTimer=null,lastTypingSentAt=0,pendingReadMessageIds=new Set(),pc=null,localStream=null,cameraStream=null,screenStream=null,screenSender=null,incoming=null,muted=false,videoEnabled=false,pendingCandidates=[];
 let accessPanelOpen=false;
 let pageControlGranted=false,pageControlRequested=false,pageControlRequestSent=false,pageControlEnabled=false,controlPointerTimer=0,controlRequestTimer=0,lastControlPointerAt=0,remoteShareState=null;
 let perfTimer=null,perfPrevious=new Map(),perfSeries={ping:[],bandwidth:[],fps:[]},uiFpsFrame=0,uiFpsCount=0,uiFpsLast=0,uiFpsValue=0;
@@ -173,6 +173,7 @@ function finishAuthentication(user,password){
  loadContacts();
  loadConversations();
  loadGroups();
+ loadSpaces();
  $("welcome").textContent="Welcome, "+me.name;
  $("myNumber").textContent=me.number;
  applyRoomPreferences();
@@ -607,6 +608,124 @@ function renderGroups(items){
   copy.append(name,preview);button.append(avatar,copy,count);button.onclick=()=>openGroupChat(item.id,item.name,item.memberCount);root.append(button);
  });
 }
+function renderSpaces(items){
+ const root=$("spaceList");root.replaceChildren();
+ if(!items?.length){const empty=document.createElement("p");empty.className="empty-note";empty.textContent="Create a space for your community.";root.append(empty);return;}
+ items.forEach(item=>{
+  const button=document.createElement("button");button.type="button";
+  button.className="conversation-item"+(selectedChatType==="space"&&selectedSpaceId===item.id?" active":"");
+  button.dataset.spaceId=item.id;
+  const avatar=document.createElement("span");avatar.className="conversation-avatar group-avatar";avatar.textContent="◎";
+  const copy=document.createElement("span");copy.className="conversation-copy";
+  const name=document.createElement("b");name.textContent=item.name;
+  const meta=document.createElement("small");meta.textContent=item.memberCount+" members · "+item.role;
+  copy.append(name,meta);button.append(avatar,copy);button.onclick=()=>loadSpaceChannels(item.id);root.append(button);
+ });
+}
+function loadSpaces(){
+ if(!me)return;
+ socket.timeout(10000).emit("load-spaces",{},(err,result)=>{
+  if(err||!result?.ok){setState(result?.error||"Spaces could not be loaded.");return;}
+  renderSpaces(result.spaces||[]);
+ });
+}
+$("newSpace").onclick=()=>{$("spaceCreatePanel").classList.toggle("hidden");$("groupCreatePanel").classList.add("hidden");if(!$("spaceCreatePanel").classList.contains("hidden"))$("spaceNameInput").focus();};
+$("cancelCreateSpace").onclick=()=>{$("spaceCreatePanel").classList.add("hidden");$("spaceNameInput").value="";};
+$("createSpaceConfirm").onclick=()=>{
+ const name=$("spaceNameInput").value.trim();if(name.length<2)return setState("Enter a space name with at least 2 characters.");
+ $("createSpaceConfirm").disabled=true;
+ socket.timeout(15000).emit("create-space",{name},(err,result)=>{
+  $("createSpaceConfirm").disabled=false;
+  if(err||!result?.ok)return setState(result?.error||"Space could not be created.");
+  $("spaceCreatePanel").classList.add("hidden");$("spaceNameInput").value="";loadSpaces();loadSpaceChannels(result.space.id);
+  setState("Space created with a #general channel.");
+ });
+};
+function loadSpaceChannels(spaceId){
+ const id=String(spaceId||"");if(!id)return;
+ socket.timeout(10000).emit("load-space-channels",{spaceId:id},(err,result)=>{
+  if(err||!result?.ok)return setState(result?.error||"Channels could not be loaded.");
+  selectedSpaceId=id;$("spaceChannelList").replaceChildren();$("spaceChannelList").classList.remove("hidden");
+  $("spaceChannelTools").classList.toggle("hidden",!["owner","admin"].includes(result.space.role));
+  $("spaceMemberTools").classList.toggle("hidden",!["owner","admin"].includes(result.space.role));
+  $("spaceMemberIds").value="";$("spaceMembersList").classList.add("hidden");
+  result.channels.forEach(channel=>{
+   const button=document.createElement("button");button.type="button";button.className="conversation-item";
+   const copy=document.createElement("span");copy.className="conversation-copy";const name=document.createElement("b");name.textContent="# "+channel.name;copy.append(name);button.append(copy);
+   button.onclick=()=>openSpaceChannel(result.space,channel);$("spaceChannelList").append(button);
+  });
+  $("spaceChannelName").value="";
+ });
+}
+$("createSpaceChannel").onclick=()=>{
+ if(!selectedSpaceId)return setState("Choose a space first.");
+ const name=$("spaceChannelName").value.trim();if(!name)return setState("Enter a channel name.");
+ socket.timeout(10000).emit("create-space-channel",{spaceId:selectedSpaceId,name},(err,result)=>{
+  if(err||!result?.ok)return setState(result?.error||"Channel could not be created.");
+  loadSpaceChannels(selectedSpaceId);setState("Channel created.");
+ });
+};
+function loadSpaceMembers(){
+ if(!selectedSpaceId)return;
+ socket.timeout(10000).emit("load-space-members",{spaceId:selectedSpaceId},(err,result)=>{
+  if(err||!result?.ok)return setState(result?.error||"Members could not be loaded.");
+  const root=$("spaceMembersList");root.replaceChildren();root.classList.remove("hidden");
+  result.members.forEach(member=>{
+   const row=document.createElement("div");row.className="space-member-row";
+   const info=document.createElement("span");info.className="space-member-info";
+   const name=document.createElement("b");name.textContent=member.name+" · "+member.role;
+   const number=document.createElement("small");number.textContent=member.number;info.append(name,number);row.append(info);
+   if(result.myRole==="owner"&&member.role!=="owner"){
+    const role=document.createElement("button");role.type="button";role.className="secondary";role.textContent=member.role==="admin"?"Make member":"Make admin";
+    role.onclick=()=>socket.timeout(8000).emit("set-space-member-role",{spaceId:selectedSpaceId,memberNumber:member.number,role:member.role==="admin"?"member":"admin"},(e,r)=>{if(e||!r?.ok)return setState(r?.error||"Role could not be updated.");loadSpaceMembers();});
+    row.append(role);
+   }
+   if(["owner","admin"].includes(result.myRole)&&member.role!=="owner"&&(result.myRole==="owner"||member.role==="member")){
+    const remove=document.createElement("button");remove.type="button";remove.className="secondary";remove.textContent="Remove";
+    remove.onclick=()=>{if(!confirm("Remove "+member.name+" from this space?"))return;socket.timeout(8000).emit("remove-space-member",{spaceId:selectedSpaceId,memberNumber:member.number},(e,r)=>{if(e||!r?.ok)return setState(r?.error||"Member could not be removed.");loadSpaceMembers();loadSpaces();});};
+    row.append(remove);
+   }
+   root.append(row);
+  });
+  if(!result.members.length){const empty=document.createElement("small");empty.textContent="No members yet.";root.append(empty);}
+ });
+}
+$("inviteSpaceMembers").onclick=()=>{
+ if(!selectedSpaceId)return setState("Choose a space first.");
+ const members=$("spaceMemberIds").value.split(/[\s,;]+/).map(x=>x.trim()).filter(Boolean);
+ if(!members.length)return setState("Enter one or more WorldCall IDs.");
+ $("inviteSpaceMembers").disabled=true;
+ socket.timeout(12000).emit("add-space-members",{spaceId:selectedSpaceId,members},(err,result)=>{
+  $("inviteSpaceMembers").disabled=false;
+  if(err||!result?.ok)return setState(result?.error||"Members could not be invited.");
+  $("spaceMemberIds").value="";loadSpaceMembers();loadSpaces();setState(result.added+" new member(s) added.");
+ });
+};
+$("showSpaceMembers").onclick=()=>loadSpaceMembers();
+function openSpaceChannel(space,channel){
+ prepareChatSwitch(channel.id);selectedChatType="space";selectedSpaceId=space.id;selectedChannelId=channel.id;selectedChannelName=channel.name;selectedChatId=null;selectedGroupId=null;
+ $("chatTitle").textContent=space.name+" · #"+channel.name;$("groupMeta").textContent="Community channel";$("groupMeta").classList.remove("hidden");
+ $("addGroupPeople").classList.add("hidden");$("voiceNote").classList.add("hidden");$("chatFootText").textContent="Messages are visible to members of this space.";
+ $("chatInput").placeholder="Message #"+channel.name+"…";setReplyingToMessage(null);setEditingMessage(null);
+ socket.timeout(10000).emit("load-space-history",{channelId:channel.id},(err,result)=>{
+  if(err||!result?.ok)return setState(result?.error||"Channel history could not be loaded.");
+  if(selectedChatType!=="space"||selectedChannelId!==channel.id)return;
+  clearChatMessages();
+  if(!result.messages.length){const empty=document.createElement("div");empty.className="chat-empty";const title=document.createElement("b");title.textContent="Welcome to #"+channel.name;const note=document.createElement("p");note.textContent="Start the conversation in this channel.";empty.append(title,note);$("chatMessages").append(empty);}
+  result.messages.forEach(appendSpaceChatMessage);
+ });
+}
+function appendSpaceChatMessage(msg){
+ const root=$("chatMessages"),empty=root.querySelector(".chat-empty");if(empty)empty.remove();
+ const bubble=document.createElement("div");bubble.className="chat-bubble"+(msg.from===me?.number?" mine":"");bubble.dataset.spaceMessageId=String(msg.id||"");
+ const author=document.createElement("b");author.textContent=msg.from===me?.number?"You":(msg.name||"Space member");
+ const body=document.createElement("div");body.className="message-body";body.textContent=msg.text||"";
+ const time=document.createElement("time");time.textContent=new Date(msg.at||Date.now()).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});
+ bubble.append(author,body,time);root.append(bubble);root.scrollTop=root.scrollHeight;
+}
+socket.on("space-room-chat",msg=>{
+ if(selectedChatType==="space"&&msg.channelId===selectedChannelId){appendSpaceChatMessage(msg);playUISound("message");}
+});
 function loadGroups(){
  if(!me)return;
  socket.timeout(10000).emit("load-groups",{},(err,result)=>{
@@ -1101,6 +1220,16 @@ function sendChat(){
  stopChatTyping();
  const text=$("chatInput").value.trim();if(!text)return;
  if(selectedChatType==="group")return sendGroupChatText(text);
+ if(selectedChatType==="space"){
+  if(!selectedChannelId)return setState("Choose a channel before sending a message.");
+  const channelId=selectedChannelId;
+  socket.timeout(10000).emit("space-chat",{channelId,text},(err,result)=>{
+   if(err||!result?.ok){setState(result?.error||"Channel message could not be saved.");return;}
+   if(selectedChatType==="space"&&selectedChannelId===channelId)appendSpaceChatMessage(result.message);
+   $("chatInput").value="";playUISound("message");
+  });
+  return;
+ }
  const recipient=selectedChatId;
  if(!recipient)return setState("Choose a person from Messages before sending a chat.");
  if(text.length>1000)return setState("Please keep messages under 1,000 characters.");
