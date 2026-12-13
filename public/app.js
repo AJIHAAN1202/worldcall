@@ -338,7 +338,7 @@ socket.on("presence-snapshot",items=>{
  renderPresenceCount();
 });
 socket.on("presence-update",item=>{
- if(!item?.number)return;
+ if(!item?.number||String(item.number)===String(me?.number||""))return;
  if(item.status==="Offline")worldCallPresence.delete(String(item.number));
  else worldCallPresence.set(String(item.number),item);
  renderPresenceCount();
