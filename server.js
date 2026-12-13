@@ -13,6 +13,7 @@ app.use(express.static("public"));
 
 const users = new Map();       // Cache for signed-in accounts; PostgreSQL is the source of truth.
 const online = new Map();
+const presenceStates = new Map();
 const sessions = new Map();
 
 const env = process.env;
@@ -309,6 +310,32 @@ app.post("/voice/outbound", express.urlencoded({ extended: false }), (req, res) 
 });
 
 io.on("connection", socket => {
+  const presenceRoom = "worldcall-presence";
+  const publishPresence = number => {
+    const user = publicUser(number);
+    if (user) io.to(presenceRoom).emit("presence-update", {...user, status: presenceStates.get(String(number)) || "Available"});
+  };
+  const joinPresence = number => {
+    socket.join(presenceRoom);
+    socket.emit("presence-snapshot", [...online.keys()].map(id => ({...publicUser(id), status: presenceStates.get(String(id)) || "Available"})).filter(user => user && user.number !== String(number)));
+    presenceStates.set(String(number), presenceStates.get(String(number)) || "Available");
+    publishPresence(number);
+  };
+  socket.on("load-presence", () => {
+    const from = sessions.get(socket.id);
+    if (!from) return;
+    socket.join(presenceRoom);
+    socket.emit("presence-snapshot", [...online.keys()].map(id => ({...publicUser(id), status: presenceStates.get(String(id)) || "Available"})).filter(user => user && user.number !== String(from)));
+  });
+  socket.on("set-presence", ({status} = {}, reply = () => {}) => {
+    const from = sessions.get(socket.id);
+    if (!from) return reply({ok:false, error:"Sign in first."});
+    if (!["Available","Busy","Away","Gaming"].includes(status)) return reply({ok:false, error:"Choose a valid presence status."});
+    presenceStates.set(String(from), status);
+    publishPresence(from);
+    reply({ok:true, status});
+  });
+
   socket.on("register", async (payload = {}, reply = () => {}) => {
     try {
       const dbError=await databaseSetupError(); if(dbError)return reply({ok:false,error:dbError});
@@ -392,7 +419,7 @@ io.on("connection", socket => {
       await pool.query("DELETE FROM worldcall_pending_signups WHERE email=$1",[email]);
       users.set(accountNumber,insertedUser);
       const old=online.get(accountNumber); if(old&&old!==socket.id)io.to(old).emit("session-ended");
-      online.set(accountNumber,socket.id);sessions.set(socket.id,accountNumber);
+      online.set(accountNumber,socket.id);sessions.set(socket.id,accountNumber);joinPresence(accountNumber);
       reply({ok:true,user:publicUser(accountNumber)});
     } catch(error) {
       console.error("WorldCall email verification error:",error.message);
@@ -433,7 +460,7 @@ io.on("connection", socket => {
       const number=String(found.rows[0].user_number).trim(), user=await loadUserByNumber(number);
       if(!user)return reply({ok:false,error:"This account could not be restored. Please sign in again."});
       const old=online.get(number); if(old&&old!==socket.id)io.to(old).emit("session-ended");
-      users.set(number,user);online.set(number,socket.id);sessions.set(socket.id,number);
+      users.set(number,user);online.set(number,socket.id);sessions.set(socket.id,number);joinPresence(number);
       reply({ok:true,user:publicUser(number)});
     } catch(error) {
       console.error("WorldCall saved-session restore error:",error.message);
@@ -447,7 +474,11 @@ io.on("connection", socket => {
       if(token.length>=40&&token.length<=100&&pool&&databaseReady)
         await pool.query("DELETE FROM worldcall_sessions WHERE token_hash=$1",[sessionTokenHash(token)]);
       const number=sessions.get(socket.id);
-      if(number&&online.get(number)===socket.id)online.delete(number);
+      if(number&&online.get(number)===socket.id){
+        online.delete(number);presenceStates.delete(number);
+        io.to(presenceRoom).emit("presence-update",{number,status:"Offline"});
+      }
+      socket.leave(presenceRoom);
       sessions.delete(socket.id);
       reply({ok:true});
     } catch(error) {
@@ -471,7 +502,7 @@ io.on("connection", socket => {
       if(!number)return reply({ok:false,error:"This account could not be found. Please try again."});
       number=String(number).trim();
       const old=online.get(number); if(old&&old!==socket.id)io.to(old).emit("session-ended");
-      users.set(number,user);online.set(number,socket.id);sessions.set(socket.id,number);
+      users.set(number,user);online.set(number,socket.id);sessions.set(socket.id,number);joinPresence(number);
       const sessionToken=payload.remember===true?await createRememberSession(number):null;
       reply({ok:true,user:publicUser(number),sessionToken});
     } catch(error) {
@@ -1618,8 +1649,51 @@ io.on("connection", socket => {
     }catch(e){console.error("PlayTogether party message error:",e.message);reply({ok:false,error:"Could not send party message."});}
   });
 
+  socket.on("global-search", async ({query} = {}, reply = () => {}) => {
+    try {
+      const from = sessions.get(socket.id);
+      if (!from) return reply({ok:false,error:"Sign in first."});
+      const term = String(query || "").trim().slice(0,80);
+      if (term.length < 2) return reply({ok:true,results:[]});
+      const dbError = await databaseSetupError();
+      if (dbError) return reply({ok:false,error:dbError});
+      const pattern = "%" + term + "%";
+      const found = await pool.query(
+        "SELECT * FROM (" +
+        "SELECT 'direct'::text AS kind, CASE WHEN m.sender=$1 THEN BTRIM(m.recipient) ELSE BTRIM(m.sender) END AS target_id, " +
+        "u.name AS title, 'Direct message'::text AS subtitle, LEFT(m.body,220) AS snippet, m.created_at, " +
+        "NULL::text AS channel_id, NULL::text AS space_role, 0::int AS member_count " +
+        "FROM worldcall_messages m JOIN worldcall_users u ON u.number=CASE WHEN m.sender=$1 THEN m.recipient ELSE m.sender END " +
+        "WHERE (m.sender=$1 OR m.recipient=$1) AND m.deleted_at IS NULL AND (m.body ILIKE $2 OR u.name ILIKE $2 OR u.username ILIKE $2) " +
+        "UNION ALL " +
+        "SELECT 'group'::text, g.id::text, g.name, 'Group message'::text, LEFT(m.body,220), m.created_at, NULL::text, NULL::text, " +
+        "(SELECT COUNT(*)::int FROM worldcall_group_members gm2 WHERE gm2.group_id=g.id) " +
+        "FROM worldcall_group_messages m JOIN worldcall_groups g ON g.id=m.group_id " +
+        "JOIN worldcall_group_members gm ON gm.group_id=g.id AND gm.user_number=$1 " +
+        "WHERE m.deleted_at IS NULL AND (m.body ILIKE $2 OR g.name ILIKE $2) " +
+        "UNION ALL " +
+        "SELECT 'space'::text, s.id::text, s.name, '#' || c.name, LEFT(m.body,220), m.created_at, c.id::text, sm.role, 0::int " +
+        "FROM worldcall_space_messages m JOIN worldcall_space_channels c ON c.id=m.channel_id " +
+        "JOIN worldcall_spaces s ON s.id=c.space_id JOIN worldcall_space_members sm ON sm.space_id=s.id AND sm.user_number=$1 " +
+        "WHERE (m.body ILIKE $2 OR s.name ILIKE $2 OR c.name ILIKE $2)" +
+        ") results ORDER BY created_at DESC LIMIT 40", [from,pattern]);
+      reply({ok:true,results:found.rows.map(row=>({
+        kind:row.kind,targetId:String(row.target_id),title:row.title,subtitle:row.subtitle,snippet:row.snippet,
+        at:new Date(row.created_at).getTime(),channelId:row.channel_id?String(row.channel_id):null,
+        spaceRole:row.space_role||null,memberCount:Number(row.member_count)||0
+      }))});
+    } catch(error) {
+      console.error("WorldCall global search error:",error.message);
+      reply({ok:false,error:"Search could not be completed. Please try again."});
+    }
+  });
+
   socket.on("disconnect",()=>{
-    const n=sessions.get(socket.id); if(n && online.get(n)===socket.id) online.delete(n);
+    const n=sessions.get(socket.id);
+    if(n && online.get(n)===socket.id){
+      online.delete(n);presenceStates.delete(n);
+      io.to(presenceRoom).emit("presence-update",{number:n,status:"Offline"});
+    }
     sessions.delete(socket.id);
   });
 });

@@ -306,6 +306,7 @@ function enterAuthenticatedWorkspace(){
  if(profilePage&&profileForm&&profileForm.parentElement!==profilePage)profilePage.append(profileForm);
  $("saveProfile").textContent="Save profile changes";
  $("app").classList.remove("hidden");
+ setupWorldCallSocialBar();
  loadContacts();
  loadFriendNicknames();
  loadConversations();
@@ -324,6 +325,106 @@ function enterAuthenticatedWorkspace(){
   setState("Invite link opened. Start a meeting when ready.");
  }
 }
+
+/* WorldCall global search, live presence and opt-in generic desktop notifications. */
+let worldCallPresence = new Map();
+let globalSearchTimer = null;
+function renderPresenceCount(){
+ const count=[...worldCallPresence.values()].filter(item=>item.status!=="Offline").length;
+ const node=$("presenceCount");if(node)node.textContent=count+" online";
+}
+socket.on("presence-snapshot",items=>{
+ worldCallPresence=new Map((Array.isArray(items)?items:[]).map(item=>[String(item.number),item]));
+ renderPresenceCount();
+});
+socket.on("presence-update",item=>{
+ if(!item?.number||String(item.number)===String(me?.number||""))return;
+ if(item.status==="Offline")worldCallPresence.delete(String(item.number));
+ else worldCallPresence.set(String(item.number),item);
+ renderPresenceCount();
+});
+function renderGlobalSearchResults(results,query){
+ const root=$("globalSearchResults");if(!root)return;
+ root.replaceChildren();root.classList.remove("hidden");
+ if(!results.length){
+  const empty=document.createElement("div");empty.className="wc-search-empty";
+  empty.textContent="No matching chats, groups or Spaces found for “"+query+"”.";
+  root.append(empty);return;
+ }
+ results.forEach(result=>{
+  const button=document.createElement("button");button.type="button";button.className="wc-search-result";
+  const title=document.createElement("b");title.textContent=result.title||"WorldCall";
+  const presence=worldCallPresence.get(result.targetId);
+  const meta=document.createElement("small");
+  meta.textContent=result.subtitle+(result.kind==="direct"?(presence?" · "+presence.status:" · Offline"):"");
+  const snippet=document.createElement("em");snippet.textContent=result.snippet||"";
+  button.append(title,meta,snippet);
+  button.onclick=()=>{
+   root.classList.add("hidden");$("globalSearch").value="";
+   if(result.kind==="direct")openDirectChat(result.targetId,result.title);
+   else if(result.kind==="group")openGroupChat(result.targetId,result.title,result.memberCount);
+   else if(result.kind==="space")openSpaceChannel(
+    {id:result.targetId,name:result.title,role:result.spaceRole||"member"},
+    {id:result.channelId,name:String(result.subtitle||"").replace("#","").trim()}
+   );
+  };
+  root.append(button);
+ });
+}
+function runGlobalSearch(query){
+ const term=String(query||"").trim();
+ if(term.length<2){$("globalSearchResults")?.classList.add("hidden");return;}
+ socket.timeout(10000).emit("global-search",{query:term},(error,result)=>{
+  if(error||!result?.ok){
+   const root=$("globalSearchResults");if(root){root.replaceChildren();const note=document.createElement("div");note.className="wc-search-empty";note.textContent=result?.error||"Search is temporarily unavailable.";root.append(note);root.classList.remove("hidden");}
+   return;
+  }
+  if($("globalSearch")?.value.trim()===term)renderGlobalSearchResults(result.results||[],term);
+ });
+}
+function notifyWorldCallMessage(tag){
+ if(!localStorage.getItem("worldcall_notifications_enabled")||document.visibilityState!=="hidden")return;
+ if(!("Notification"in window)||Notification.permission!=="granted")return;
+ try{
+  const notification=new Notification("WorldCall",{body:"You have a new message.",tag:"worldcall-"+String(tag||"message")});
+  notification.onclick=()=>{window.focus();notification.close();};
+ }catch(error){}
+}
+function setupWorldCallSocialBar(){
+ const bar=$("worldCallTopTools");if(!bar||!me)return;
+ bar.classList.remove("hidden");
+ const search=$("globalSearch");
+ search.oninput=()=>{
+  clearTimeout(globalSearchTimer);
+  globalSearchTimer=setTimeout(()=>runGlobalSearch(search.value),260);
+ };
+ search.onkeydown=event=>{if(event.key==="Escape")$("globalSearchResults").classList.add("hidden");};
+ const savedPresence=localStorage.getItem("worldcall_presence")||"Available";
+ $("presenceSelect").value=["Available","Busy","Away","Gaming"].includes(savedPresence)?savedPresence:"Available";
+ $("presenceSelect").onchange=()=>{
+  const status=$("presenceSelect").value;localStorage.setItem("worldcall_presence",status);
+  socket.timeout(6000).emit("set-presence",{status},(error,result)=>{if(error||!result?.ok)setState(result?.error||"Presence could not be updated.");});
+ };
+ socket.emit("load-presence");
+ socket.timeout(6000).emit("set-presence",{status:$("presenceSelect").value},()=>{});
+ const alerts=$("notificationToggle");
+ alerts.checked=localStorage.getItem("worldcall_notifications_enabled")==="true";
+ alerts.onchange=()=>{
+  if(alerts.checked&&(!("Notification"in window)||Notification.permission!=="granted")){
+   alerts.checked=false;setState("Choose Enable alerts first, then allow notifications in your browser.");return;
+  }
+  localStorage.setItem("worldcall_notifications_enabled",String(alerts.checked));
+ };
+ $("enableNotifications").onclick=async()=>{
+  if(!("Notification"in window)){setState("This browser does not support desktop notifications.");return;}
+  try{
+   const permission=await Notification.requestPermission();
+   if(permission==="granted"){alerts.checked=true;localStorage.setItem("worldcall_notifications_enabled","true");setState("WorldCall desktop alerts are enabled.");}
+   else setState("Notifications were not enabled. You can change browser permissions later.");
+  }catch(error){setState("Your browser could not enable notifications.");}
+ };
+}
+
 function finishAuthentication(user,password){
  me=user;
  authPassword=password;
@@ -927,6 +1028,7 @@ socket.on("space-message-removed",data=>{
  if(selectedChatType==="space"&&data.channelId===selectedChannelId){const node=$("chatMessages").querySelector('[data-space-message-id="'+CSS.escape(String(data.messageId))+'"]');node?.remove();}
 });
 socket.on("space-room-chat",msg=>{
+ if(msg.from!==me?.number)notifyWorldCallMessage("space-"+msg.channelId);
  if(selectedChatType==="space"&&msg.channelId===selectedChannelId){appendSpaceChatMessage({...msg,canModerate:["owner","admin"].includes(currentSpaceRole)});playUISound("message");}
 });
 function loadGroups(){
@@ -1136,6 +1238,7 @@ function sendGroupChatText(text){
  });
 }
 socket.on("group-room-chat",msg=>{
+ if(msg.from!==me?.number)notifyWorldCallMessage("group-"+msg.groupId);
  if(selectedChatType==="group"&&msg.groupId===selectedGroupId){
   appendGroupChatMessage(msg);playUISound("message");
   socket.timeout(8000).emit("mark-group-read",{groupId:selectedGroupId},()=>{});
@@ -1446,6 +1549,7 @@ function sendChat(){
 $("sendChat").onclick=sendChat;
 $("chatInput").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();sendChat();}});
 socket.on("room-chat",msg=>{
+ if(msg.from!==me?.number)notifyWorldCallMessage("direct-"+msg.from);
  if(msg.from===selectedChatId){
   appendChatMessage(msg);playUISound("message");
   socket.emit("mark-chat-read",{with:msg.from});
