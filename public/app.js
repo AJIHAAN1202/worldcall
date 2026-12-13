@@ -2143,12 +2143,19 @@ socket.on("play-party-poll-updated",m=>{if(m?.partyId)loadPlayTogether();});
    try{
     workspaceAudioContext=new AudioContextClass();
     workspaceMasterGain=workspaceAudioContext.createGain();
-    workspaceMasterGain.gain.value=.72;
-    workspaceMasterGain.connect(workspaceAudioContext.destination);
+    const workspaceCompressor=workspaceAudioContext.createDynamicsCompressor();
+    workspaceCompressor.threshold.value=-9;
+    workspaceCompressor.knee.value=10;
+    workspaceCompressor.ratio.value=7;
+    workspaceCompressor.attack.value=.004;
+    workspaceCompressor.release.value=.16;
+    workspaceMasterGain.gain.value=.88;
+    workspaceMasterGain.connect(workspaceCompressor);
+    workspaceCompressor.connect(workspaceAudioContext.destination);
    }catch(error){console.warn("Workspace audio is unavailable:",error);return null;}
   }
   if(workspaceAudioContext.state==="suspended")workspaceAudioContext.resume().catch(()=>{});
-  if(workspaceMasterGain)workspaceMasterGain.gain.setTargetAtTime(workspaceSoundEnabled ? .72 : 0,workspaceAudioContext.currentTime,.035);
+  if(workspaceMasterGain)workspaceMasterGain.gain.setTargetAtTime(workspaceSoundEnabled ? .88 : 0,workspaceAudioContext.currentTime,.035);
   return workspaceAudioContext;
  };
  const routeWorkspaceSound=node=>node.connect(workspaceMasterGain);
@@ -2181,18 +2188,36 @@ socket.on("play-party-poll-updated",m=>{if(m?.partyId)loadPlayTogether();});
   playStep();
   personalMusicTimer=window.setInterval(playStep,620);
  };
- const playV8ExhaustRev=()=>{
+ const playV12ExhaustRev=()=>{
   const ctx=getWorkspaceAudio();if(!ctx||!workspaceMasterGain)return;
   const now=ctx.currentTime,filter=ctx.createBiquadFilter(),body=ctx.createGain();
-  filter.type="lowpass";filter.frequency.setValueAtTime(620,now);filter.frequency.exponentialRampToValueAtTime(1150,now+.32);filter.frequency.exponentialRampToValueAtTime(470,now+1.15);
-  body.gain.setValueAtTime(.0001,now);body.gain.exponentialRampToValueAtTime(.12,now+.09);body.gain.setValueAtTime(.095,now+.34);body.gain.exponentialRampToValueAtTime(.0001,now+1.2);
+  filter.type="lowpass";filter.frequency.setValueAtTime(520,now);filter.frequency.exponentialRampToValueAtTime(1750,now+.42);filter.frequency.exponentialRampToValueAtTime(720,now+1.05);filter.frequency.exponentialRampToValueAtTime(390,now+1.72);
+  body.gain.setValueAtTime(.0001,now);body.gain.exponentialRampToValueAtTime(.24,now+.11);body.gain.setValueAtTime(.19,now+.48);body.gain.exponentialRampToValueAtTime(.0001,now+1.78);
   filter.connect(body);routeWorkspaceSound(body);
-  const engine=ctx.createOscillator();engine.type="sawtooth";engine.frequency.setValueAtTime(48,now);engine.frequency.exponentialRampToValueAtTime(132,now+.38);engine.frequency.exponentialRampToValueAtTime(76,now+.78);engine.frequency.exponentialRampToValueAtTime(58,now+1.16);
-  const engineGain=ctx.createGain();engineGain.gain.value=.62;engine.connect(engineGain);engineGain.connect(filter);engine.start(now);engine.stop(now+1.24);
-  const exhaust=ctx.createOscillator();exhaust.type="triangle";exhaust.frequency.setValueAtTime(97,now);exhaust.frequency.exponentialRampToValueAtTime(258,now+.38);exhaust.frequency.exponentialRampToValueAtTime(119,now+1.1);
-  const exhaustGain=ctx.createGain();exhaustGain.gain.value=.28;exhaust.connect(exhaustGain);exhaustGain.connect(filter);exhaust.start(now);exhaust.stop(now+1.2);
-  const rumble=ctx.createOscillator();rumble.type="square";rumble.frequency.setValueAtTime(24,now);rumble.frequency.linearRampToValueAtTime(39,now+.4);rumble.frequency.linearRampToValueAtTime(25,now+1.05);
-  const rumbleGain=ctx.createGain();rumbleGain.gain.value=.11;rumble.connect(rumbleGain);rumbleGain.connect(filter);rumble.start(now);rumble.stop(now+1.12);
+  // Layered harmonic banks create an original, high-rev twelve-cylinder-inspired engine tone.
+  [1,2,3,4,5,6].forEach((harmonic,index)=>{
+   const engine=ctx.createOscillator(),voiceGain=ctx.createGain();
+   engine.type=index%2?"sawtooth":"square";
+   const base=43+index*1.8;
+   engine.frequency.setValueAtTime(base*harmonic,now);
+   engine.frequency.exponentialRampToValueAtTime((base+63)*harmonic,now+.48);
+   engine.frequency.exponentialRampToValueAtTime((base+22)*harmonic,now+1.12);
+   engine.frequency.exponentialRampToValueAtTime((base+5)*harmonic,now+1.72);
+   engine.detune.value=(index%2?1:-1)*(index+1)*3;
+   voiceGain.gain.value=[.54,.23,.14,.085,.045,.025][index];
+   engine.connect(voiceGain);voiceGain.connect(filter);engine.start(now);engine.stop(now+1.8);
+  });
+  const exhaust=ctx.createOscillator(),exhaustGain=ctx.createGain(),exhaustFilter=ctx.createBiquadFilter();
+  exhaust.type="triangle";exhaust.frequency.setValueAtTime(86,now);exhaust.frequency.exponentialRampToValueAtTime(310,now+.43);exhaust.frequency.exponentialRampToValueAtTime(142,now+1.18);exhaust.frequency.exponentialRampToValueAtTime(74,now+1.72);
+  exhaustFilter.type="bandpass";exhaustFilter.frequency.setValueAtTime(210,now);exhaustFilter.frequency.exponentialRampToValueAtTime(620,now+.4);exhaustFilter.frequency.exponentialRampToValueAtTime(170,now+1.7);exhaustFilter.Q.value=.8;
+  exhaustGain.gain.setValueAtTime(.0001,now);exhaustGain.gain.exponentialRampToValueAtTime(.34,now+.09);exhaustGain.gain.exponentialRampToValueAtTime(.0001,now+1.76);
+  exhaust.connect(exhaustFilter);exhaustFilter.connect(exhaustGain);routeWorkspaceSound(exhaustGain);exhaust.start(now);exhaust.stop(now+1.78);
+  const noiseBuffer=ctx.createBuffer(1,Math.ceil(ctx.sampleRate*.7),ctx.sampleRate),noiseData=noiseBuffer.getChannelData(0);
+  for(let i=0;i<noiseData.length;i++)noiseData[i]=(Math.random()*2-1)*(1-i/noiseData.length);
+  const noise=ctx.createBufferSource(),noiseFilter=ctx.createBiquadFilter(),noiseGain=ctx.createGain();
+  noise.buffer=noiseBuffer;noiseFilter.type="lowpass";noiseFilter.frequency.setValueAtTime(560,now);noiseFilter.frequency.exponentialRampToValueAtTime(1450,now+.36);noiseFilter.frequency.exponentialRampToValueAtTime(360,now+.68);
+  noiseGain.gain.setValueAtTime(.0001,now);noiseGain.gain.exponentialRampToValueAtTime(.105,now+.12);noiseGain.gain.exponentialRampToValueAtTime(.0001,now+.7);
+  noise.connect(noiseFilter);noiseFilter.connect(noiseGain);routeWorkspaceSound(noiseGain);noise.start(now);noise.stop(now+.72);
  };
  const playKeyboardClicks=()=>{
   const ctx=getWorkspaceAudio();if(!ctx||!workspaceMasterGain)return;
@@ -2211,7 +2236,7 @@ socket.on("play-party-poll-updated",m=>{if(m?.partyId)loadPlayTogether();});
   if(!workspaceSoundEnabled||!getWorkspaceAudio())return;
   stopPersonalMusic();
   if(key==="personal")startPersonalMusic();
-  else if(key==="gaming")playV8ExhaustRev();
+  else if(key==="gaming")playV12ExhaustRev();
   else if(key==="organisation")playKeyboardClicks();
  };
  syncSoundToggle();
@@ -2267,9 +2292,9 @@ socket.on("play-party-poll-updated",m=>{if(m?.partyId)loadPlayTogether();});
     window.speechSynthesis.cancel();
     const announcement=new SpeechSynthesisUtterance(copy.spoken);
     announcement.lang="en-US";
-    announcement.rate=key==="personal" ? .80 : .88;
-    announcement.pitch=0.78;
-    announcement.volume=0.9;
+    announcement.rate=key==="gaming" ? .62 : (key==="personal" ? .80 : .88);
+    announcement.pitch=key==="gaming" ? .62 : 0.78;
+    announcement.volume=1;
     const availableVoices=window.speechSynthesis.getVoices();
     const preferredVoice=availableVoices.find(voice=>/^en(-|_)/i.test(voice.lang)&&/Google UK English Female|Microsoft Aria|Microsoft Jenny|Samantha|Daniel/i.test(voice.name))
      ||availableVoices.find(voice=>/^en(-|_)/i.test(voice.lang));
