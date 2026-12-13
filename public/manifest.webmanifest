@@ -1,20 +1,29 @@
 {
   "id": "/",
-  "name": "WorldCall",
+  "name": "WorldCall — Meet, Talk & Play",
   "short_name": "WorldCall",
-  "description": "Talk beyond borders with internet voice calls.",
-  "start_url": "/",
+  "description": "Meet, talk, share screens and play together in WorldCall.",
+  "start_url": "/?source=installed-app",
   "scope": "/",
   "display": "standalone",
-  "orientation": "portrait",
-  "background_color": "#10182b",
-  "theme_color": "#10182b",
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
+  "orientation": "any",
+  "background_color": "#080909",
+  "theme_color": "#080909",
+  "categories": [
+    "communication",
+    "social",
+    "entertainment"
+  ],
   "icons": [
     {
       "src": "/icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "purpose": "any"
     }
   ]
 }
