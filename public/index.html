@@ -1,13 +1,13 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#080909"><meta name="description" content="WorldCall — your space to meet, talk and create.">
+<meta name="theme-color" content="#080909"><meta name="description" content="WorldCall — calls, collaboration and game nights in one place."><meta name="application-name" content="WorldCall"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="WorldCall"><meta name="mobile-web-app-capable" content="yes">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg" type="image/svg+xml">
-<title>WorldCall — Meet beyond borders</title><link rel="stylesheet" href="/style.css?v=24">
+<title>WorldCall — Meet beyond borders</title><link rel="stylesheet" href="/style.css?v=25">
 </head><body>
 <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
 <main class="shell">
-<header class="topbar"><div class="brand-mark">W<span>✦</span></div><div class="brand-copy"><b>WorldCall</b><small>MEET BEYOND BORDERS</small></div><div class="top-spacer"></div><span class="live-pill"><i></i><span id="net">Connecting…</span></span></header>
+<header class="topbar"><div class="brand-mark">W<span>✦</span></div><div class="brand-copy"><b>WorldCall</b><small>MEET BEYOND BORDERS</small></div><div class="top-spacer"></div><button id="installApp" class="install-app-button" type="button" hidden><span>↓</span> Install app</button><span id="installStatus" class="install-status" role="status" aria-live="polite" tabindex="-1"></span><span class="live-pill"><i></i><span id="net">Connecting…</span></span></header>
 <section id="auth" class="auth-wrap">
 <div class="auth-visual"><div class="eyebrow">YOUR WORLD. ONE ROOM.</div><h1>Good conversations<br><em>start here.</em></h1><p>A calmer, brighter place for calls, collaboration and catching up.</p><div class="orbital"><div class="orbit orbit-a"></div><div class="orbit orbit-b"></div><div class="orbit-core">W</div><span class="orbit-dot dot-a">✦</span><span class="orbit-dot dot-b">●</span><span class="orbit-dot dot-c">✧</span></div></div>
 <div class="auth-card panel"><div class="eyebrow">WELCOME TO WORLDCALL</div><h2>Your space is waiting.</h2><p class="muted">Create an account or sign in to enter your meeting space.</p>
@@ -94,6 +94,6 @@
 <footer class="page-footer">WorldCall prototype · Built for better conversations</footer>
 </main>
 <audio id="remoteAudio" autoplay></audio>
-<script src="/socket.io/socket.io.js"></script><script src="/app.js?v=24"></script>
+<script src="/socket.io/socket.io.js"></script><script src="/app.js?v=25"></script>
 <script>if("serviceWorker"in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/service-worker.js").catch(console.error));}</script>
 </body></html>
