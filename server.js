@@ -440,7 +440,7 @@ io.on("connection", socket => {
     try {
       const from=sessions.get(socket.id), to=String(other||"").trim();
       if(!from)return reply({ok:false,error:"Sign in first."});
-      if(!/^\\d{8}$/.test(to)||to===from)return reply({ok:false,error:"Choose a valid conversation."});
+      if(!/^\d{8}$/.test(to)||to===from)return reply({ok:false,error:"Choose a valid conversation."});
       const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
       const result=await pool.query(
         "SELECT id,sender,recipient,body,created_at FROM worldcall_messages " +
@@ -462,7 +462,7 @@ io.on("connection", socket => {
       const from=sessions.get(socket.id), recipient=String(to||"").trim();
       const clean=String(text||"").trim().slice(0,1000);
       if(!from)return reply({ok:false,error:"Sign in first."});
-      if(!/^\\d{8}$/.test(recipient)||recipient===from||!clean)return reply({ok:false,error:"Invalid message."});
+      if(!/^\d{8}$/.test(recipient)||recipient===from||!clean)return reply({ok:false,error:"Invalid message."});
       const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
       const targetUser=await loadUserByNumber(recipient);
       if(!targetUser)return reply({ok:false,error:"That WorldCall account was not found."});
