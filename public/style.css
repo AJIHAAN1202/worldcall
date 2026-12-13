@@ -430,3 +430,16 @@ button:focus-visible,a:focus-visible{outline:2px solid #c6ed69;outline-offset:3p
 .play-party-leave{width:100%;margin-top:8px;padding:7px;border:1px solid #55403a;border-radius:8px;background:#211714;color:#e5b4a8;font-size:9px;cursor:pointer}
 .play-join-row{display:flex;gap:6px}.play-join-row input{flex:1;margin:0}.play-join-row button{padding:8px 10px;font-size:9px}.play-hint{color:#8f9a87;font-size:8px;line-height:1.5}
 @media(max-width:760px){.play-profile-fields{grid-template-columns:1fr}.play-party-invite{flex-wrap:wrap}.play-party-invite input{min-width:100%}}
+
+/* PlayTogether party invitations and persistent party chat */
+.play-party-invitations{display:flex;flex-direction:column;gap:7px}
+.play-invite-card{display:flex;flex-direction:column;gap:6px;padding:9px;border:1px solid #465039;border-radius:10px;background:#1a2016}
+.play-invite-card>b{font-size:10px;color:#f0f2eb}.play-invite-card>small{font-size:8px;color:#a6b19d}
+.play-invite-card>div{display:flex;gap:6px}.play-invite-card button{flex:1;padding:6px;font-size:9px}
+.play-party-chat{margin-top:10px;padding:8px;border:1px solid #343d30;border-radius:9px;background:#0e130d}
+.play-party-chat>b{font-size:8px;letter-spacing:1px;color:#c6ed69}
+.play-party-chat-history{display:flex;flex-direction:column;gap:5px;max-height:140px;overflow:auto;margin:7px 0}
+.play-party-chat-history p{display:flex;flex-direction:column;gap:2px;margin:0;padding:5px;border-radius:6px;background:#171e14}
+.play-party-chat-history b{font-size:8px;color:#b8d98a}.play-party-chat-history span{font-size:9px;color:#e1e6db;overflow-wrap:anywhere}
+.play-party-chat-form{display:flex;gap:5px}.play-party-chat-form input{flex:1;min-width:0;padding:8px;border:1px solid #394333;border-radius:7px;background:#090d08;color:#f1f3ed;font-size:9px}
+.play-party-chat-form button{padding:7px 9px;border:0;border-radius:7px;background:#c6ed69;color:#151a11;font-size:9px}
