@@ -1849,3 +1849,189 @@ socket.on("play-party-invited",()=>{setState("You received a WorldCall gaming pa
 socket.on("play-party-message",m=>{if(m?.partyId)loadPlayTogether();});
 socket.on("play-party-event-updated",m=>{if(m?.partyId)loadPlayTogether();});
 socket.on("play-party-poll-updated",m=>{if(m?.partyId)loadPlayTogether();});
+
+
+/* Categorised workspaces: keep original feature nodes and their handlers,
+   but place each tool behind a clear navigation item. */
+(function buildCategorisedWorldCall(){
+ const app=$("app");
+ if(!app||app.dataset.categorised==="true")return;
+ const oldSide=app.querySelector(".side-panel");
+ const meeting=app.querySelector(".meeting-area");
+ const chat=app.querySelector(".chat-panel");
+ if(!oldSide||!meeting||!chat)return;
+ app.dataset.categorised="true";
+
+ const byId=id=>$(id);
+ const pick=(root,selector)=>root.querySelector(selector);
+ const el=(tag,cls)=>{const node=document.createElement(tag);if(cls)node.className=cls;return node;};
+ const heading=(eyebrow,title,description)=>{const box=el("header","wc-page-heading");const copy=el("div");const cap=el("div","eyebrow");cap.textContent=eyebrow;const h=el("h1");h.textContent=title;const p=el("p");p.textContent=description;copy.append(cap,h,p);box.append(copy);return box;};
+ const page=(key,eyebrow,title,description)=>{const box=el("section","wc-category-page");box.dataset.category=key;box.hidden=true;box.append(heading(eyebrow,title,description));return box;};
+ const navButton=(label,icon,key)=>{const b=el("button","wc-nav-button");b.type="button";b.dataset.category=key;b.setAttribute("aria-current","false");const i=el("span");i.textContent=icon;const t=document.createTextNode(label);b.append(i,t);return b;};
+
+ const profile=pick(oldSide,".profile-row");
+ const idCard=pick(oldSide,".id-card");
+ const sideBottom=pick(oldSide,".side-bottom");
+ const conversationList=byId("conversationList");
+ const spaceHeading=byId("newSpace")?.closest(".side-heading");
+ const spaceList=byId("spaceList");
+ const spaceCreate=byId("spaceCreatePanel");
+ const spaceChannels=byId("spaceChannelList");
+ const spaceChannelTools=byId("spaceChannelTools");
+ const spaceMemberTools=byId("spaceMemberTools");
+ const groupHeading=byId("newGroup")?.closest(".side-heading");
+ const groupList=byId("groupList");
+ const groupCreate=byId("groupCreatePanel");
+ const groupAdd=byId("groupAddPanel");
+ const contactsHeading=byId("addContact")?.closest(".side-heading");
+ const contactAdd=pick(oldSide,".add-contact-row");
+ const contactList=byId("contactList");
+ const playRoot=byId("playTogetherPanel");
+ const gameHub=pick(meeting,".gaming-hub");
+
+ const meetingTop=pick(meeting,".meeting-top");
+ const roomCard=pick(meeting,".room-card");
+ const liveTools=byId("liveTools");
+ const worldBoard=byId("worldBoard");
+ const reactionTray=byId("reactionTray");
+ const reactionFeed=byId("reactionFeed");
+ const performance=byId("performancePanel");
+ const roomSettings=byId("roomPersonalise");
+ const featureStrip=pick(meeting,".feature-strip");
+
+ const tabs=el("nav","wc-world-tabs");
+ tabs.setAttribute("aria-label","WorldCall workspaces");
+ const tabData=[["personal","◉","Personal"],["organisation","▦","Organisation"],["gaming","🎮","Gaming"]];
+ tabData.forEach(([key,icon,label])=>{const b=el("button","wc-world-tab");b.type="button";b.dataset.world=key;b.setAttribute("aria-selected",String(key==="personal"));b.innerHTML="<span>"+icon+"</span>"+label;tabs.append(b);});
+
+ const personal=el("section","wc-world-view");personal.dataset.worldView="personal";
+ const organisation=el("section","wc-world-view organisation-view");organisation.dataset.worldView="organisation";organisation.hidden=true;
+ organisation.innerHTML='<div class="organisation-card"><div class="organisation-symbol">▦</div><div class="eyebrow">WORLDCALL FOR TEAMS</div><h1>Your organisation space.</h1><p>Organisation accounts, team administration and shared workspaces are being prepared as a separate WorldCall experience.</p><span class="soon-label">COMING SOON</span></div>';
+ const gaming=el("section","wc-world-view gaming-world");gaming.dataset.worldView="gaming";gaming.hidden=true;
+
+ const personalLayout=el("div","wc-personal-layout");
+ const sideNav=oldSide;sideNav.classList.add("wc-side-navigation");
+ const menu=el("nav","wc-nav-menu");menu.setAttribute("aria-label","Personal features");
+ const menuCap=el("div","wc-nav-caption");menuCap.textContent="PERSONAL";menu.append(menuCap);
+ const content=el("div","wc-content-area");
+ const meetings=page("meetings","YOUR PERSONAL MEETING SPACE","Meetings","Start or manage a call, and open your shared meeting tools.");
+ const messages=page("messages","PRIVATE MESSAGES","Messages","Your personal conversations, group chats and replies.");
+ const contacts=page("contacts","YOUR PEOPLE","Contacts","People you have saved in WorldCall.");
+ const groups=page("groups","GROUP CONVERSATIONS","Group chats","Create a group or manage your existing group conversations.");
+ const spaces=page("spaces","YOUR COMMUNITIES","Spaces","Channels, members and community invitations.");
+ const toolsPage=page("tools","MEETING CONTROL CENTRE","Meeting tools","Connection diagnostics, room preferences and meeting utilities.");
+ const aiPage=page("ai","WORLDCALL AI","AI Companion","A dedicated place for your AI assistant.");
+ const categories=[meetings,messages,contacts,groups,spaces,toolsPage,aiPage];
+ const navItems=[["Meetings","◉","meetings"],["Messages","✉","messages"],["Contacts","♡","contacts"],["Group chats","▤","groups"],["Spaces","◇","spaces"],["Meeting tools","⌘","tools"],["AI Companion","✧","ai"]];
+ navItems.forEach(([label,icon,key])=>menu.append(navButton(label,icon,key)));
+ 
+ const messageLayout=el("div","wc-messages-layout");
+ const conversationRail=el("aside","wc-conversation-rail");
+ const conversationCaption=el("small");conversationCaption.textContent="YOUR CONVERSATIONS";
+ if(conversationList)conversationRail.append(conversationCaption,conversationList);
+ messageLayout.append(conversationRail,chat);
+
+ const contactsWrap=el("div");if(contactsHeading)contactsWrap.append(contactsHeading);if(contactAdd)contactsWrap.append(contactAdd);if(contactList)contactsWrap.append(contactList);
+ const groupsWrap=el("div");if(groupHeading)groupsWrap.append(groupHeading);if(groupList)groupsWrap.append(groupList);if(groupCreate)groupsWrap.append(groupCreate);if(groupAdd)groupsWrap.append(groupAdd);
+ const spacesWrap=el("div");if(spaceHeading)spacesWrap.append(spaceHeading);if(spaceList)spacesWrap.append(spaceList);if(spaceCreate)spacesWrap.append(spaceCreate);if(spaceChannels)spacesWrap.append(spaceChannels);if(spaceChannelTools)spacesWrap.append(spaceChannelTools);if(spaceMemberTools)spacesWrap.append(spaceMemberTools);
+
+ const meetingStack=el("div","meeting-area");
+ [meetingTop,roomCard,liveTools,worldBoard,reactionTray,reactionFeed].filter(Boolean).forEach(n=>meetingStack.append(n));
+ meetings.append(meetingStack);
+ messages.append(messageLayout);
+ contacts.append(contactsWrap);
+ groups.append(groupsWrap);
+ spaces.append(spacesWrap);
+ [performance,roomSettings,featureStrip].filter(Boolean).forEach(n=>toolsPage.append(n));
+ const aiCard=el("article","wc-ai-card");
+ aiCard.innerHTML='<div class="wc-ai-mark">✧</div><div class="eyebrow">AI CHAT EXPERIENCE</div><h2>Your AI Companion belongs here.</h2><p>This area is reserved for a real AI chat assistant. The current WorldCall server does not yet have an AI provider connected, so it will not pretend to answer as ChatGPT or send your messages to an unconfigured service.</p><p>Once an AI provider is securely connected on the server, this page can become a proper chat with conversation history and privacy controls.</p><span class="wc-ai-status">AI CONNECTION NOT CONFIGURED</span>';
+ aiPage.append(aiCard);
+ categories.forEach(c=>content.append(c));
+ personalLayout.append(sideNav,content);
+ personal.append(personalLayout);
+
+ /* Replace the crowded original sidebar with a short profile + categories. */
+ sideNav.replaceChildren();
+ if(profile)sideNav.append(profile);
+ if(idCard)sideNav.append(idCard);
+ sideNav.append(menu);
+ if(sideBottom)sideNav.append(sideBottom);
+ const aiMini=pick(sideBottom||sideNav,".ai-mini");
+ const aiMiniText=aiMini?.querySelector("small");if(aiMiniText)aiMiniText.textContent="Open AI Companion";
+ 
+ const gameHeading=el("header","gaming-world-heading");
+ gameHeading.innerHTML='<div><div class="eyebrow">WORLDCALL PLAYTOGETHER</div><h1>Enter your gaming world.</h1><p>Find teammates, build your party and plan your next session.</p></div><span class="gaming-world-status"><i></i> YOUR LOBBY</span>';
+ const gameLayout=el("div","wc-game-layout");
+ const gameNav=el("nav","wc-game-navigation");gameNav.setAttribute("aria-label","Gaming categories");
+ const gameCap=el("div","wc-nav-caption");gameCap.textContent="GAMING";gameNav.append(gameCap);
+ const gameContent=el("div","wc-game-content");
+ const gamePage=(key,title,description)=>{const node=el("section","wc-game-page");node.dataset.gameCategory=key;node.hidden=true;const h=heading("PLAYTOGETHER",title,description);node.append(h);return node;};
+ const gameProfile=gamePage("profile","Gaming profile","Set up the identity other players can discover when you opt in.");
+ const gameDiscover=gamePage("discover","Find players","Search gamer tags and games shared by discoverable players.");
+ const gameInvites=gamePage("invites","Invitations","Review and respond to your party invitations.");
+ const gameParties=gamePage("parties","Your parties","Party chat, scheduled sessions, polls and player invites live here.");
+ const gameLibrary=gamePage("library","Game shortcuts","Open official game pages and launchers on your device.");
+ [["Gaming profile","♙","profile"],["Find players","⌕","discover"],["Invitations","✉","invites"],["Parties & sessions","◈","parties"],["Game library","▦","library"]].forEach(([label,icon,key])=>gameNav.append(navButton(label,icon,key)));
+
+ if(playRoot){
+  const profileNode=pick(playRoot,".play-profile");
+  const discoverNode=pick(playRoot,".play-player-search");
+  const inviteHeading=[...playRoot.children].find(n=>n.classList?.contains("play-section-heading")&&n.textContent.toUpperCase().includes("INVITATIONS"));
+  const inviteList=byId("playPartyInvitations");
+  const partiesHeading=[...playRoot.children].find(n=>n.classList?.contains("play-section-heading")&&n.textContent.toUpperCase().includes("YOUR PARTIES"));
+  const partyList=byId("playPartyList");
+  const partyCreate=byId("gamePartyCreatePanel");
+  const joinRow=pick(playRoot,".play-join-row");
+  const joinHint=[...playRoot.children].find(n=>n.classList?.contains("play-hint"));
+  if(profileNode)gameProfile.append(profileNode);
+  if(discoverNode)gameDiscover.append(discoverNode);
+  if(inviteHeading)gameInvites.append(inviteHeading);
+  if(inviteList)gameInvites.append(inviteList);
+  if(partiesHeading)gameParties.append(partiesHeading);
+  if(partyList)gameParties.append(partyList);
+  if(partyCreate)gameParties.append(partyCreate);
+  if(joinRow)gameParties.append(joinRow);
+  if(joinHint)gameParties.append(joinHint);
+  playRoot.replaceChildren();
+  playRoot.append(gameProfile,gameDiscover,gameInvites,gameParties);
+ }
+ if(gameHub)gameLibrary.append(gameHub);
+ [gameProfile,gameDiscover,gameInvites,gameParties,gameLibrary].forEach(p=>gameContent.append(p));
+ gameLayout.append(gameNav,gameContent);
+ const gameInner=el("div","gaming-world-inner");
+ gameInner.append(gameHeading,gameLayout);
+ gaming.append(gameInner);
+
+ app.replaceChildren(tabs,personal,organisation,gaming);
+
+ function setPersonalCategory(key){
+  categories.forEach(node=>node.hidden=node.dataset.category!==key);
+  menu.querySelectorAll("[data-category]").forEach(button=>button.setAttribute("aria-current",String(button.dataset.category===key)?"page":"false"));
+  try{localStorage.setItem("worldcall_personal_category",key);}catch(e){}
+ }
+ function setGameCategory(key){
+  [gameProfile,gameDiscover,gameInvites,gameParties,gameLibrary].forEach(node=>node.hidden=node.dataset.gameCategory!==key);
+  gameNav.querySelectorAll("[data-category]").forEach(button=>button.setAttribute("aria-current",String(button.dataset.category===key)?"page":"false"));
+  try{localStorage.setItem("worldcall_gaming_category",key);}catch(e){}
+ }
+ function setWorld(key){
+  [personal,organisation,gaming].forEach(node=>node.hidden=node.dataset.worldView!==key);
+  tabs.querySelectorAll("[data-world]").forEach(button=>button.setAttribute("aria-selected",String(button.dataset.world===key)));
+  try{localStorage.setItem("worldcall_active_workspace",key);}catch(e){}
+  if(key==="gaming"&&me&&typeof loadPlayTogether==="function")loadPlayTogether();
+ }
+ menu.addEventListener("click",event=>{const button=event.target.closest("[data-category]");if(button)setPersonalCategory(button.dataset.category);});
+ gameNav.addEventListener("click",event=>{const button=event.target.closest("[data-category]");if(button)setGameCategory(button.dataset.category);});
+ tabs.addEventListener("click",event=>{const button=event.target.closest("[data-world]");if(button)setWorld(button.dataset.world);});
+
+ /* Selecting a person or group jumps straight to the message workspace. */
+ document.addEventListener("click",event=>{
+  if(event.target.closest("#conversationList .conversation-item,#groupList .conversation-item,#contactList .contact-item"))setWorld("personal"),setPersonalCategory("messages");
+ },true);
+
+ let firstCategory="meetings",firstGameCategory="parties",firstWorld="personal";
+ try{const a=localStorage.getItem("worldcall_personal_category");if(navItems.some(item=>item[2]===a))firstCategory=a;const b=localStorage.getItem("worldcall_gaming_category");if(["profile","discover","invites","parties","library"].includes(b))firstGameCategory=b;const w=localStorage.getItem("worldcall_active_workspace");if(["personal","organisation","gaming"].includes(w))firstWorld=w;}catch(e){}
+ setPersonalCategory(firstCategory);
+ setGameCategory(firstGameCategory);
+ setWorld(firstWorld);
+})();
