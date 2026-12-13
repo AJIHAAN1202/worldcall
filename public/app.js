@@ -2103,8 +2103,10 @@ socket.on("play-party-poll-updated",m=>{if(m?.partyId)loadPlayTogether();});
  const spaces=page("spaces","YOUR COMMUNITIES","Spaces","Channels, members and community invitations.");
  const toolsPage=page("tools","MEETING CONTROL CENTRE","Meeting tools","Connection diagnostics, room preferences and meeting utilities.");
  const aiPage=page("ai","WORLDCALL AI","AI Companion","A dedicated place for your AI assistant.");
- const categories=[meetings,messages,contacts,groups,spaces,toolsPage,aiPage];
- const navItems=[["Meetings","◉","meetings"],["Messages","✉","messages"],["Contacts","♡","contacts"],["Group chats","▤","groups"],["Spaces","◇","spaces"],["Meeting tools","⌘","tools"],["AI Companion","✧","ai"]];
+ const profilePage=page("profile","YOUR ACCOUNT","Profile & appearance","Update your profile photo, username, display name and WorldCall theme.");
+ const profileForm=byId("profileSettingsForm");if(profileForm)profilePage.append(profileForm);
+ const categories=[meetings,messages,contacts,groups,spaces,toolsPage,aiPage,profilePage];
+ const navItems=[["Meetings","◉","meetings"],["Messages","✉","messages"],["Contacts","♡","contacts"],["Group chats","▤","groups"],["Spaces","◇","spaces"],["Meeting tools","⌘","tools"],["AI Companion","✧","ai"],["My profile","♙","profile"]];
  navItems.forEach(([label,icon,key])=>menu.append(navButton(label,icon,key)));
  
  const messageLayout=el("div","wc-messages-layout");
@@ -2157,7 +2159,8 @@ socket.on("play-party-poll-updated",m=>{if(m?.partyId)loadPlayTogether();});
  const gameVoice=gamePage("voice","Voice & stream","Use WorldCall voice, video, screen sharing and meeting tools while you play.");
  const gameTimer=gamePage("timer","Gaming timer","Set a focus block, practice session or break timer.");
  const gameFx=gamePage("fx","VULCAN FX LAB","Choose a live ambient visual style for your gaming workspace.");
- [["Command center","⌂","overview"],["Voice & stream","◉","voice"],["Gaming timer","◷","timer"],["VULCAN FX","✧","fx"],["Gaming profile","♙","profile"],["Find players","⌕","discover"],["Invitations","✉","invites"],["Parties & sessions","◈","parties"],["Game library","▦","library"]].forEach(([label,icon,key])=>gameNav.append(navButton(label,icon,key)));
+ const gameChats=gamePage("chats","Personal chats","Your same WorldCall inbox, friends, chat history and nickname settings—available while Gaming is open.");
+ [["Command center","⌂","overview"],["Voice & stream","◉","voice"],["Personal chats","✉","chats"],["Gaming timer","◷","timer"],["VULCAN FX","✧","fx"],["Gaming profile","♙","profile"],["Find players","⌕","discover"],["Invitations","✉","invites"],["Parties & sessions","◈","parties"],["Game library","▦","library"]].forEach(([label,icon,key])=>gameNav.append(navButton(label,icon,key)));
 
  if(playRoot){
   const profileNode=pick(playRoot,".play-profile");
@@ -2182,7 +2185,7 @@ socket.on("play-party-poll-updated",m=>{if(m?.partyId)loadPlayTogether();});
   playRoot.append(gameProfile,gameDiscover,gameInvites,gameParties);
  }
  if(gameHub)gameLibrary.append(gameHub);
- [gameOverview,gameVoice,gameTimer,gameFx,gameProfile,gameDiscover,gameInvites,gameParties,gameLibrary].forEach(p=>gameContent.append(p));
+ [gameOverview,gameVoice,gameChats,gameTimer,gameFx,gameProfile,gameDiscover,gameInvites,gameParties,gameLibrary].forEach(p=>gameContent.append(p));
  gameLayout.append(gameNav,gameContent);
  const gameInner=el("div","gaming-world-inner");
  gameInner.append(gameHeading,gameLayout);
@@ -2192,18 +2195,22 @@ socket.on("play-party-poll-updated",m=>{if(m?.partyId)loadPlayTogether();});
 
  function setPersonalCategory(key){
   if(peer&&(meetingLockedWorkspace!=="personal"||key!==meetingLockedCategory)){setState("Your meeting is active. End it before opening another section.");return;}
+  if(key==="messages"&&messageLayout.parentElement!==messages)messages.append(messageLayout);
   categories.forEach(node=>node.hidden=node.dataset.category!==key);
   menu.querySelectorAll("[data-category]").forEach(button=>button.setAttribute("aria-current",String(button.dataset.category===key)?"page":"false"));
   try{localStorage.setItem("worldcall_personal_category",key);}catch(e){}
  }
  function setGameCategory(key){
   if(peer&&(meetingLockedWorkspace!=="gaming"||key!==meetingLockedCategory)){setState("Your meeting is active. End it before opening another section.");return;}
+  if(key==="chats")gameChats.append(messageLayout);
+  else if(messageLayout.parentElement!==messages)messages.append(messageLayout);
   gameContent.querySelectorAll(".wc-game-page").forEach(node=>node.hidden=node.dataset.gameCategory!==key);
   gameNav.querySelectorAll("[data-category]").forEach(button=>button.setAttribute("aria-current",String(button.dataset.category===key)?"page":"false"));
   try{localStorage.setItem("worldcall_gaming_category_v2",key);}catch(e){}
  }
  function setWorld(key){
   if(peer&&meetingLockedWorkspace&&key!==meetingLockedWorkspace){setState("You are in a meeting. End the meeting before switching workspaces.");return;}
+  if(key==="personal"&&messageLayout.parentElement!==messages)messages.append(messageLayout);
   [personal,organisation,gaming].forEach(node=>node.hidden=node.dataset.worldView!==key);
   tabs.querySelectorAll("[data-world]").forEach(button=>button.setAttribute("aria-selected",String(button.dataset.world===key)));
   try{localStorage.setItem("worldcall_active_workspace",key);}catch(e){}
@@ -2215,11 +2222,13 @@ socket.on("play-party-poll-updated",m=>{if(m?.partyId)loadPlayTogether();});
 
  /* Selecting a person or group jumps straight to the message workspace. */
  document.addEventListener("click",event=>{
+  const conversation=event.target.closest("#conversationList .conversation-item");
+  if(conversation&&!gaming.hidden){setGameCategory("chats");return;}
   if(event.target.closest("#conversationList .conversation-item,#groupList .conversation-item,#contactList .contact-item"))setWorld("personal"),setPersonalCategory("messages");
  },true);
 
  let firstCategory="meetings",firstGameCategory="overview",firstWorld="personal";
- try{const a=localStorage.getItem("worldcall_personal_category");if(navItems.some(item=>item[2]===a))firstCategory=a;const b=localStorage.getItem("worldcall_gaming_category_v2");if(["overview","voice","timer","fx","profile","discover","invites","parties","library"].includes(b))firstGameCategory=b;const w=localStorage.getItem("worldcall_active_workspace");if(["personal","organisation","gaming"].includes(w))firstWorld=w;}catch(e){}
+ try{const a=localStorage.getItem("worldcall_personal_category");if(navItems.some(item=>item[2]===a))firstCategory=a;const b=localStorage.getItem("worldcall_gaming_category_v2");if(["overview","voice","chats","timer","fx","profile","discover","invites","parties","library"].includes(b))firstGameCategory=b;const w=localStorage.getItem("worldcall_active_workspace");if(["personal","organisation","gaming"].includes(w))firstWorld=w;}catch(e){}
  setPersonalCategory(firstCategory);
  setGameCategory(firstGameCategory);
  setWorld(firstWorld);
