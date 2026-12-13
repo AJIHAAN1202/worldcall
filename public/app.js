@@ -4,6 +4,7 @@ let mode="register",me=null,authPassword=null,peer=null,peerName=null,selectedCh
 let accessPanelOpen=false;
 let pendingAvatarData=null,profileSetupActive=false,friendNicknames={};
 let meetingLockedWorkspace=null,meetingLockedCategory=null;
+let peerSetupPromise=null,peerSetupGeneration=0;
 /* Incoming calls open on a visible meeting page before navigation is locked. */
 function focusMeetingWorkspace(){
  const current=document.querySelector('.wc-world-tab[aria-selected="true"]')?.dataset.world;
@@ -147,6 +148,25 @@ async function getMic(){
  const device=$("audioInput")?.value;
  return navigator.mediaDevices.getUserMedia({audio:device?{deviceId:{exact:device}}:true,video:false});
 }
+async function ensureLocalPeer(){
+ if(pc)return pc;
+ if(peerSetupPromise)return peerSetupPromise;
+ const generation=peerSetupGeneration;
+ const setup=(async()=>{
+  const stream=localStream||await getMic();
+  if(generation!==peerSetupGeneration){
+   stream.getTracks().forEach(track=>track.stop());
+   throw new Error("The meeting was cancelled.");
+  }
+  localStream=stream;
+  if(!pc)createPeer(localStream);
+  updateControlUI();
+  return pc;
+ })();
+ peerSetupPromise=setup;
+ try{return await setup;}
+ finally{if(peerSetupPromise===setup)peerSetupPromise=null;}
+}
 async function refreshMediaDevices(){
  if(!navigator.mediaDevices?.enumerateDevices)return;
  try{
@@ -165,6 +185,7 @@ $("audioOutput").addEventListener("change",applyAudioOutput);
 
 async function flushCandidates(){if(!pc?.remoteDescription)return;for(const c of pendingCandidates.splice(0)){try{await pc.addIceCandidate(c);}catch(e){console.warn(e);}}}
 function cleanup(){
+  peerSetupGeneration++;peerSetupPromise=null;
   stopPerfMonitoring();
  if(peer&&sharedTimerInterval)socket.emit("meeting-timer-stop",{to:peer});
  stopSharedTimer(false);activePoll=null;handRaised=false;
@@ -551,7 +572,7 @@ async function startCall(to){
    prepareChatSwitch(to);peer=to;updateMeetingWorkspaceLock(true);peerName=r.to?.name||"Participant";selectedChatId=to;$("chatTitle").textContent=friendDisplayName(to,peerName);localStorage.setItem("worldcall_last_peer",to);updateParticipantTiles();loadChatHistory(peer);
    try{
     setState("Allow microphone access to start the meeting…");
-    localStream=await getMic();createPeer(localStream);updateControlUI();
+    await ensureLocalPeer();
     const offer=await pc.createOffer();await pc.setLocalDescription(offer);
     socket.emit("signal",{to:peer,data:{description:pc.localDescription}});
     setState("Calling… waiting for the other person to accept.");
@@ -567,7 +588,7 @@ socket.on("incoming-call",async({from})=>{
  incoming=from;
  if(!confirm("Incoming WorldCall from "+from.name+" ("+from.number+"). Accept?")){socket.emit("hangup",{to:from.number});incoming=null;setState("Call declined.");return;}
  focusMeetingWorkspace();prepareChatSwitch(from.number);peer=from.number;updateMeetingWorkspaceLock(true);peerName=from.name||"Participant";selectedChatId=peer;$("chatTitle").textContent=friendDisplayName(peer,peerName);updateParticipantTiles();loadChatHistory(peer);
- try{localStream=await getMic();createPeer(localStream);updateControlUI();setState("Joining call…");}
+ try{await ensureLocalPeer();setState("Joining call…");}
  catch(e){setState("Microphone permission is needed: "+e.message);cleanup();}
  incoming=null;
 });
@@ -575,7 +596,7 @@ socket.on("signal",async({from,data})=>{
  if(!peer){focusMeetingWorkspace();prepareChatSwitch(from);peer=from;updateMeetingWorkspaceLock(true);peerName="Participant";selectedChatId=peer;$("chatTitle").textContent=friendDisplayName(peer,peerName);updateParticipantTiles();loadChatHistory(peer);}if(peer!==from)return;
  try{
   if(data.description){
-   if(!pc){localStream=await getMic();createPeer(localStream);updateControlUI();}
+   if(!pc){await ensureLocalPeer();}
    await pc.setRemoteDescription(data.description);await flushCandidates();
    if(data.description.type==="offer"){const answer=await pc.createAnswer();await pc.setLocalDescription(answer);socket.emit("signal",{to:peer,data:{description:pc.localDescription}});}
    if(pc.connectionState==="connected")controls(true);
