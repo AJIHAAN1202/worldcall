@@ -474,7 +474,11 @@ io.on("connection", socket => {
       if(token.length>=40&&token.length<=100&&pool&&databaseReady)
         await pool.query("DELETE FROM worldcall_sessions WHERE token_hash=$1",[sessionTokenHash(token)]);
       const number=sessions.get(socket.id);
-      if(number&&online.get(number)===socket.id)online.delete(number);
+      if(number&&online.get(number)===socket.id){
+        online.delete(number);presenceStates.delete(number);
+        io.to(presenceRoom).emit("presence-update",{number,status:"Offline"});
+      }
+      socket.leave(presenceRoom);
       sessions.delete(socket.id);
       reply({ok:true});
     } catch(error) {
