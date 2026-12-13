@@ -128,6 +128,8 @@ async function initialiseAccountTables() {
   await pool.query("CREATE TABLE IF NOT EXISTS worldcall_game_parties (id BIGSERIAL PRIMARY KEY,name VARCHAR(50) NOT NULL,game VARCHAR(60) NOT NULL,platform VARCHAR(20) NOT NULL,invite_code CHAR(8) NOT NULL UNIQUE,owner CHAR(8) NOT NULL REFERENCES worldcall_users(number) ON DELETE CASCADE,status VARCHAR(12) NOT NULL DEFAULT 'open',created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
   await pool.query("CREATE TABLE IF NOT EXISTS worldcall_game_party_members (party_id BIGINT NOT NULL REFERENCES worldcall_game_parties(id) ON DELETE CASCADE,user_number CHAR(8) NOT NULL REFERENCES worldcall_users(number) ON DELETE CASCADE,role VARCHAR(12) NOT NULL DEFAULT 'member',joined_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),PRIMARY KEY(party_id,user_number))");
   await pool.query("CREATE INDEX IF NOT EXISTS worldcall_game_party_members_user_idx ON worldcall_game_party_members(user_number,party_id)");
+  await pool.query("ALTER TABLE worldcall_game_party_members ADD COLUMN IF NOT EXISTS is_ready BOOLEAN NOT NULL DEFAULT FALSE");
+  await pool.query("ALTER TABLE worldcall_game_parties ADD COLUMN IF NOT EXISTS launch_at TIMESTAMPTZ");
 
   await pool.query("CREATE TABLE IF NOT EXISTS worldcall_game_party_invites (id BIGSERIAL PRIMARY KEY,party_id BIGINT NOT NULL REFERENCES worldcall_game_parties(id) ON DELETE CASCADE,invitee CHAR(8) NOT NULL REFERENCES worldcall_users(number) ON DELETE CASCADE,inviter CHAR(8) NOT NULL REFERENCES worldcall_users(number) ON DELETE CASCADE,status VARCHAR(12) NOT NULL DEFAULT 'pending',created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),UNIQUE(party_id,invitee))");
   await pool.query("CREATE INDEX IF NOT EXISTS worldcall_game_party_invites_inbox_idx ON worldcall_game_party_invites(invitee,status,created_at DESC)");
@@ -303,7 +305,7 @@ app.post("/api/voice-token", (req, res) => {
 app.post("/voice/outbound", express.urlencoded({ extended: false }), (req, res) => {
   if (!env.TWILIO_PHONE_NUMBER) return res.status(503).send("Voice provider is not configured.");
   const to = String(req.body.To || "");
-  if (!/^\\+[1-9]\\d{7,14}$/.test(to)) return res.status(400).send("Use international format, e.g. +14155550123");
+  if (!/^\\+[1-9]\d{7,14}$/.test(to)) return res.status(400).send("Use international format, e.g. +14155550123");
   const response = new twilio.twiml.VoiceResponse();
   const dial = response.dial({ callerId: env.TWILIO_PHONE_NUMBER });
   dial.number(to);
@@ -696,7 +698,7 @@ io.on("connection", socket => {
   socket.on("group-call-join",async ({groupId}={},reply=()=>{})=>{
     const from=sessions.get(socket.id),id=String(groupId||"");
     if(!from)return reply({ok:false,error:"Sign in first."});
-    if(!/^[1-9]\\d{0,17}$/.test(id))return reply({ok:false,error:"Choose a valid group."});
+    if(!/^[1-9]\d{0,17}$/.test(id))return reply({ok:false,error:"Choose a valid group."});
     try{
       const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
       const access=await pool.query(
@@ -1478,22 +1480,22 @@ io.on("connection", socket => {
       const from=sessions.get(socket.id);if(!from)return reply({ok:false,error:"Sign in first."});
       const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
       const profile=await pool.query("SELECT gamer_tag,preferred_game,platform,status,discoverable FROM worldcall_game_profiles WHERE user_number=$1",[from]);
-      const parties=await pool.query("SELECT p.id,p.name,p.game,p.platform,p.invite_code,p.owner,(SELECT COUNT(*)::int FROM worldcall_game_party_members x WHERE x.party_id=p.id) AS member_count FROM worldcall_game_parties p JOIN worldcall_game_party_members m ON m.party_id=p.id WHERE m.user_number=$1 AND p.status='open' ORDER BY p.created_at DESC LIMIT 30",[from]);
+      const parties=await pool.query("SELECT p.id,p.name,p.game,p.platform,p.invite_code,p.owner,p.launch_at,(SELECT COUNT(*)::int FROM worldcall_game_party_members x WHERE x.party_id=p.id) AS member_count FROM worldcall_game_parties p JOIN worldcall_game_party_members m ON m.party_id=p.id WHERE m.user_number=$1 AND p.status='open' ORDER BY p.created_at DESC LIMIT 30",[from]);
       const ids=parties.rows.map(p=>p.id);
-      const members=await pool.query("SELECT m.party_id,m.user_number,u.name,m.role FROM worldcall_game_party_members m JOIN worldcall_users u ON u.number=m.user_number WHERE m.party_id=ANY($1::bigint[]) ORDER BY m.joined_at",[ids]);
+      const members=await pool.query("SELECT m.party_id,m.user_number,u.name,m.role,m.is_ready FROM worldcall_game_party_members m JOIN worldcall_users u ON u.number=m.user_number WHERE m.party_id=ANY($1::bigint[]) ORDER BY m.joined_at",[ids]);
       const chats=await pool.query("SELECT q.id,q.party_id,q.sender,u.name,q.body,q.created_at FROM (SELECT id,party_id,sender,body,created_at,ROW_NUMBER() OVER(PARTITION BY party_id ORDER BY created_at DESC,id DESC) AS rn FROM worldcall_game_party_messages WHERE party_id=ANY($1::bigint[])) q JOIN worldcall_users u ON u.number=q.sender WHERE q.rn<=30 ORDER BY q.party_id,q.created_at",[ids]);
       const invites=await pool.query("SELECT i.id,i.party_id,p.name AS party_name,p.game,p.platform,u.name AS inviter_name,i.inviter FROM worldcall_game_party_invites i JOIN worldcall_game_parties p ON p.id=i.party_id JOIN worldcall_users u ON u.number=i.inviter WHERE i.invitee=$1 AND i.status='pending' AND p.status='open' ORDER BY i.created_at DESC LIMIT 20",[from]);
       const events=await pool.query("SELECT e.id,e.party_id,e.title,e.starts_at,e.created_by,u.name AS creator_name,(SELECT COUNT(*)::int FROM worldcall_game_party_event_rsvps r WHERE r.event_id=e.id AND r.response='going') AS going_count,(SELECT COUNT(*)::int FROM worldcall_game_party_event_rsvps r WHERE r.event_id=e.id AND r.response='maybe') AS maybe_count,(SELECT r.response FROM worldcall_game_party_event_rsvps r WHERE r.event_id=e.id AND r.user_number=$2) AS my_response FROM worldcall_game_party_events e JOIN worldcall_users u ON u.number=e.created_by WHERE e.party_id=ANY($1::bigint[]) AND e.starts_at>NOW()-INTERVAL '1 day' ORDER BY e.starts_at ASC LIMIT 60",[ids,from]);
       const polls=await pool.query("SELECT p.id,p.party_id,p.question,p.created_by,(SELECT COUNT(*)::int FROM worldcall_game_party_poll_votes v WHERE v.poll_id=p.id) AS total_votes,(SELECT v.option_id FROM worldcall_game_party_poll_votes v WHERE v.poll_id=p.id AND v.user_number=$2) AS my_option FROM worldcall_game_party_polls p WHERE p.party_id=ANY($1::bigint[]) AND p.closed_at IS NULL ORDER BY p.created_at DESC LIMIT 60",[ids,from]);
       const pollIds=polls.rows.map(p=>p.id);
       const pollOptions=await pool.query("SELECT o.id,o.poll_id,o.label,o.position,COUNT(v.user_number)::int AS vote_count FROM worldcall_game_party_poll_options o LEFT JOIN worldcall_game_party_poll_votes v ON v.option_id=o.id WHERE o.poll_id=ANY($1::bigint[]) GROUP BY o.id,o.poll_id,o.label,o.position ORDER BY o.poll_id,o.position",[pollIds]);
-      const map={},chatMap={},eventMap={},pollMap={};for(const m of members.rows){const id=String(m.party_id);(map[id]||(map[id]=[])).push({number:String(m.user_number).trim(),name:m.name,role:m.role});}
+      const map={},chatMap={},eventMap={},pollMap={};for(const m of members.rows){const id=String(m.party_id);(map[id]||(map[id]=[])).push({number:String(m.user_number).trim(),name:m.name,role:m.role,ready:m.is_ready===true});}
       for(const m of chats.rows){const id=String(m.party_id);(chatMap[id]||(chatMap[id]=[])).push({id:String(m.id),sender:String(m.sender).trim(),name:m.name,body:m.body,createdAt:m.created_at});}
       for(const e of events.rows){const id=String(e.party_id);(eventMap[id]||(eventMap[id]=[])).push({id:String(e.id),title:e.title,startsAt:e.starts_at,createdBy:String(e.created_by).trim(),creatorName:e.creator_name,goingCount:Number(e.going_count)||0,maybeCount:Number(e.maybe_count)||0,myResponse:e.my_response||null});}
       for(const p of polls.rows){const id=String(p.party_id);(pollMap[id]||(pollMap[id]=[])).push({id:String(p.id),question:p.question,createdBy:String(p.created_by).trim(),totalVotes:Number(p.total_votes)||0,myOption:p.my_option?String(p.my_option):null,options:[]});}
       for(const o of pollOptions.rows){const parent=polls.rows.find(p=>String(p.id)===String(o.poll_id));if(!parent)continue;const target=(pollMap[String(parent.party_id)]||[]).find(p=>p.id===String(o.poll_id));if(target)target.options.push({id:String(o.id),label:o.label,votes:Number(o.vote_count)||0});}
       reply({ok:true,profile:profile.rows[0]||{gamer_tag:"",preferred_game:"",platform:"PC",status:"Online",discoverable:false},
-        parties:parties.rows.map(p=>({id:String(p.id),name:p.name,game:p.game,platform:p.platform,inviteCode:p.invite_code,owner:String(p.owner).trim(),memberCount:Number(p.member_count)||1,members:map[String(p.id)]||[],messages:chatMap[String(p.id)]||[],events:eventMap[String(p.id)]||[],polls:pollMap[String(p.id)]||[]})),
+        parties:parties.rows.map(p=>({id:String(p.id),name:p.name,game:p.game,platform:p.platform,inviteCode:p.invite_code,owner:String(p.owner).trim(),memberCount:Number(p.member_count)||1,launchAt:p.launch_at||null,members:map[String(p.id)]||[],messages:chatMap[String(p.id)]||[],events:eventMap[String(p.id)]||[],polls:pollMap[String(p.id)]||[]})),
         invitations:invites.rows.map(i=>({id:String(i.id),partyId:String(i.party_id),partyName:i.party_name,game:i.game,platform:i.platform,inviter:i.inviter,inviterName:i.inviter_name}))});
     }catch(e){console.error("PlayTogether load error:",e.message);reply({ok:false,error:"PlayTogether could not be loaded."});}
   });
@@ -1688,6 +1690,39 @@ io.on("connection", socket => {
       reply({ok:true});
     }catch(e){if(client)try{await client.query("ROLLBACK");}catch(_){};console.error("PlayTogether poll vote error:",e.message);reply({ok:false,error:"Could not save your vote."});}
     finally{client?.release();}
+  });
+
+  socket.on("set-game-party-ready",async ({partyId,ready=false}={},reply=()=>{})=>{
+    try{
+      const from=sessions.get(socket.id),id=String(partyId||"");
+      if(!from)return reply({ok:false,error:"Sign in first."});
+      if(!/^[1-9]\d{0,17}$/.test(id))return reply({ok:false,error:"Choose a valid party."});
+      const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
+      const changed=await pool.query("UPDATE worldcall_game_party_members m SET is_ready=$3 FROM worldcall_game_parties p WHERE m.party_id=$1 AND m.user_number=$2 AND p.id=m.party_id AND p.status='open' RETURNING p.id",[id,from,ready===true]);
+      if(!changed.rowCount)return reply({ok:false,error:"Only current party members can change readiness."});
+      await pool.query("UPDATE worldcall_game_parties SET launch_at=NULL WHERE id=$1",[id]);
+      const members=await pool.query("SELECT user_number FROM worldcall_game_party_members WHERE party_id=$1",[id]);
+      for(const row of members.rows){const sid=online.get(String(row.user_number).trim());if(sid)io.to(sid).emit("play-party-updated",{partyId:id});}
+      reply({ok:true,ready:ready===true});
+    }catch(error){console.error("PlayTogether ready status error:",error.message);reply({ok:false,error:"Your ready status could not be saved."});}
+  });
+  socket.on("start-game-party-match",async ({partyId}={},reply=()=>{})=>{
+    try{
+      const from=sessions.get(socket.id),id=String(partyId||"");
+      if(!from)return reply({ok:false,error:"Sign in first."});
+      if(!/^[1-9]\d{0,17}$/.test(id))return reply({ok:false,error:"Choose a valid party."});
+      const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
+      const party=await pool.query("SELECT owner FROM worldcall_game_parties WHERE id=$1 AND status='open'",[id]);
+      if(!party.rowCount||String(party.rows[0].owner).trim()!==from)return reply({ok:false,error:"Only the party host can start the match countdown."});
+      const readiness=await pool.query("SELECT COUNT(*)::int AS total,COUNT(*) FILTER(WHERE is_ready=TRUE)::int AS ready FROM worldcall_game_party_members WHERE party_id=$1",[id]);
+      const total=Number(readiness.rows[0].total)||0,ready=Number(readiness.rows[0].ready)||0;
+      if(total<2)return reply({ok:false,error:"Invite at least one friend before starting a match."});
+      if(ready!==total)return reply({ok:false,error:"Everyone must be ready before the host can start."});
+      const saved=await pool.query("UPDATE worldcall_game_parties SET launch_at=NOW()+INTERVAL '8 seconds' WHERE id=$1 RETURNING launch_at",[id]);
+      const launchAt=saved.rows[0].launch_at,members=await pool.query("SELECT user_number FROM worldcall_game_party_members WHERE party_id=$1",[id]);
+      for(const row of members.rows){const sid=online.get(String(row.user_number).trim());if(sid)io.to(sid).emit("play-party-launch-countdown",{partyId:id,launchAt});}
+      reply({ok:true,launchAt});
+    }catch(error){console.error("PlayTogether party launch error:",error.message);reply({ok:false,error:"The party countdown could not be started."});}
   });
   socket.on("send-game-party-message",async ({partyId,body}={},reply=()=>{})=>{
     try{

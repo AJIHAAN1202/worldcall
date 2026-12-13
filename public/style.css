@@ -947,3 +947,18 @@ body[data-app-theme="emerald"] .wc-world-tab[aria-selected="true"],body[data-app
 .wc-group-call-status{min-height:16px;margin:10px 0 0;color:#9eacc4;font-size:9px;line-height:1.5}
 @media(max-width:760px){.wc-group-call-panel{margin:0 8px 12px;padding:13px}.wc-group-call-head{flex-direction:column}.wc-group-call-join{align-items:stretch;flex-direction:column}.wc-group-call-join input{width:100%}.wc-group-call-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.wc-group-call-tile{min-height:112px}}
 @media(prefers-reduced-motion:reduce){.wc-group-call-primary,.wc-group-call-controls button{transition:none}}
+
+/* Gaming Party 2.0: live ready checks and host launch countdown. */
+.play-party-ready-panel{margin:12px 0;padding:12px;border:1px solid #3e4b69;border-radius:12px;background:linear-gradient(135deg,#121b2d,#15152a)}
+.play-party-ready-meta{margin-bottom:8px;color:#c7b9ff;font-size:8px;font-weight:900;letter-spacing:1.4px}
+.play-party-ready-track{height:6px;overflow:hidden;border-radius:99px;background:#27334a}
+.play-party-ready-track>span{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#5eead4,#9b8cff);transition:width .25s ease}
+.play-party-ready-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.play-party-ready-actions button{min-height:34px;padding:8px 12px;border:1px solid #4d5a79;border-radius:9px;background:#202b43;color:#f4f5ff;font-size:9px;font-weight:850;cursor:pointer}
+.play-party-ready-actions button.primary{background:#43336e;border-color:#8270d3}
+.play-party-ready-actions button:disabled{opacity:.45;cursor:not-allowed}
+.play-party-ready-actions .play-party-launch{background:linear-gradient(100deg,#543a85,#274c65);border-color:#8a78da;letter-spacing:.8px}
+.play-party-member{border:1px solid #3b4860}
+.play-party-member.ready{border-color:#398b7d;background:#123b3a;color:#b8fff0}
+.play-party-launch-status{min-height:14px;margin:9px 0 0;color:#a9b6d0;font-size:9px;font-weight:800;letter-spacing:.5px}
+@media(prefers-reduced-motion:reduce){.play-party-ready-track>span{transition:none}}
