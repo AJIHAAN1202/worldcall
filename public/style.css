@@ -203,3 +203,30 @@ input:focus,textarea:focus{border-color:#a9ce59;box-shadow:0 0 0 3px #c6ed6918}
 button:focus-visible,a:focus-visible{outline:2px solid #c6ed69;outline-offset:3px}
 ::selection{background:#c6ed69;color:#11140d}
 @media(prefers-reduced-motion:no-preference){.panel,.room-card,.control-btn,.game-tile,.launcher-tile{transition:background .2s ease,border-color .2s ease,transform .2s ease}}
+
+
+/* WorldCall Live Performance dashboard */
+.performance-panel{margin:14px 0 18px;padding:17px;border:1px solid #30382e;border-radius:17px;background:linear-gradient(145deg,#141713,#0e100e);box-shadow:0 16px 42px #0006}
+.perf-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:14px}
+.perf-heading h2{font:800 18px Manrope;margin:5px 0 3px;letter-spacing:-.5px}
+.perf-heading p{font-size:10px;color:#929b8d;margin:0}
+.perf-connection{white-space:nowrap;display:inline-flex;align-items:center;gap:6px;padding:7px 10px;border:1px solid #3a4434;border-radius:99px;background:#171c14;color:#c6ed69;font-size:9px}
+.perf-connection i{width:6px;height:6px;border-radius:50%;background:#c6ed69;box-shadow:0 0 9px #c6ed6970}
+.perf-hardware{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:9px}
+.perf-hardware-card{min-width:0;padding:11px 12px;border:1px solid #343b30;border-radius:11px;background:#0d100d}
+.perf-hardware-card small,.perf-metric>span{display:block;color:#90998a;font-size:8px;font-weight:800;letter-spacing:1.1px}
+.perf-hardware-card strong{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#edf0e8;font:700 12px Manrope;margin:6px 0 4px}
+.perf-hardware-card span{display:block;color:#818a7d;font-size:8px;line-height:1.4}
+.perf-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.perf-metric{min-width:0;padding:11px 12px;border:1px solid #323a2f;border-radius:11px;background:#171b16}
+.perf-metric strong{display:block;color:#f0f2eb;font:800 18px Manrope;margin:6px 0 3px;font-variant-numeric:tabular-nums}
+.perf-metric small{display:block;min-height:12px;color:#8e9787;font-size:8px;line-height:1.35}
+.perf-charts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-top:10px}
+.perf-chart-card{min-width:0;padding:10px 11px;border:1px solid #343b30;border-radius:11px;background:#0d100d}
+.perf-chart-card>div{display:flex;flex-direction:column;gap:3px}
+.perf-chart-card b{font:700 10px Manrope;color:#e8ebe2}
+.perf-chart-card small{font-size:8px;color:#879080}
+.perf-chart-card canvas{display:block;width:100%;height:108px;margin-top:5px}
+.perf-note{margin:10px 2px 0;color:#838d7e;font-size:8px;line-height:1.55}
+@media(max-width:900px){.perf-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.perf-charts{grid-template-columns:1fr}.perf-chart-card canvas{height:96px}}
+@media(max-width:520px){.perf-heading{display:block}.perf-connection{margin-top:10px}.perf-hardware{grid-template-columns:1fr}.perf-hardware-card{padding:10px}.perf-metric strong{font-size:16px}}
