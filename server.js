@@ -109,6 +109,8 @@ async function initialiseAccountTables() {
   await pool.query("CREATE INDEX IF NOT EXISTS worldcall_space_messages_recent_idx ON worldcall_space_messages(channel_id,created_at DESC,id DESC)");
 
   await pool.query("CREATE TABLE IF NOT EXISTS worldcall_game_profiles (user_number CHAR(8) PRIMARY KEY REFERENCES worldcall_users(number) ON DELETE CASCADE,gamer_tag VARCHAR(24) NOT NULL DEFAULT '',preferred_game VARCHAR(60) NOT NULL DEFAULT '',platform VARCHAR(20) NOT NULL DEFAULT 'PC',status VARCHAR(24) NOT NULL DEFAULT 'Online',updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
+  await pool.query("ALTER TABLE worldcall_game_profiles ADD COLUMN IF NOT EXISTS discoverable BOOLEAN NOT NULL DEFAULT FALSE");
+  await pool.query("CREATE INDEX IF NOT EXISTS worldcall_game_profiles_discoverable_idx ON worldcall_game_profiles(discoverable,preferred_game,gamer_tag) WHERE discoverable=TRUE");
   await pool.query("CREATE TABLE IF NOT EXISTS worldcall_game_parties (id BIGSERIAL PRIMARY KEY,name VARCHAR(50) NOT NULL,game VARCHAR(60) NOT NULL,platform VARCHAR(20) NOT NULL,invite_code CHAR(8) NOT NULL UNIQUE,owner CHAR(8) NOT NULL REFERENCES worldcall_users(number) ON DELETE CASCADE,status VARCHAR(12) NOT NULL DEFAULT 'open',created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
   await pool.query("CREATE TABLE IF NOT EXISTS worldcall_game_party_members (party_id BIGINT NOT NULL REFERENCES worldcall_game_parties(id) ON DELETE CASCADE,user_number CHAR(8) NOT NULL REFERENCES worldcall_users(number) ON DELETE CASCADE,role VARCHAR(12) NOT NULL DEFAULT 'member',joined_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),PRIMARY KEY(party_id,user_number))");
   await pool.query("CREATE INDEX IF NOT EXISTS worldcall_game_party_members_user_idx ON worldcall_game_party_members(user_number,party_id)");
@@ -1307,7 +1309,7 @@ io.on("connection", socket => {
     try{
       const from=sessions.get(socket.id);if(!from)return reply({ok:false,error:"Sign in first."});
       const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
-      const profile=await pool.query("SELECT gamer_tag,preferred_game,platform,status FROM worldcall_game_profiles WHERE user_number=$1",[from]);
+      const profile=await pool.query("SELECT gamer_tag,preferred_game,platform,status,discoverable FROM worldcall_game_profiles WHERE user_number=$1",[from]);
       const parties=await pool.query("SELECT p.id,p.name,p.game,p.platform,p.invite_code,p.owner,(SELECT COUNT(*)::int FROM worldcall_game_party_members x WHERE x.party_id=p.id) AS member_count FROM worldcall_game_parties p JOIN worldcall_game_party_members m ON m.party_id=p.id WHERE m.user_number=$1 AND p.status='open' ORDER BY p.created_at DESC LIMIT 30",[from]);
       const ids=parties.rows.map(p=>p.id);
       const members=await pool.query("SELECT m.party_id,m.user_number,u.name,m.role FROM worldcall_game_party_members m JOIN worldcall_users u ON u.number=m.user_number WHERE m.party_id=ANY($1::bigint[]) ORDER BY m.joined_at",[ids]);
@@ -1317,21 +1319,32 @@ io.on("connection", socket => {
       const map={},chatMap={},eventMap={};for(const m of members.rows){const id=String(m.party_id);(map[id]||(map[id]=[])).push({number:String(m.user_number).trim(),name:m.name,role:m.role});}
       for(const m of chats.rows){const id=String(m.party_id);(chatMap[id]||(chatMap[id]=[])).push({id:String(m.id),sender:String(m.sender).trim(),name:m.name,body:m.body,createdAt:m.created_at});}
       for(const e of events.rows){const id=String(e.party_id);(eventMap[id]||(eventMap[id]=[])).push({id:String(e.id),title:e.title,startsAt:e.starts_at,createdBy:String(e.created_by).trim(),creatorName:e.creator_name,goingCount:Number(e.going_count)||0,maybeCount:Number(e.maybe_count)||0,myResponse:e.my_response||null});}
-      reply({ok:true,profile:profile.rows[0]||{gamer_tag:"",preferred_game:"",platform:"PC",status:"Online"},
+      reply({ok:true,profile:profile.rows[0]||{gamer_tag:"",preferred_game:"",platform:"PC",status:"Online",discoverable:false},
         parties:parties.rows.map(p=>({id:String(p.id),name:p.name,game:p.game,platform:p.platform,inviteCode:p.invite_code,owner:String(p.owner).trim(),memberCount:Number(p.member_count)||1,members:map[String(p.id)]||[],messages:chatMap[String(p.id)]||[],events:eventMap[String(p.id)]||[]})),
         invitations:invites.rows.map(i=>({id:String(i.id),partyId:String(i.party_id),partyName:i.party_name,game:i.game,platform:i.platform,inviter:i.inviter,inviterName:i.inviter_name}))});
     }catch(e){console.error("PlayTogether load error:",e.message);reply({ok:false,error:"PlayTogether could not be loaded."});}
   });
-  socket.on("save-game-profile",async ({gamerTag="",game="",platform="PC",status="Online"}={},reply=()=>{})=>{
+  socket.on("save-game-profile",async ({gamerTag="",game="",platform="PC",status="Online",discoverable=false}={},reply=()=>{})=>{
     try{
       const from=sessions.get(socket.id);if(!from)return reply({ok:false,error:"Sign in first."});
       const tag=String(gamerTag||"").trim().replace(/\s+/g," ").slice(0,24),preferred=String(game||"").trim().replace(/\s+/g," ").slice(0,60);
       if(tag.length<2)return reply({ok:false,error:"Your gamer tag must contain at least 2 characters."});
       if(!["PC","PlayStation","Xbox","Mobile","Cross-platform"].includes(platform)||!["Online","Looking for players","In game"].includes(status))return reply({ok:false,error:"Choose a valid platform and status."});
       const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
-      await pool.query("INSERT INTO worldcall_game_profiles(user_number,gamer_tag,preferred_game,platform,status) VALUES($1,$2,$3,$4,$5) ON CONFLICT(user_number) DO UPDATE SET gamer_tag=EXCLUDED.gamer_tag,preferred_game=EXCLUDED.preferred_game,platform=EXCLUDED.platform,status=EXCLUDED.status,updated_at=NOW()",[from,tag,preferred,platform,status]);
-      reply({ok:true,profile:{gamer_tag:tag,preferred_game:preferred,platform,status}});
+      const isDiscoverable=discoverable===true;
+      await pool.query("INSERT INTO worldcall_game_profiles(user_number,gamer_tag,preferred_game,platform,status,discoverable) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(user_number) DO UPDATE SET gamer_tag=EXCLUDED.gamer_tag,preferred_game=EXCLUDED.preferred_game,platform=EXCLUDED.platform,status=EXCLUDED.status,discoverable=EXCLUDED.discoverable,updated_at=NOW()",[from,tag,preferred,platform,status,isDiscoverable]);
+      reply({ok:true,profile:{gamer_tag:tag,preferred_game:preferred,platform,status,discoverable:isDiscoverable}});
     }catch(e){console.error("PlayTogether profile error:",e.message);reply({ok:false,error:"Gaming profile could not be saved."});}
+  });
+  socket.on("search-game-players",async ({query=""}={},reply=()=>{})=>{
+    try{
+      const from=sessions.get(socket.id);if(!from)return reply({ok:false,error:"Sign in first."});
+      const term=String(query||"").trim().replace(/\\s+/g," ").slice(0,60);
+      if(term.length<2)return reply({ok:false,error:"Enter at least 2 characters to search."});
+      const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
+      const found=await pool.query("SELECT g.user_number,u.name,g.gamer_tag,g.preferred_game,g.platform,g.status FROM worldcall_game_profiles g JOIN worldcall_users u ON u.number=g.user_number WHERE g.discoverable=TRUE AND g.user_number<>$1 AND (g.gamer_tag ILIKE $2 OR g.preferred_game ILIKE $2) ORDER BY CASE WHEN g.gamer_tag ILIKE $2 THEN 0 ELSE 1 END,g.updated_at DESC LIMIT 20",[from,"%"+term+"%"]);
+      reply({ok:true,players:found.rows.map(p=>({number:String(p.user_number).trim(),name:p.name,gamerTag:p.gamer_tag,game:p.preferred_game,platform:p.platform,status:p.status}))});
+    }catch(e){console.error("PlayTogether player search error:",e.message);reply({ok:false,error:"Player search could not be completed."});}
   });
   socket.on("create-game-party",async ({name,game,platform="PC"}={},reply=()=>{})=>{
     const from=sessions.get(socket.id);if(!from)return reply({ok:false,error:"Sign in first."});
