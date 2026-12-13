@@ -496,3 +496,94 @@ button:focus-visible,a:focus-visible{outline:2px solid #c6ed69;outline-offset:3p
 .play-poll-form{display:flex;flex-direction:column;gap:6px;padding:9px;border:1px dashed #46523e;border-radius:9px}
 .play-poll-form input,.play-poll-form textarea{width:100%;box-sizing:border-box;padding:9px;border:1px solid #394333;border-radius:8px;background:#0c110b;color:#edf0e8;font:inherit;font-size:9px;resize:vertical}
 .play-poll-form button{align-self:flex-start;padding:7px 10px;font-size:9px}
+
+
+/* WorldCall workspace navigation: focused pages instead of one long dashboard */
+.workspace{display:block;min-height:0}
+.wc-world-tabs{display:flex;gap:8px;padding:7px;margin:0 0 16px;border:1px solid #2a3444;border-radius:16px;background:#111713;position:sticky;top:8px;z-index:30}
+.wc-world-tab{flex:1;min-height:46px;border:1px solid transparent;border-radius:11px;background:transparent;color:#aab4a1;font:700 12px 'DM Sans';cursor:pointer;transition:background .18s,border-color .18s}
+.wc-world-tab span{margin-right:8px;font-size:16px}
+.wc-world-tab[aria-selected="true"]{background:linear-gradient(130deg,#293326,#202a24);border-color:#63734b;color:#eff8df;box-shadow:0 5px 18px #0004}
+.wc-world-view[hidden],.wc-category-page[hidden],.wc-game-page[hidden]{display:none!important}
+.wc-personal-layout{display:grid;grid-template-columns:226px minmax(0,1fr);gap:15px;align-items:start}
+.wc-side-navigation{position:sticky;top:76px;max-height:calc(100vh - 95px);overflow:auto;padding:17px!important;gap:0}
+.wc-side-navigation .profile-row{margin-bottom:4px}
+.wc-side-navigation .id-card{margin:12px 0 15px}
+.wc-side-navigation .side-bottom{margin-top:18px}
+.wc-nav-caption{margin:14px 4px 7px;color:#7f8c7b;font-size:8px;letter-spacing:1.5px;font-weight:800}
+.wc-nav-menu{display:flex;flex-direction:column;gap:4px}
+.wc-nav-button{display:flex;align-items:center;gap:10px;width:100%;min-height:40px;padding:9px 11px;border:1px solid transparent;border-radius:10px;background:transparent;color:#bdc8b4;text-align:left;font:600 11px 'DM Sans';cursor:pointer}
+.wc-nav-button span{width:20px;text-align:center;color:#c6ed69;font-size:15px}
+.wc-nav-button:hover{background:#1a211a}
+.wc-nav-button[aria-current="page"]{background:#293326;border-color:#45543c;color:#f0f7e9}
+.wc-nav-button[aria-current="page"] span{color:#ddf79d}
+.wc-content-area{min-width:0}
+.wc-category-page{min-width:0;max-height:calc(100vh - 142px);min-height:520px;overflow:auto;padding:19px;border:1px solid #303b32;border-radius:19px;background:linear-gradient(145deg,#121812f5,#0d120fef);box-shadow:0 18px 55px #0003}
+.wc-page-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:15px;margin:2px 1px 17px}
+.wc-page-heading h1{margin:5px 0 4px;font:800 clamp(22px,2.5vw,30px) Manrope;letter-spacing:-1px}
+.wc-page-heading p{margin:0;color:#98a391;font-size:11px;line-height:1.6}
+.wc-page-heading .eyebrow{color:#c6ed69}
+.wc-category-page .meeting-area{min-width:0}
+.wc-category-page .meeting-top{margin-top:0}
+.wc-category-page .room-card{margin-bottom:0}
+.wc-category-page .chat-panel{min-height:590px;height:calc(100vh - 185px);max-height:850px;width:100%;padding:17px}
+.wc-messages-layout{display:grid;grid-template-columns:minmax(190px,245px) minmax(0,1fr);gap:13px;min-height:540px}
+.wc-conversation-rail{padding:12px;border:1px solid #303b32;border-radius:14px;background:#0c120d}
+.wc-conversation-rail>small{display:block;margin:2px 3px 8px;color:#9daa91;font-size:8px;letter-spacing:1.2px;font-weight:800}
+.wc-conversation-rail .conversation-list{max-height:calc(100vh - 270px);margin:0;overflow:auto}
+.wc-category-page .side-heading{margin:0 0 10px;color:#d0e1bd}
+.wc-category-page .conversation-list,.wc-category-page .contact-list{max-height:none;overflow:auto}
+.wc-category-page .group-builder{max-width:560px}
+.wc-empty-note{padding:14px;border:1px dashed #3b4838;border-radius:12px;color:#93a08b;font-size:11px;line-height:1.6}
+.wc-ai-card{max-width:760px;padding:22px;border:1px solid #40453a;border-radius:17px;background:radial-gradient(ellipse at 10% 0%,#4b3e7528,transparent 55%),#111711}
+.wc-ai-mark{width:48px;height:48px;display:grid;place-items:center;border-radius:15px;background:linear-gradient(140deg,#a18cff,#6b8cff);font-size:23px;margin-bottom:17px}
+.wc-ai-card h2{font:800 22px Manrope;margin:0 0 8px}
+.wc-ai-card p{max-width:570px;color:#a0aa98;font-size:12px;line-height:1.8}
+.wc-ai-status{display:inline-flex;margin-top:6px;padding:8px 11px;border:1px solid #565142;border-radius:99px;background:#282519;color:#dfd2a0;font-size:9px;letter-spacing:1px;font-weight:800}
+.organisation-view{min-height:540px;display:grid;place-items:center;padding:35px;border:1px solid #303b32;border-radius:22px;background:radial-gradient(ellipse at 50% 0%,#75894d20,transparent 55%),#101610}
+.organisation-card{text-align:center;max-width:520px}
+.organisation-symbol{width:72px;height:72px;margin:0 auto 20px;display:grid;place-items:center;border-radius:22px;background:linear-gradient(145deg,#c6ed69,#86aa44);color:#182014;font-size:31px;box-shadow:0 12px 38px #b9e65a25}
+.organisation-card h1{font:800 clamp(28px,4vw,44px) Manrope;letter-spacing:-1.7px;margin:10px 0}
+.organisation-card p{max-width:440px;margin:0 auto;color:#9aa591;font-size:13px;line-height:1.8}
+.soon-label{display:inline-block;margin-top:20px;padding:9px 13px;border:1px solid #626c47;border-radius:99px;background:#252d1b;color:#d7efa0;font-size:9px;font-weight:800;letter-spacing:1.3px}
+.gaming-world{position:relative;isolation:isolate;overflow:hidden;min-height:680px;padding:22px;border:1px solid #4a3a62;border-radius:23px;background:linear-gradient(130deg,#0b1019,#171027 48%,#0a1920);box-shadow:0 22px 70px #0006}
+.gaming-world:before,.gaming-world:after{content:"";position:absolute;z-index:-1;pointer-events:none;border-radius:50%;filter:blur(65px);opacity:.45;animation:wcRgbDrift 13s ease-in-out infinite alternate}
+.gaming-world:before{width:340px;height:340px;top:-170px;left:3%;background:#7b39ff}
+.gaming-world:after{width:380px;height:380px;right:-180px;bottom:-180px;background:#00b9c8;animation-delay:-6s}
+@keyframes wcRgbDrift{0%{transform:translate3d(-10px,0,0) scale(.9);filter:hue-rotate(0deg) blur(65px)}50%{transform:translate3d(45px,35px,0) scale(1.12);filter:hue-rotate(110deg) blur(75px)}100%{transform:translate3d(-20px,55px,0) scale(1);filter:hue-rotate(230deg) blur(65px)}}
+.gaming-world-inner{position:relative;z-index:1}
+.gaming-world-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:15px;margin-bottom:19px}
+.gaming-world-heading h1{font:800 clamp(27px,3vw,40px) Manrope;letter-spacing:-1.6px;margin:8px 0 5px}
+.gaming-world-heading p{margin:0;color:#a7a6bc;font-size:11px;line-height:1.6}
+.gaming-world-heading .eyebrow{color:#c4a0ff}
+.gaming-world-status{white-space:nowrap;padding:8px 11px;border:1px solid #694b8b;border-radius:99px;background:#211b33;color:#dcc8ff;font-size:8px;font-weight:800;letter-spacing:1px}
+.gaming-world-status i{display:inline-block;width:6px;height:6px;margin-right:7px;border-radius:50%;background:#c59aff;box-shadow:0 0 12px #c59aff}
+.wc-game-layout{display:grid;grid-template-columns:190px minmax(0,1fr);gap:13px;align-items:start}
+.wc-game-navigation{display:flex;flex-direction:column;gap:5px;padding:11px;border:1px solid #43365a;border-radius:14px;background:#0e111ce8}
+.wc-game-navigation .wc-nav-caption{margin:5px 4px 7px;color:#b99be1}
+.wc-game-navigation .wc-nav-button{color:#c5bbd7}
+.wc-game-navigation .wc-nav-button span{color:#bb8cff}
+.wc-game-navigation .wc-nav-button[aria-current="page"]{background:#2a2140;border-color:#7754a0;color:#fff}
+.wc-game-content{min-width:0;padding:14px;border:1px solid #403553;border-radius:15px;background:#0d111bdc}
+.wc-game-page{min-width:0}
+.wc-game-content .playtogether-panel{display:block;margin:0}
+.wc-game-content .play-profile,.wc-game-content .play-player-search,.wc-game-content .play-party-invitations,.wc-game-content .play-party-list{max-width:900px}
+.wc-game-content .play-profile,.wc-game-content .play-player-search,.wc-game-content .play-party-invitations{padding:14px;border:1px solid #423857;border-radius:12px;background:#151426}
+.wc-game-content .play-profile input,.wc-game-content .play-search-row input,.wc-game-content .play-join-row input{background:#0b1020;border-color:#4a405f}
+.wc-game-content .play-profile-fields select,.wc-game-content .play-player-actions select{background:#0b1020;border-color:#4a405f;color:#f2edff}
+.wc-game-content .play-discover-toggle{background:#17142a;border-color:#493c61}
+.wc-game-content .play-player-card,.wc-game-content .play-party-card,.wc-game-content .play-invite-card{background:#171528;border-color:#4a3d60}
+.wc-game-content .play-player-info b,.wc-game-content .play-party-top b,.wc-game-content .play-invite-card b{color:#f0eaff}
+.wc-game-content .play-poll-card,.wc-game-content .play-event-card,.wc-game-content .play-party-chat-history{background:#111323;border-color:#443958}
+.wc-game-content .play-poll-option{background:#1b1930;border-color:#51446b}
+.wc-game-content .play-poll-option.selected{background:#2b2144;border-color:#b58aff}
+.wc-game-content .play-poll-bar span{background:linear-gradient(90deg,#aa72ff,#28d6d0)}
+.wc-game-content .play-profile-heading b,.wc-game-content .play-section-heading b,.wc-game-content .play-events-heading b,.wc-game-content .play-party-chat>b{color:#d0adff}
+.wc-game-content .play-hint{color:#a9a1bc}
+.wc-game-content .gaming-hub{margin:0}
+.wc-game-content .gaming-head h2{color:#f3edff}
+.wc-game-content .gaming-head p,.wc-game-content .gaming-note{color:#aaa2bd}
+.wc-game-content .launcher-tile,.wc-game-content .game-tile{border-color:#51436a}
+@media(max-width:1100px){.wc-personal-layout{grid-template-columns:205px minmax(0,1fr)}.wc-game-layout{grid-template-columns:170px minmax(0,1fr)}}
+@media(max-width:760px){.wc-world-tabs{position:static}.wc-world-tab{min-height:43px;font-size:10px}.wc-world-tab span{margin-right:4px;font-size:14px}.wc-personal-layout{grid-template-columns:1fr}.wc-side-navigation{position:static;max-height:none}.wc-side-navigation .profile-row,.wc-side-navigation .id-card,.wc-side-navigation .side-bottom{display:none}.wc-nav-menu{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.wc-nav-button{min-height:39px;padding:8px;font-size:10px}.wc-category-page{max-height:none;min-height:450px;padding:13px}.wc-messages-layout{grid-template-columns:1fr}.wc-conversation-rail .conversation-list{max-height:180px}.wc-category-page .chat-panel{height:650px;min-height:520px}.wc-game-layout{grid-template-columns:1fr}.wc-game-navigation{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.wc-game-navigation .wc-nav-caption{grid-column:1/-1}.gaming-world{padding:13px;min-height:0}.gaming-world-heading{flex-direction:column}.wc-game-content{padding:10px}.organisation-view{min-height:440px;padding:20px}}
+@media(prefers-reduced-motion:reduce){.gaming-world:before,.gaming-world:after{animation:none!important}.wc-world-tab,.wc-nav-button{transition:none}}
