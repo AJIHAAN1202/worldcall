@@ -1,6 +1,6 @@
 const socket=io();
 const $=id=>document.getElementById(id);
-let mode="register",me=null,authPassword=null,peer=null,peerName=null,pc=null,localStream=null,cameraStream=null,screenStream=null,screenSender=null,incoming=null,muted=false,videoEnabled=false,pendingCandidates=[];
+let mode="register",me=null,authPassword=null,peer=null,peerName=null,selectedChatId=null,pc=null,localStream=null,cameraStream=null,screenStream=null,screenSender=null,incoming=null,muted=false,videoEnabled=false,pendingCandidates=[];
 let accessPanelOpen=false;
 let pageControlGranted=false,pageControlRequested=false,pageControlRequestSent=false,pageControlEnabled=false,controlPointerTimer=0,controlRequestTimer=0,lastControlPointerAt=0,remoteShareState=null;
 let perfTimer=null,perfPrevious=new Map(),perfSeries={ping:[],bandwidth:[],fps:[]},uiFpsFrame=0,uiFpsCount=0,uiFpsLast=0,uiFpsValue=0;
@@ -171,6 +171,7 @@ function finishAuthentication(user,password){
  $("auth").classList.add("hidden");
  $("app").classList.remove("hidden");
  loadContacts();
+ loadConversations();
  $("welcome").textContent="Welcome, "+me.name;
  $("myNumber").textContent=me.number;
  applyRoomPreferences();
@@ -532,9 +533,11 @@ function renderContacts(){
   const label=document.createElement("span");label.textContent="◉  "+name+(name!==id?" · "+id:"");
   const call=document.createElement("button");call.textContent="Call";call.title="Call this friend";
   call.onclick=()=>{$("dial").value=id;startCall(id);};
+  const chat=document.createElement("button");chat.textContent="Chat";chat.title="Open personal chat";
+  chat.onclick=()=>openDirectChat(id,name);
   const del=document.createElement("button");del.textContent="×";del.title="Remove friend";
   del.onclick=()=>{contacts=contacts.filter(x=>(typeof x==="string"?x:x.number)!==id);localStorage.setItem(contactKey(),JSON.stringify(contacts));renderContacts();};
-  row.append(label,call,del);root.append(row);
+  row.append(label,chat,call,del);root.append(row);
  });
 }
 function loadContacts(){try{contacts=JSON.parse(localStorage.getItem(contactKey())||"[]");if(!Array.isArray(contacts))contacts=[];}catch(e){contacts=[];}renderContacts();}
@@ -564,14 +567,48 @@ function addFriend(){
 $("saveContact").onclick=addFriend;
 $("addContact").onclick=()=>{$("contactId").focus();$("contactId").scrollIntoView({behavior:"smooth",block:"center"});setState("Enter your friend's 8-digit WorldCall ID, then press Add.");};
 $("contactId").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();addFriend();}});
+function renderConversations(items){
+ const root=$("conversationList");root.replaceChildren();
+ if(!items?.length){const p=document.createElement("p");p.className="empty-note";p.textContent="No messages yet. Add a contact and start a chat.";root.append(p);return;}
+ items.forEach(item=>{
+  const button=document.createElement("button");button.type="button";
+  button.className="conversation-item"+(selectedChatId===item.number?" active":"");
+  const avatar=document.createElement("span");avatar.className="conversation-avatar";avatar.textContent=(item.name||"W").slice(0,1).toUpperCase();
+  const copy=document.createElement("span");copy.className="conversation-copy";
+  const name=document.createElement("b");name.textContent=item.name||item.number;
+  const preview=document.createElement("small");preview.textContent=item.lastMessage||"Start a conversation";
+  const time=document.createElement("time");time.textContent=new Date(item.at).toLocaleDateString([], {month:"short",day:"numeric"});
+  copy.append(name,preview);button.append(avatar,copy,time);
+  button.onclick=()=>openDirectChat(item.number,item.name);
+  root.append(button);
+ });
+}
+function loadConversations(){
+ if(!me)return;
+ socket.timeout(10000).emit("load-conversations",{},(err,result)=>{
+  if(err||!result?.ok){setState(result?.error||"Could not load your chats.");return;}
+  renderConversations(result.conversations||[]);
+ });
+}
+function openDirectChat(number,name){
+ selectedChatId=String(number||"").trim();
+ if(!/^\\d{8}$/.test(selectedChatId)||selectedChatId===me?.number)return;
+ $("chatTitle").textContent=name||selectedChatId;
+ loadChatHistory(selectedChatId);
+ renderConversationsWindowSelection();
+}
+function renderConversationsWindowSelection(){
+ document.querySelectorAll(".conversation-item").forEach(item=>item.classList.remove("active"));
+}
 function clearChatMessages(){
  const root=$("chatMessages");root.replaceChildren();
 }
 function loadChatHistory(other){
  if(!other||!me)return;
+ selectedChatId=other;
  socket.timeout(10000).emit("load-room-history",{with:other},(err,result)=>{
   if(err||!result?.ok){setState(result?.error||"Could not load saved messages.");return;}
-  if(peer!==other)return;
+  if(selectedChatId!==other)return;
   clearChatMessages();
   if(!result.messages?.length){
    const empty=document.createElement("div");empty.className="chat-empty";
@@ -598,7 +635,7 @@ function appendChatMessage(msg){
 }
 let voiceRecorder=null,voiceChunks=[],voiceStart=0,voiceTimer=null;
 $("voiceNote").onclick=async()=>{
- if(!peer||!pc||pc.connectionState!=="connected")return setState("Connect to someone before recording a voice note.");
+ if(!selectedChatId||!peer||!pc||pc.connectionState!=="connected")return setState("Voice notes are available during a connected call.");
  if(voiceRecorder?.state==="recording"){voiceRecorder.stop();return;}
  if(!window.MediaRecorder)return setState("Voice notes are not supported in this browser.");
  let stream;
@@ -624,16 +661,17 @@ $("voiceNote").onclick=async()=>{
 socket.on("voice-note",msg=>{if(msg.from===peer){appendChatMessage(msg);playUISound("message");}});
 function sendChat(){
  const text=$("chatInput").value.trim();if(!text)return;
- if(!peer)return setState("Join a call before sending a room message.");
+ const recipient=selectedChatId;
+ if(!recipient)return setState("Choose a person from Messages before sending a chat.");
  if(text.length>1000)return setState("Please keep messages under 1,000 characters.");
- socket.timeout(10000).emit("room-chat",{to:peer,text},(err,result)=>{
+ socket.timeout(10000).emit("room-chat",{to:recipient,text},(err,result)=>{
   if(err||!result?.ok){setState(result?.error||"Message could not be saved. Try again.");return;}
-  appendChatMessage(result.message);$("chatInput").value="";playUISound("message");
+  appendChatMessage(result.message);$("chatInput").value="";loadConversations();playUISound("message");
  });
 }
 $("sendChat").onclick=sendChat;
 $("chatInput").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();sendChat();}});
-socket.on("room-chat",msg=>{if(msg.from===peer)appendChatMessage(msg);});
+socket.on("room-chat",msg=>{if(msg.from===selectedChatId){appendChatMessage(msg);playUISound("message");}loadConversations();});
 $("react").onclick=()=>{$("reactionTray").classList.toggle("hidden");};
 document.querySelectorAll("[data-reaction]").forEach(btn=>btn.onclick=()=>{
  if(!peer)return setState("Join a call before reacting.");
