@@ -719,8 +719,8 @@ function updateGroupReadReceipts(reads){
   if(!/^[1-9]\d{0,17}$/.test(id))return;
   const bubble=$("chatMessages").querySelector('[data-group-message-id="'+id+'"]');
   if(!bubble)return;
-  let status=bubble.querySelector(".message-read-status");
-  if(!status){status=document.createElement("small");status.className="message-read-status";bubble.append(status);}
+  const status=bubble.querySelector(".message-read-status");
+  if(!status)return;
   status.textContent=count>0?"Seen by "+count:"Sent";
   status.classList.toggle("is-read",count>0);
  });
