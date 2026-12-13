@@ -317,3 +317,16 @@ button:focus-visible,a:focus-visible{outline:2px solid #c6ed69;outline-offset:3p
 .verification-actions button{font-size:10px;padding:8px 10px}
 #loginForm{padding-top:3px}
 @media(max-width:760px){.account-choice{grid-template-columns:1fr}.account-option{min-height:0}.account-option small{min-height:0}.auth-card{max-width:100%}}
+
+
+/* Polished persistent-login control */
+.remember-login{position:relative;display:flex;align-items:center;gap:12px;margin:18px 0 2px;padding:13px 14px;border:1px solid #2d3b50;border-radius:14px;background:linear-gradient(135deg,#151f2e,#101927);cursor:pointer;transition:border-color .2s,background .2s,transform .2s;user-select:none}
+.remember-login:hover{border-color:#657a91;background:linear-gradient(135deg,#192638,#121e2d);transform:translateY(-1px)}
+.remember-login input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
+.remember-copy{display:flex;flex:1;min-width:0;flex-direction:column;gap:4px}
+.remember-copy strong{font-size:12px;font-weight:700;color:#edf3fb;letter-spacing:.05px}
+.remember-copy small{font-size:10px;line-height:1.45;color:#91a0b6}
+.remember-checkmark{width:21px;height:21px;flex:0 0 21px;display:grid;place-items:center;border:1.5px solid #52627a;border-radius:7px;color:transparent;font-size:12px;font-weight:800;transition:all .18s}
+.remember-login:has(input:checked){border-color:#6caa9a;background:linear-gradient(135deg,#172b2b,#14232d);box-shadow:0 0 0 3px #8bf0cf0b}
+.remember-login:has(input:checked) .remember-checkmark{background:#8bf0cf;border-color:#8bf0cf;color:#0b1720}
+.remember-login:focus-within{outline:2px solid #8bf0cf;outline-offset:3px}
