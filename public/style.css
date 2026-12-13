@@ -230,3 +230,9 @@ button:focus-visible,a:focus-visible{outline:2px solid #c6ed69;outline-offset:3p
 .perf-note{margin:10px 2px 0;color:#838d7e;font-size:8px;line-height:1.55}
 @media(max-width:900px){.perf-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.perf-charts{grid-template-columns:1fr}.perf-chart-card canvas{height:96px}}
 @media(max-width:520px){.perf-heading{display:block}.perf-connection{margin-top:10px}.perf-hardware{grid-template-columns:1fr}.perf-hardware-card{padding:10px}.perf-metric strong{font-size:16px}}
+
+/* Three media-device selectors plus refresh and sound controls */
+.device-settings{grid-template-columns:repeat(3,minmax(0,1fr))}
+.device-settings>label{min-width:0}
+.device-settings select{width:100%;min-width:0}
+@media(max-width:760px){.device-settings{grid-template-columns:repeat(2,minmax(0,1fr))}}
