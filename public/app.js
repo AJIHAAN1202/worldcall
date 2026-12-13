@@ -443,7 +443,7 @@ async function startCall(to){
   socket.timeout(10000).emit("call-user",{to},async(err,r)=>{
    if(err){$("call").disabled=false;return setState("WorldCall server did not respond. Refresh and try again.");}
    if(!r?.ok){$("call").disabled=false;return setState(r?.error||"Could not start the meeting.");}
-   prepareChatSwitch(to);peer=to;updateMeetingWorkspaceLock(true);peerName=r.to?.name||"Participant";selectedChatId=to;$("chatTitle").textContent=peerName;localStorage.setItem("worldcall_last_peer",to);updateParticipantTiles();loadChatHistory(peer);
+   prepareChatSwitch(to);peer=to;updateMeetingWorkspaceLock(true);peerName=r.to?.name||"Participant";selectedChatId=to;$("chatTitle").textContent=friendDisplayName(to,peerName);localStorage.setItem("worldcall_last_peer",to);updateParticipantTiles();loadChatHistory(peer);
    try{
     setState("Allow microphone access to start the meeting…");
     localStream=await getMic();createPeer(localStream);updateControlUI();
@@ -461,13 +461,13 @@ socket.on("incoming-call",async({from})=>{
  if(peer||incoming){socket.emit("hangup",{to:from.number});return;}
  incoming=from;
  if(!confirm("Incoming WorldCall from "+from.name+" ("+from.number+"). Accept?")){socket.emit("hangup",{to:from.number});incoming=null;setState("Call declined.");return;}
- focusMeetingWorkspace();prepareChatSwitch(from.number);peer=from.number;updateMeetingWorkspaceLock(true);peerName=from.name||"Participant";selectedChatId=peer;$("chatTitle").textContent=peerName;updateParticipantTiles();loadChatHistory(peer);
+ focusMeetingWorkspace();prepareChatSwitch(from.number);peer=from.number;updateMeetingWorkspaceLock(true);peerName=from.name||"Participant";selectedChatId=peer;$("chatTitle").textContent=friendDisplayName(peer,peerName);updateParticipantTiles();loadChatHistory(peer);
  try{localStream=await getMic();createPeer(localStream);updateControlUI();setState("Joining call…");}
  catch(e){setState("Microphone permission is needed: "+e.message);cleanup();}
  incoming=null;
 });
 socket.on("signal",async({from,data})=>{
- if(!peer){focusMeetingWorkspace();prepareChatSwitch(from);peer=from;updateMeetingWorkspaceLock(true);peerName="Participant";selectedChatId=peer;$("chatTitle").textContent=peerName;updateParticipantTiles();loadChatHistory(peer);}if(peer!==from)return;
+ if(!peer){focusMeetingWorkspace();prepareChatSwitch(from);peer=from;updateMeetingWorkspaceLock(true);peerName="Participant";selectedChatId=peer;$("chatTitle").textContent=friendDisplayName(peer,peerName);updateParticipantTiles();loadChatHistory(peer);}if(peer!==from)return;
  try{
   if(data.description){
    if(!pc){localStream=await getMic();createPeer(localStream);updateControlUI();}
