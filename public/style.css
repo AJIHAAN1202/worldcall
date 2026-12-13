@@ -884,3 +884,15 @@ body[data-app-theme="emerald"] .wc-world-tab[aria-selected="true"],body[data-app
  .wc-mode-transition.is-active .wc-mode-transition-card,.wc-mode-transition.is-active .wc-mode-transition-progress i,.wc-world-view.wc-view-enter{animation:none;opacity:1;transform:none;filter:none}
  .wc-voice-toggle{transition:none}
 }
+
+/* Workspace sound toggle sits alongside the spoken-announcement toggle. */
+.wc-sound-toggle .wc-voice-icon{color:#ffd78b}
+.wc-sound-toggle[aria-pressed="true"]{border-color:#8b744e;color:#fff0cd;background:linear-gradient(140deg,#382d21,#17212d)}
+.wc-sound-toggle.is-muted .wc-voice-icon{color:#7e8498}
+@media(max-width:760px){.wc-sound-toggle{flex-basis:76px}}
+
+@media(max-width:760px){
+ .wc-world-tabs{flex-wrap:wrap}
+ .wc-world-tabs .wc-world-tab{flex:1 1 calc(33.333% - 5px)}
+ .wc-world-tabs .wc-voice-toggle,.wc-world-tabs .wc-sound-toggle{flex:1 1 calc(50% - 5px)}
+}
