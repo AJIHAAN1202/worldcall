@@ -54,7 +54,19 @@ function updateMeetingWorkspaceLock(active){
 }
 let pageControlGranted=false,pageControlRequested=false,pageControlRequestSent=false,pageControlEnabled=false,controlPointerTimer=0,controlRequestTimer=0,lastControlPointerAt=0,remoteShareState=null;
 let perfTimer=null,perfPrevious=new Map(),perfSeries={ping:[],bandwidth:[],fps:[]},uiFpsFrame=0,uiFpsCount=0,uiFpsLast=0,uiFpsValue=0;
-const rtcConfig={iceServers:[{urls:"stun:stun.l.google.com:19302"}]};
+let rtcConfig={iceServers:[{urls:"stun:stun.l.google.com:19302"},{urls:"stun:stun.cloudflare.com:3478"}],iceCandidatePoolSize:4};
+let rtcConfigPromise=null;
+function loadRtcConfig(){
+ if(rtcConfigPromise)return rtcConfigPromise;
+ rtcConfigPromise=new Promise(resolve=>{
+  if(!socket.connected)return resolve(rtcConfig);
+  socket.timeout(5000).emit("rtc-config",{},(error,result)=>{
+   if(!error&&result?.ok&&Array.isArray(result.iceServers)&&result.iceServers.length)rtcConfig={iceServers:result.iceServers,iceCandidatePoolSize:4};
+   resolve(rtcConfig);
+  });
+ });
+ return rtcConfigPromise;
+}
 socket.on("connect",()=>{
  $("net").textContent="Online";
  updateControlUI();
@@ -142,11 +154,25 @@ function attachPeerHandlers(){
  };
  pc.onicecandidate=e=>{if(e.candidate&&peer)socket.emit("signal",{to:peer,data:{candidate:e.candidate}});};
  pc.onconnectionstatechange=()=>{if(!pc)return;updateControlUI();if(isCallConnected()){setState("Connected · you're in the room");controls(true);refreshMediaDevices();startPerfMonitoring();playUISound("connected");}else if(["failed","disconnected","closed"].includes(pc.connectionState)){setState("Connection interrupted. Check both networks and try again.");controls(false);}};
- pc.oniceconnectionstatechange=()=>updateControlUI();
+ pc.oniceconnectionstatechange=()=>{
+  updateControlUI();
+  if(!pc)return;
+  if(pc.iceConnectionState==="failed")setState("Meeting network path failed. A TURN relay may be needed on this network.");
+  else if(pc.iceConnectionState==="disconnected")setState("Meeting connection interrupted. Trying to reconnect…");
+  else if(["connected","completed"].includes(pc.iceConnectionState))setState("Connected · you're in the room");
+ };
 }
 async function getMic(){
  const device=$("audioInput")?.value;
- return navigator.mediaDevices.getUserMedia({audio:device?{deviceId:{exact:device}}:true,video:false});
+ const audioBase={echoCancellation:true,noiseSuppression:true,autoGainControl:true};
+ if(device){
+  try{return await navigator.mediaDevices.getUserMedia({audio:{...audioBase,deviceId:{exact:device}},video:false});}
+  catch(error){
+   if(!["NotFoundError","OverconstrainedError","ConstraintNotSatisfiedError"].includes(error.name))throw error;
+   setState("Selected microphone unavailable. Trying your default microphone…");
+  }
+ }
+ return navigator.mediaDevices.getUserMedia({audio:audioBase,video:false});
 }
 async function ensureLocalPeer(){
  if(pc)return pc;
@@ -154,6 +180,7 @@ async function ensureLocalPeer(){
  const generation=peerSetupGeneration;
  const setup=(async()=>{
   const stream=localStream||await getMic();
+  await loadRtcConfig();
   if(generation!==peerSetupGeneration){
    stream.getTracks().forEach(track=>track.stop());
    throw new Error("The meeting was cancelled.");
@@ -550,6 +577,35 @@ if(dobInput){
 }
 
 $("copy").onclick=()=>navigator.clipboard?.writeText(me.number);
+function makeWorldCallInviteLink(){
+ const invite=new URL("/",location.origin);
+ invite.searchParams.set("friend",String(me.number));
+ return invite.toString();
+}
+async function shareWorldCallInvite(){
+ if(!me?.number)return setState("Sign in before sharing your invite.");
+ const inviteLink=makeWorldCallInviteLink();
+ const shareData={title:"Join me on WorldCall",text:"Open this WorldCall invite, sign in, then press Start meeting to call me.",url:inviteLink};
+ try{
+  if(typeof navigator.share==="function"){
+   await navigator.share(shareData);
+   setState("WorldCall invite shared.");
+   return;
+  }
+  if(navigator.clipboard?.writeText){
+   await navigator.clipboard.writeText(inviteLink);
+   setState("Invite link copied. Send it to your friend; they can sign in and press Start meeting.");
+   return;
+  }
+  window.prompt("Copy your WorldCall invite link:",inviteLink);
+  setState("Copy the invite link and send it to your friend.");
+ }catch(error){
+  if(error?.name==="AbortError")return;
+  try{await navigator.clipboard.writeText(inviteLink);setState("Invite link copied. Send it to your friend.");}
+  catch(_){window.prompt("Copy your WorldCall invite link:",inviteLink);setState("Copy the invite link and send it to your friend.");}
+ }
+}
+$("shareInvite").addEventListener("click",shareWorldCallInvite);
 $("call").onclick=()=>startCall($("dial").value.trim());
 async function startCall(to){
  if(!me||(!authPassword&&!localStorage.getItem("worldcall_remember_token")))return setState("Please sign in before starting a meeting.");
