@@ -330,6 +330,7 @@ function finishAuthentication(user,password){
  pendingSignupEmail="";
  pendingSignupPassword="";
  friendNicknames={};
+ pendingAvatarData=user.avatarData||null;
  if(user.profileComplete!==true){showProfileSetup();return;}
  enterAuthenticatedWorkspace();
 }
