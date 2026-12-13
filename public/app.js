@@ -292,7 +292,7 @@ async function startCall(to){
   socket.timeout(10000).emit("call-user",{to},async(err,r)=>{
    if(err){$("call").disabled=false;return setState("WorldCall server did not respond. Refresh and try again.");}
    if(!r?.ok){$("call").disabled=false;return setState(r?.error||"Could not start the meeting.");}
-   peer=to;peerName=r.to?.name||"Participant";localStorage.setItem("worldcall_last_peer",to);updateParticipantTiles();loadChatHistory(peer);
+   peer=to;peerName=r.to?.name||"Participant";selectedChatId=to;$("chatTitle").textContent=peerName;localStorage.setItem("worldcall_last_peer",to);updateParticipantTiles();loadChatHistory(peer);
    try{
     setState("Allow microphone access to start the meeting…");
     localStream=await getMic();createPeer(localStream);updateControlUI();
@@ -310,13 +310,13 @@ socket.on("incoming-call",async({from})=>{
  if(peer||incoming){socket.emit("hangup",{to:from.number});return;}
  incoming=from;
  if(!confirm("Incoming WorldCall from "+from.name+" ("+from.number+"). Accept?")){socket.emit("hangup",{to:from.number});incoming=null;setState("Call declined.");return;}
- peer=from.number;peerName=from.name||"Participant";updateParticipantTiles();loadChatHistory(peer);
+ peer=from.number;peerName=from.name||"Participant";selectedChatId=peer;$("chatTitle").textContent=peerName;updateParticipantTiles();loadChatHistory(peer);
  try{localStream=await getMic();createPeer(localStream);updateControlUI();setState("Joining call…");}
  catch(e){setState("Microphone permission is needed: "+e.message);cleanup();}
  incoming=null;
 });
 socket.on("signal",async({from,data})=>{
- if(!peer){peer=from;peerName="Participant";updateParticipantTiles();loadChatHistory(peer);}if(peer!==from)return;
+ if(!peer){peer=from;peerName="Participant";selectedChatId=peer;$("chatTitle").textContent=peerName;updateParticipantTiles();loadChatHistory(peer);}if(peer!==from)return;
  try{
   if(data.description){
    if(!pc){localStream=await getMic();createPeer(localStream);updateControlUI();}
@@ -572,7 +572,7 @@ function renderConversations(items){
  if(!items?.length){const p=document.createElement("p");p.className="empty-note";p.textContent="No messages yet. Add a contact and start a chat.";root.append(p);return;}
  items.forEach(item=>{
   const button=document.createElement("button");button.type="button";
-  button.className="conversation-item"+(selectedChatId===item.number?" active":"");
+  button.className="conversation-item"+(selectedChatId===item.number?" active":"");button.dataset.number=item.number;
   const avatar=document.createElement("span");avatar.className="conversation-avatar";avatar.textContent=(item.name||"W").slice(0,1).toUpperCase();
   const copy=document.createElement("span");copy.className="conversation-copy";
   const name=document.createElement("b");name.textContent=item.name||item.number;
@@ -592,13 +592,13 @@ function loadConversations(){
 }
 function openDirectChat(number,name){
  selectedChatId=String(number||"").trim();
- if(!/^\\d{8}$/.test(selectedChatId)||selectedChatId===me?.number)return;
+ if(!/^\d{8}$/.test(selectedChatId)||selectedChatId===me?.number)return;
  $("chatTitle").textContent=name||selectedChatId;
  loadChatHistory(selectedChatId);
  renderConversationsWindowSelection();
 }
 function renderConversationsWindowSelection(){
- document.querySelectorAll(".conversation-item").forEach(item=>item.classList.remove("active"));
+ document.querySelectorAll(".conversation-item").forEach(item=>item.classList.toggle("active",item.dataset.number===selectedChatId));
 }
 function clearChatMessages(){
  const root=$("chatMessages");root.replaceChildren();
