@@ -3079,6 +3079,19 @@ socket.on("play-party-poll-updated",m=>{if(m?.partyId)loadPlayTogether();});
   input.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();form.requestSubmit();}});
  }
  const ownerButton=$("developerConsoleButton");
+ // Ensure the emergency control exists even if an older cached HTML shell is served.
+ const ownerContent=owner?.querySelector(".wc-owner-content");
+ if(ownerContent&&!$("wcMaintenanceToggle")){
+  const panel=document.createElement("section");
+  panel.className="wc-maintenance-control";
+  const copy=document.createElement("div"),title=document.createElement("b"),description=document.createElement("small"),button=document.createElement("button");
+  title.textContent="Emergency maintenance";
+  description.id="wcMaintenanceDescription";
+  description.textContent="Customer access is currently enabled.";
+  button.id="wcMaintenanceToggle";button.type="button";button.textContent="Enable maintenance";
+  copy.append(title,description);panel.append(copy,button);ownerContent.prepend(panel);
+ }
+
  if(ownerButton&&owner){
   const close=()=>owner.classList.add("hidden");
   $("wcOwnerClose").addEventListener("click",close);owner.addEventListener("click",e=>{if(e.target===owner)close();});
