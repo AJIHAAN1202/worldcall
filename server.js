@@ -305,7 +305,7 @@ app.post("/api/voice-token", (req, res) => {
 app.post("/voice/outbound", express.urlencoded({ extended: false }), (req, res) => {
   if (!env.TWILIO_PHONE_NUMBER) return res.status(503).send("Voice provider is not configured.");
   const to = String(req.body.To || "");
-  if (!/^\\+[1-9]\\d{7,14}$/.test(to)) return res.status(400).send("Use international format, e.g. +14155550123");
+  if (!/^\\+[1-9]\d{7,14}$/.test(to)) return res.status(400).send("Use international format, e.g. +14155550123");
   const response = new twilio.twiml.VoiceResponse();
   const dial = response.dial({ callerId: env.TWILIO_PHONE_NUMBER });
   dial.number(to);
@@ -698,7 +698,7 @@ io.on("connection", socket => {
   socket.on("group-call-join",async ({groupId}={},reply=()=>{})=>{
     const from=sessions.get(socket.id),id=String(groupId||"");
     if(!from)return reply({ok:false,error:"Sign in first."});
-    if(!/^[1-9]\\d{0,17}$/.test(id))return reply({ok:false,error:"Choose a valid group."});
+    if(!/^[1-9]\d{0,17}$/.test(id))return reply({ok:false,error:"Choose a valid group."});
     try{
       const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
       const access=await pool.query(
@@ -1696,7 +1696,7 @@ io.on("connection", socket => {
     try{
       const from=sessions.get(socket.id),id=String(partyId||"");
       if(!from)return reply({ok:false,error:"Sign in first."});
-      if(!/^[1-9]\\d{0,17}$/.test(id))return reply({ok:false,error:"Choose a valid party."});
+      if(!/^[1-9]\d{0,17}$/.test(id))return reply({ok:false,error:"Choose a valid party."});
       const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
       const changed=await pool.query("UPDATE worldcall_game_party_members m SET is_ready=$3 FROM worldcall_game_parties p WHERE m.party_id=$1 AND m.user_number=$2 AND p.id=m.party_id AND p.status='open' RETURNING p.id",[id,from,ready===true]);
       if(!changed.rowCount)return reply({ok:false,error:"Only current party members can change readiness."});
@@ -1710,7 +1710,7 @@ io.on("connection", socket => {
     try{
       const from=sessions.get(socket.id),id=String(partyId||"");
       if(!from)return reply({ok:false,error:"Sign in first."});
-      if(!/^[1-9]\\d{0,17}$/.test(id))return reply({ok:false,error:"Choose a valid party."});
+      if(!/^[1-9]\d{0,17}$/.test(id))return reply({ok:false,error:"Choose a valid party."});
       const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
       const party=await pool.query("SELECT owner FROM worldcall_game_parties WHERE id=$1 AND status='open'",[id]);
       if(!party.rowCount||String(party.rows[0].owner).trim()!==from)return reply({ok:false,error:"Only the party host can start the match countdown."});
