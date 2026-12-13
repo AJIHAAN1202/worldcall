@@ -63,6 +63,8 @@ async function initialiseAccountTables() {
   await pool.query("ALTER TABLE worldcall_messages ADD COLUMN IF NOT EXISTS reply_to_id BIGINT REFERENCES worldcall_messages(id) ON DELETE SET NULL");
   await pool.query("ALTER TABLE worldcall_messages ADD COLUMN IF NOT EXISTS edited_at TIMESTAMPTZ");
   await pool.query("ALTER TABLE worldcall_messages ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ");
+  await pool.query("ALTER TABLE worldcall_messages ADD COLUMN IF NOT EXISTS read_at TIMESTAMPTZ");
+  await pool.query("CREATE INDEX IF NOT EXISTS worldcall_messages_unread_idx ON worldcall_messages (recipient, sender, read_at) WHERE read_at IS NULL");
   await pool.query("CREATE INDEX IF NOT EXISTS worldcall_messages_reply_idx ON worldcall_messages (reply_to_id)");
   await pool.query("CREATE TABLE IF NOT EXISTS worldcall_message_reactions (" +
     "message_id BIGINT NOT NULL REFERENCES worldcall_messages(id) ON DELETE CASCADE, " +
@@ -517,8 +519,15 @@ io.on("connection", socket => {
       if(!from)return reply({ok:false,error:"Sign in first."});
       if(!/^\d{8}$/.test(to)||to===from)return reply({ok:false,error:"Choose a valid conversation."});
       const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
+      const newlyRead=await pool.query(
+        "UPDATE worldcall_messages SET read_at=NOW() WHERE sender=$1 AND recipient=$2 AND read_at IS NULL RETURNING id",
+        [to,from]);
+      if(newlyRead.rowCount){
+        const senderSocket=online.get(to);
+        if(senderSocket)io.to(senderSocket).emit("messages-read",{with:from,messageIds:newlyRead.rows.map(row=>String(row.id))});
+      }
       const result=await pool.query(
-        "SELECT m.id,m.sender,m.recipient,m.body,m.created_at,m.reply_to_id,m.edited_at,m.deleted_at, " +
+        "SELECT m.id,m.sender,m.recipient,m.body,m.created_at,m.reply_to_id,m.edited_at,m.deleted_at,m.read_at, " +
         "quoted.sender AS reply_sender,quoted.body AS reply_body,quoted.deleted_at AS reply_deleted_at, " +
         "COALESCE((SELECT json_agg(json_build_object('emoji',r.reaction,'count',r.total,'reactedByMe',r.mine) ORDER BY r.reaction) " +
         "FROM (SELECT reaction,COUNT(*)::int AS total,BOOL_OR(user_number=$1) AS mine " +
@@ -532,6 +541,7 @@ io.on("connection", socket => {
         return {id:String(row.id),from:sender,name:publicUser(sender)?.name||"WorldCall user",
           text:row.deleted_at?"":row.body,at:new Date(row.created_at).getTime(),
           editedAt:row.edited_at?new Date(row.edited_at).getTime():null,deleted:Boolean(row.deleted_at),
+          readAt:row.read_at?new Date(row.read_at).getTime():null,
           replyTo:row.reply_to_id?{id:String(row.reply_to_id),from:quotedSender,
             name:publicUser(quotedSender)?.name||"WorldCall user",
             text:row.reply_deleted_at?"This message was deleted.":(row.reply_body||"")}:null,
@@ -542,6 +552,31 @@ io.on("connection", socket => {
       console.error("WorldCall message history error:",error.message);
       reply({ok:false,error:"Message history could not be loaded."});
     }
+  });
+  socket.on("mark-chat-read",async ({with:other}={},reply=()=>{})=>{
+    try{
+      const from=sessions.get(socket.id),to=String(other||"").trim();
+      if(!from)return reply({ok:false,error:"Sign in first."});
+      if(!/^\d{8}$/.test(to)||to===from)return reply({ok:false,error:"Choose a valid conversation."});
+      const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
+      const updated=await pool.query(
+        "UPDATE worldcall_messages SET read_at=NOW() WHERE sender=$1 AND recipient=$2 AND read_at IS NULL RETURNING id",
+        [to,from]);
+      if(updated.rowCount){
+        const senderSocket=online.get(to);
+        if(senderSocket)io.to(senderSocket).emit("messages-read",{with:from,messageIds:updated.rows.map(row=>String(row.id))});
+      }
+      reply({ok:true,count:updated.rowCount});
+    }catch(error){
+      console.error("WorldCall mark-read error:",error.message);
+      reply({ok:false,error:"Read status could not be updated."});
+    }
+  });
+  socket.on("chat-typing",({to,typing}={})=>{
+    const from=sessions.get(socket.id),recipient=String(to||"").trim();
+    if(!from||!/^\d{8}$/.test(recipient)||recipient===from)return;
+    const target=online.get(recipient);
+    if(target)io.to(target).volatile.emit("chat-typing",{from,typing:typing===true});
   });
   socket.on("room-chat",async ({to,text,replyToId},reply=()=>{})=>{
     try {
