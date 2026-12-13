@@ -227,14 +227,14 @@ async function toggleLocalVideo(){
  if(screenStream)return setState("Stop screen sharing before turning on your camera.");
  if(videoEnabled){
   try{await screenSender.replaceTrack(null);}catch(e){return setState("Could not turn off video: "+e.message);}
-  cameraStream?.getTracks().forEach(t=>t.stop());cameraStream=null;videoEnabled=false;
+  socket.emit("screen-share-state",{to:peer,active:false,kind:null});cameraStream?.getTracks().forEach(t=>t.stop());cameraStream=null;videoEnabled=false;
   $("localVideo").srcObject=null;$("localVideoTile").classList.add("hidden");$("toggleVideo").textContent="Turn on video";$("toggleVideo").classList.remove("active");
   return setState("Your camera is off.");
  }
  try{
   cameraStream=await navigator.mediaDevices.getUserMedia({audio:false,video:{width:{ideal:1280},height:{ideal:720},facingMode:"user"}});
   const track=cameraStream.getVideoTracks()[0];
-  await screenSender.replaceTrack(track);videoEnabled=true;
+  await screenSender.replaceTrack(track);videoEnabled=true;socket.emit("screen-share-state",{to:peer,active:true,kind:"camera"});
   $("localVideo").srcObject=cameraStream;$("localVideo").muted=true;$("localVideoTile").classList.remove("hidden");$("localVideo").play().catch(()=>{});
   $("toggleVideo").textContent="Turn off video";$("toggleVideo").classList.add("active");
   setState("Your camera is on. Only meeting participants can see its live feed.");
