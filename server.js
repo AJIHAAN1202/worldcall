@@ -1834,7 +1834,7 @@ io.on("connection", socket => {
         pool.query("SELECT COUNT(*)::int AS count FROM worldcall_users WHERE email_verified_at IS NOT NULL"),
         pool.query("SELECT COUNT(*)::int AS count FROM worldcall_users WHERE created_at >= NOW()-INTERVAL '7 days'")
       ]);
-      reply({ok:true,stats:{accounts:Number(accounts.rows[0]?.count)||0,verified:Number(verified.rows[0]?.count)||0,newThisWeek:Number(created.rows[0]?.count)||0,online:online.size},environment:{database:databaseReady?"connected":"unavailable",ai:Boolean(env.WORLDCALL_AI_BASE_URL&&env.WORLDCALL_AI_MODEL),email:Boolean(env.BREVO_API_KEY&&env.EMAIL_FROM),voice:pstnReady}});
+      reply({ok:true,stats:{accounts:Number(accounts.rows[0]?.count)||0,verified:Number(verified.rows[0]?.count)||0,newThisWeek:Number(created.rows[0]?.count)||0,online:online.size},environment:{database:databaseReady?"connected":"unavailable",ai:Boolean(env.WORLDCALL_AI_BASE_URL&&env.WORLDCALL_AI_MODEL),email:Boolean(env.BREVO_API_KEY&&env.EMAIL_FROM),voice:pstnReady,maintenance:maintenanceMode}});
     }catch(error){console.error("WorldCall owner overview error:",error.message);reply({ok:false,error:"Owner overview could not be loaded."});}
   });
   socket.on("owner:users",async ({query=""}={},reply=()=>{})=>{
