@@ -1,5 +1,5 @@
-const CACHE_NAME = "worldcall-shell-v27";
-const APP_SHELL = ["/", "/style.css?v=27", "/app.js?v=27", "/manifest.webmanifest", "/icon.svg"];
+const CACHE_NAME = "worldcall-shell-v28";
+const APP_SHELL = ["/", "/style.css?v=28", "/app.js?v=28", "/manifest.webmanifest", "/icon.svg"];
 
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(APP_SHELL)));
