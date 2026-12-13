@@ -883,3 +883,53 @@ async function applyAudioOutput(){
 initialiseHardwareReadings();
 if(!uiFpsFrame)uiFpsFrame=requestAnimationFrame(runUiFpsMonitor);
 window.addEventListener("resize",redrawPerfCharts);
+
+
+// WorldCall PWA installation flow. Installation is always confirmed by the browser.
+let deferredWorldCallInstall = null;
+const worldCallInstallButton = $("installApp");
+const worldCallInstallStatus = $("installStatus");
+function isWorldCallStandalone(){
+ return window.matchMedia?.("(display-mode: standalone)").matches===true || navigator.standalone===true;
+}
+function updateWorldCallInstallButton(){
+ if(!worldCallInstallButton)return;
+ worldCallInstallButton.hidden=isWorldCallStandalone()||!deferredWorldCallInstall;
+ if(isWorldCallStandalone()&&worldCallInstallStatus)worldCallInstallStatus.textContent="WorldCall is installed on this device.";
+}
+window.addEventListener("beforeinstallprompt",event=>{
+ event.preventDefault();
+ deferredWorldCallInstall=event;
+ updateWorldCallInstallButton();
+});
+window.addEventListener("appinstalled",()=>{
+ deferredWorldCallInstall=null;
+ if(worldCallInstallStatus)worldCallInstallStatus.textContent="WorldCall has been installed.";
+ updateWorldCallInstallButton();
+});
+if(worldCallInstallButton){
+ worldCallInstallButton.addEventListener("click",async()=>{
+  const installEvent=deferredWorldCallInstall;
+  if(!installEvent)return;
+  deferredWorldCallInstall=null;
+  worldCallInstallButton.setAttribute("aria-disabled","true");
+  try{
+   await installEvent.prompt();
+   const choice=await installEvent.userChoice;
+   if(worldCallInstallStatus){
+    worldCallInstallStatus.textContent=choice?.outcome==="accepted"?"WorldCall installation accepted. Look for its icon in your apps.":"Installation was cancelled. You can install it from your browser menu.";
+    worldCallInstallStatus.focus();
+   }
+  }catch(error){
+   if(worldCallInstallStatus){
+    worldCallInstallStatus.textContent="The browser could not start installation. Use its menu and choose Install WorldCall.";
+    worldCallInstallStatus.focus();
+   }
+   console.warn("WorldCall installation unavailable",error);
+  }finally{
+   worldCallInstallButton.removeAttribute("aria-disabled");
+   updateWorldCallInstallButton();
+  }
+ });
+}
+updateWorldCallInstallButton();
