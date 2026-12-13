@@ -325,7 +325,7 @@ $("shareScreen").onclick=async()=>{
 };
 async function stopScreenShare(){
  if(!screenStream)return;
- socket.emit("screen-share-state",{to:peer,active:false,kind:null});
+ socket.emit("screen-share-state",{to:peer,active:videoEnabled,kind:videoEnabled?"camera":null});
  try{if(screenSender)await screenSender.replaceTrack(videoEnabled&&cameraStream?cameraStream.getVideoTracks()[0]:null);}catch(e){console.warn("Could not restore video track cleanly",e);}
  screenStream.getTracks().forEach(t=>t.stop());screenStream=null;
  $("shareScreen").textContent="Share screen";
