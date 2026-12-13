@@ -1420,9 +1420,9 @@ io.on("connection", socket => {
   });
   socket.on("create-game-party-event",async ({partyId,title,startsAt}={},reply=()=>{})=>{
     try{
-      const from=sessions.get(socket.id),id=String(partyId||""),name=String(title||"").trim().replace(/\\s+/g," ").slice(0,60),time=Date.parse(startsAt);
+      const from=sessions.get(socket.id),id=String(partyId||""),name=String(title||"").trim().replace(/\s+/g," ").slice(0,60),time=Date.parse(startsAt);
       if(!from)return reply({ok:false,error:"Sign in first."});
-      if(!/^[1-9]\\d{0,17}$/.test(id)||name.length<3||!Number.isFinite(time))return reply({ok:false,error:"Enter an event title and valid date/time."});
+      if(!/^[1-9]\d{0,17}$/.test(id)||name.length<3||!Number.isFinite(time))return reply({ok:false,error:"Enter an event title and valid date/time."});
       if(time<Date.now()+2*60*1000||time>Date.now()+365*24*60*60*1000)return reply({ok:false,error:"Choose a time at least 2 minutes from now and within the next year."});
       const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
       const party=await pool.query("SELECT owner FROM worldcall_game_parties WHERE id=$1 AND status='open'",[id]);
@@ -1438,7 +1438,7 @@ io.on("connection", socket => {
     try{
       const from=sessions.get(socket.id),id=String(eventId||"");
       if(!from)return reply({ok:false,error:"Sign in first."});
-      if(!/^[1-9]\\d{0,17}$/.test(id)||!["going","maybe","not_going"].includes(response))return reply({ok:false,error:"Choose a valid event response."});
+      if(!/^[1-9]\d{0,17}$/.test(id)||!["going","maybe","not_going"].includes(response))return reply({ok:false,error:"Choose a valid event response."});
       const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
       const event=await pool.query("SELECT e.party_id FROM worldcall_game_party_events e JOIN worldcall_game_parties p ON p.id=e.party_id JOIN worldcall_game_party_members m ON m.party_id=e.party_id WHERE e.id=$1 AND p.status='open' AND m.user_number=$2",[id,from]);
       if(!event.rowCount)return reply({ok:false,error:"Only current party members can RSVP to this event."});
@@ -1452,7 +1452,7 @@ io.on("connection", socket => {
     try{
       const from=sessions.get(socket.id),id=String(eventId||"");
       if(!from)return reply({ok:false,error:"Sign in first."});
-      if(!/^[1-9]\\d{0,17}$/.test(id))return reply({ok:false,error:"Choose a valid event."});
+      if(!/^[1-9]\d{0,17}$/.test(id))return reply({ok:false,error:"Choose a valid event."});
       const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
       const removed=await pool.query("DELETE FROM worldcall_game_party_events e USING worldcall_game_parties p WHERE e.id=$1 AND p.id=e.party_id AND p.owner=$2 AND p.status='open' RETURNING e.party_id",[id,from]);
       if(!removed.rowCount)return reply({ok:false,error:"Only the party host can cancel this event."});
