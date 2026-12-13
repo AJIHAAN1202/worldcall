@@ -2129,17 +2129,66 @@ if(!uiFpsFrame)uiFpsFrame=requestAnimationFrame(runUiFpsMonitor);
 window.addEventListener("resize",redrawPerfCharts);
 
 
-// WorldCall PWA installation flow. Installation is always confirmed by the browser.
+// WorldCall universal PWA installation flow.
 let deferredWorldCallInstall = null;
 const worldCallInstallButton = $("installApp");
 const worldCallInstallStatus = $("installStatus");
+const worldCallInstallDialog = $("installHelpDialog");
+const worldCallInstallSteps = $("installHelpSteps");
+const worldCallInstallIntro = $("installHelpIntro");
+const worldCallCloseInstallHelp = $("closeInstallHelp");
+
 function isWorldCallStandalone(){
- return window.matchMedia?.("(display-mode: standalone)").matches===true || navigator.standalone===true;
+ return window.matchMedia?.("(display-mode: standalone)").matches===true ||
+        window.matchMedia?.("(display-mode: window-controls-overlay)").matches===true ||
+        navigator.standalone===true;
 }
 function updateWorldCallInstallButton(){
  if(!worldCallInstallButton)return;
- worldCallInstallButton.hidden=isWorldCallStandalone()||!deferredWorldCallInstall;
- if(isWorldCallStandalone()&&worldCallInstallStatus)worldCallInstallStatus.textContent="WorldCall is installed on this device.";
+ worldCallInstallButton.hidden=isWorldCallStandalone();
+ if(isWorldCallStandalone()&&worldCallInstallStatus){
+  worldCallInstallStatus.textContent="WorldCall is installed on this device.";
+ }
+}
+function worldCallInstallGuide(){
+ const ua=navigator.userAgent||"";
+ const isIOS=/iPhone|iPad|iPod/i.test(ua) || (navigator.platform==="MacIntel" && navigator.maxTouchPoints>1);
+ const isAndroid=/Android/i.test(ua);
+ const isMac=/Macintosh|Mac OS X/i.test(ua) && !isIOS;
+ let intro="Your browser does not expose a one-tap installation prompt right now. You can still add WorldCall using its browser installation option.";
+ let steps=[];
+ if(isIOS){
+  intro="On iPhone or iPad, use the Share menu to add WorldCall to your Home Screen.";
+  steps=["Open this WorldCall page in your browser.","Tap the Share button.","Choose “Add to Home Screen”. If shown, keep “Open as Web App” enabled.","Tap “Add”. WorldCall will appear on your Home Screen."];
+ }else if(isAndroid){
+  intro="Add WorldCall from your browser menu. It may say Install app or Add to Home screen.";
+  steps=["Open the browser menu (⋮).","Choose “Install app” or “Add to Home screen”.","Review the browser confirmation and tap “Install” or “Add”."];
+ }else if(isMac){
+  intro="On macOS, installation is available from supported browsers.";
+  steps=["In Safari, choose File → Add to Dock.","In Chrome or Edge, select the Install icon near the address bar or choose Install WorldCall from the browser menu.","Confirm the browser prompt. WorldCall will open in its own app window."];
+ }else{
+  intro="On desktop, use your browser's built-in app installation option.";
+  steps=["In Chrome or Edge, select the Install icon near the address bar or open the browser menu.","Choose “Install WorldCall” or “Install this site as an app”.","Confirm the browser prompt. WorldCall will appear with your other apps."];
+ }
+ return {intro,steps};
+}
+function showWorldCallInstallGuide(){
+ if(!worldCallInstallDialog)return;
+ const guide=worldCallInstallGuide();
+ if(worldCallInstallIntro)worldCallInstallIntro.textContent=guide.intro;
+ if(worldCallInstallSteps){
+  worldCallInstallSteps.replaceChildren();
+  guide.steps.forEach(step=>{
+   const li=document.createElement("li");
+   li.textContent=step;
+   worldCallInstallSteps.append(li);
+  });
+ }
+ if(typeof worldCallInstallDialog.showModal==="function"){
+  if(!worldCallInstallDialog.open)worldCallInstallDialog.showModal();
+ }else{
+  window.alert(guide.intro+" "+guide.steps.join(" "));
+ }
 }
 window.addEventListener("beforeinstallprompt",event=>{
  event.preventDefault();
@@ -2153,27 +2202,36 @@ window.addEventListener("appinstalled",()=>{
 });
 if(worldCallInstallButton){
  worldCallInstallButton.addEventListener("click",async()=>{
+  if(isWorldCallStandalone())return;
   const installEvent=deferredWorldCallInstall;
-  if(!installEvent)return;
+  if(!installEvent){
+   showWorldCallInstallGuide();
+   return;
+  }
   deferredWorldCallInstall=null;
   worldCallInstallButton.setAttribute("aria-disabled","true");
   try{
    await installEvent.prompt();
    const choice=await installEvent.userChoice;
    if(worldCallInstallStatus){
-    worldCallInstallStatus.textContent=choice?.outcome==="accepted"?"WorldCall installation accepted. Look for its icon in your apps.":"Installation was cancelled. You can install it from your browser menu.";
+    worldCallInstallStatus.textContent=choice?.outcome==="accepted"
+     ?"WorldCall installation accepted. Look for its icon in your apps."
+     :"Installation was cancelled. You can try again from your browser menu.";
     worldCallInstallStatus.focus();
    }
   }catch(error){
-   if(worldCallInstallStatus){
-    worldCallInstallStatus.textContent="The browser could not start installation. Use its menu and choose Install WorldCall.";
-    worldCallInstallStatus.focus();
-   }
-   console.warn("WorldCall installation unavailable",error);
+   showWorldCallInstallGuide();
+   console.warn("WorldCall installation prompt unavailable",error);
   }finally{
    worldCallInstallButton.removeAttribute("aria-disabled");
    updateWorldCallInstallButton();
   }
+ });
+}
+if(worldCallCloseInstallHelp&&worldCallInstallDialog){
+ worldCallCloseInstallHelp.addEventListener("click",()=>worldCallInstallDialog.close());
+ worldCallInstallDialog.addEventListener("click",event=>{
+  if(event.target===worldCallInstallDialog)worldCallInstallDialog.close();
  });
 }
 updateWorldCallInstallButton();
