@@ -687,9 +687,11 @@ button:focus-visible,a:focus-visible{outline:2px solid #c6ed69;outline-offset:3p
 @media(max-width:760px){.gaming-world{background-position:54% top}.gaming-world-heading{padding:12px;background:rgba(8,10,22,.75)}}
 
 
-/* Meeting mode: keep the current workspace available and visibly lock the others. */
+/* Meeting mode: keep the meeting page available and visibly lock alternate navigation. */
 .wc-world-tab:disabled,
-.wc-world-tab.wc-workspace-locked{
+.wc-world-tab.wc-workspace-locked,
+.wc-nav-button:disabled,
+.wc-nav-button.wc-workspace-locked{
  cursor:not-allowed;
  opacity:.38;
  filter:saturate(.45);
