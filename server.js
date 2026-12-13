@@ -50,6 +50,8 @@ async function initialiseAccountTables() {
     "email VARCHAR(254) PRIMARY KEY, name VARCHAR(30) NOT NULL, password_salt VARCHAR(64) NOT NULL, " +
     "password_hash VARCHAR(128) NOT NULL, age_band VARCHAR(12) NOT NULL, verification_hash VARCHAR(64) NOT NULL, " +
     "expires_at TIMESTAMPTZ NOT NULL, last_sent_at TIMESTAMPTZ NOT NULL, attempts INTEGER NOT NULL DEFAULT 0)");
+  await pool.query("CREATE TABLE IF NOT EXISTS worldcall_sessions (token_hash CHAR(64) PRIMARY KEY, user_number CHAR(8) NOT NULL REFERENCES worldcall_users(number) ON DELETE CASCADE, expires_at TIMESTAMPTZ NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
+  await pool.query("CREATE INDEX IF NOT EXISTS worldcall_sessions_user_idx ON worldcall_sessions (user_number)");
   await pool.query("CREATE TABLE IF NOT EXISTS worldcall_messages (" +
     "id BIGSERIAL PRIMARY KEY, sender CHAR(8) NOT NULL REFERENCES worldcall_users(number) ON DELETE CASCADE, " +
     "recipient CHAR(8) NOT NULL REFERENCES worldcall_users(number) ON DELETE CASCADE, " +
@@ -157,6 +159,12 @@ async function findUserByLoginIdentifier(identifier) {
   const row=result.rows[0];
   const user={name:row.name,email:row.email,salt:row.password_salt,hash:row.password_hash,ageBand:row.age_band,accountType:row.account_type||"personal"};
   users.set(String(row.number).trim(),user);return user;
+}
+function sessionTokenHash(token) { return crypto.createHash("sha256").update(String(token||"")).digest("hex"); }
+async function createRememberSession(number) {
+  const token=crypto.randomBytes(32).toString("base64url");
+  await pool.query("INSERT INTO worldcall_sessions (token_hash,user_number,expires_at) VALUES ($1,$2,NOW()+INTERVAL '30 days')",[sessionTokenHash(token),number]);
+  return token;
 }
 function verifyPassword(password,user) {
   try {
@@ -307,6 +315,39 @@ io.on("connection", socket => {
     }
   });
 
+  socket.on("restore-session", async (payload = {}, reply = () => {}) => {
+    try {
+      const dbError=await databaseSetupError(); if(dbError)return reply({ok:false,error:dbError});
+      const token=String(payload.token||"");
+      if(token.length<40||token.length>100)return reply({ok:false,error:"Saved login expired. Please sign in again."});
+      const found=await pool.query("SELECT user_number FROM worldcall_sessions WHERE token_hash=$1 AND expires_at>NOW()",[sessionTokenHash(token)]);
+      if(!found.rowCount)return reply({ok:false,error:"Saved login expired. Please sign in again."});
+      const number=String(found.rows[0].user_number).trim(), user=await loadUserByNumber(number);
+      if(!user)return reply({ok:false,error:"This account could not be restored. Please sign in again."});
+      const old=online.get(number); if(old&&old!==socket.id)io.to(old).emit("session-ended");
+      users.set(number,user);online.set(number,socket.id);sessions.set(socket.id,number);
+      reply({ok:true,user:publicUser(number)});
+    } catch(error) {
+      console.error("WorldCall saved-session restore error:",error.message);
+      reply({ok:false,error:"Saved login could not be restored. Please sign in again."});
+    }
+  });
+
+  socket.on("logout", async (payload = {}, reply = () => {}) => {
+    try {
+      const token=String(payload.token||"");
+      if(token.length>=40&&token.length<=100&&pool&&databaseReady)
+        await pool.query("DELETE FROM worldcall_sessions WHERE token_hash=$1",[sessionTokenHash(token)]);
+      const number=sessions.get(socket.id);
+      if(number&&online.get(number)===socket.id)online.delete(number);
+      sessions.delete(socket.id);
+      reply({ok:true});
+    } catch(error) {
+      console.error("WorldCall logout error:",error.message);
+      reply({ok:false,error:"Could not finish signing out on the server."});
+    }
+  });
+
   socket.on("login", async (payload = {}, reply = () => {}) => {
     try {
       const dbError=await databaseSetupError(); if(dbError)return reply({ok:false,error:dbError});
@@ -323,7 +364,8 @@ io.on("connection", socket => {
       number=String(number).trim();
       const old=online.get(number); if(old&&old!==socket.id)io.to(old).emit("session-ended");
       users.set(number,user);online.set(number,socket.id);sessions.set(socket.id,number);
-      reply({ok:true,user:publicUser(number)});
+      const sessionToken=payload.remember===true?await createRememberSession(number):null;
+      reply({ok:true,user:publicUser(number),sessionToken});
     } catch(error) {
       console.error("WorldCall login error:",error.message);
       reply({ok:false,error:"Login could not be completed. Please try again."});
