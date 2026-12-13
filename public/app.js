@@ -1,5 +1,16 @@
 const socket=io();
 const $=id=>document.getElementById(id);
+// Install the two meeting-room actions before the rest of the workspace initialises.
+document.addEventListener("click",event=>{
+ const button=event.target?.closest?.("#call, #shareInvite");
+ if(!button)return;
+ event.preventDefault();
+ if(button.id==="call"){
+  if(!button.disabled)startCall($("dial")?.value.trim()||"");
+ }else{
+  shareWorldCallInvite();
+ }
+},true);
 let mode="register",me=null,authPassword=null,peer=null,peerName=null,selectedChatId=null,selectedChatType="direct",selectedGroupId=null,selectedGroupName="",selectedSpaceId=null,selectedChannelId=null,selectedChannelName="",currentSpaceRole="member",replyingToMessage=null,editingMessageId=null,typingStopTimer=null,remoteTypingTimer=null,lastTypingSentAt=0,pendingReadMessageIds=new Set(),pc=null,localStream=null,cameraStream=null,screenStream=null,screenSender=null,incoming=null,muted=false,videoEnabled=false,pendingCandidates=[];
 let accessPanelOpen=false;
 let pendingAvatarData=null,profileSetupActive=false,friendNicknames={};
@@ -84,6 +95,10 @@ socket.on("connect",()=>{
  }
 });
 socket.on("disconnect",()=>{$("net").textContent="Reconnecting…";updateControlUI();});
+socket.on("connect_error",()=>{
+ $("net").textContent="Server unavailable";
+ if(!peer)setState("WorldCall server is not reachable. The meeting buttons are active, but calls need the server connection.");
+});
 function setState(t){$("callState").textContent=t;}
 function isCallConnected(){
  return !!pc&&(pc.connectionState==="connected"||pc.iceConnectionState==="connected"||pc.iceConnectionState==="completed");
@@ -605,8 +620,6 @@ async function shareWorldCallInvite(){
   catch(_){window.prompt("Copy your WorldCall invite link:",inviteLink);setState("Copy the invite link and send it to your friend.");}
  }
 }
-$("shareInvite").addEventListener("click",shareWorldCallInvite);
-$("call").onclick=()=>startCall($("dial").value.trim());
 async function startCall(to){
  if(!me||(!authPassword&&!localStorage.getItem("worldcall_remember_token")))return setState("Please sign in before starting a meeting.");
  if(!socket.connected)return setState("Not connected to WorldCall server. Refresh and try again.");
