@@ -1,6 +1,6 @@
 const socket=io();
 const $=id=>document.getElementById(id);
-let mode="register",me=null,authPassword=null,peer=null,peerName=null,selectedChatId=null,replyingToMessage=null,editingMessageId=null,typingStopTimer=null,remoteTypingTimer=null,lastTypingSentAt=0,pendingReadMessageIds=new Set(),pc=null,localStream=null,cameraStream=null,screenStream=null,screenSender=null,incoming=null,muted=false,videoEnabled=false,pendingCandidates=[];
+let mode="register",me=null,authPassword=null,peer=null,peerName=null,selectedChatId=null,selectedChatType="direct",selectedGroupId=null,selectedGroupName="",replyingToMessage=null,editingMessageId=null,typingStopTimer=null,remoteTypingTimer=null,lastTypingSentAt=0,pendingReadMessageIds=new Set(),pc=null,localStream=null,cameraStream=null,screenStream=null,screenSender=null,incoming=null,muted=false,videoEnabled=false,pendingCandidates=[];
 let accessPanelOpen=false;
 let pageControlGranted=false,pageControlRequested=false,pageControlRequestSent=false,pageControlEnabled=false,controlPointerTimer=0,controlRequestTimer=0,lastControlPointerAt=0,remoteShareState=null;
 let perfTimer=null,perfPrevious=new Map(),perfSeries={ping:[],bandwidth:[],fps:[]},uiFpsFrame=0,uiFpsCount=0,uiFpsLast=0,uiFpsValue=0;
@@ -172,6 +172,7 @@ function finishAuthentication(user,password){
  $("app").classList.remove("hidden");
  loadContacts();
  loadConversations();
+ loadGroups();
  $("welcome").textContent="Welcome, "+me.name;
  $("myNumber").textContent=me.number;
  applyRoomPreferences();
@@ -590,11 +591,136 @@ function loadConversations(){
   renderConversations(result.conversations||[]);
  });
 }
+
+function renderGroups(items){
+ const root=$("groupList");root.replaceChildren();
+ if(!items?.length){const empty=document.createElement("p");empty.className="empty-note";empty.textContent="Your group chats will appear here.";root.append(empty);return;}
+ items.forEach(item=>{
+  const button=document.createElement("button");button.type="button";
+  button.className="conversation-item group-conversation-item"+(selectedChatType==="group"&&selectedGroupId===item.id?" active":"");
+  button.dataset.groupId=item.id;
+  const avatar=document.createElement("span");avatar.className="conversation-avatar group-avatar";avatar.textContent="✦";
+  const copy=document.createElement("span");copy.className="conversation-copy";
+  const name=document.createElement("b");name.textContent=item.name;
+  const preview=document.createElement("small");preview.textContent=item.lastMessage||"Group created";
+  const count=document.createElement("time");count.textContent=String(item.memberCount)+" members";
+  copy.append(name,preview);button.append(avatar,copy,count);button.onclick=()=>openGroupChat(item.id,item.name,item.memberCount);root.append(button);
+ });
+}
+function loadGroups(){
+ if(!me)return;
+ socket.timeout(10000).emit("load-groups",{},(err,result)=>{
+  if(err||!result?.ok){setState(result?.error||"Could not load group chats.");return;}
+  renderGroups(result.groups||[]);
+ });
+}
+$("newGroup").onclick=()=>{
+ $("groupCreatePanel").classList.toggle("hidden");$("groupAddPanel").classList.add("hidden");
+ if(!$("groupCreatePanel").classList.contains("hidden"))$("groupNameInput").focus();
+};
+$("cancelCreateGroup").onclick=()=>{$("groupCreatePanel").classList.add("hidden");$("groupNameInput").value="";$("groupMemberIdsInput").value="";};
+$("createGroupConfirm").onclick=()=>{
+ const name=$("groupNameInput").value.trim();
+ const members=$("groupMemberIdsInput").value.split(/[\s,;]+/).map(x=>x.trim()).filter(Boolean);
+ if(name.length<2)return setState("Give your group a name with at least 2 characters.");
+ if(!members.length)return setState("Add at least one other WorldCall ID.");
+ if(members.length>49)return setState("A group can have up to 50 members including you.");
+ $("createGroupConfirm").disabled=true;
+ socket.timeout(15000).emit("create-group",{name,members},(err,result)=>{
+  $("createGroupConfirm").disabled=false;
+  if(err||!result?.ok){setState(result?.error||"Could not create the group.");return;}
+  $("groupCreatePanel").classList.add("hidden");$("groupNameInput").value="";$("groupMemberIdsInput").value="";
+  loadGroups();openGroupChat(result.group.id,result.group.name,result.group.memberCount);
+  setState("Group created. Invite your people to start chatting.");
+ });
+};
+$("addGroupPeople").onclick=()=>{
+ if(selectedChatType!=="group"||!selectedGroupId)return;
+ $("groupAddPanel").classList.toggle("hidden");$("groupCreatePanel").classList.add("hidden");
+ if(!$("groupAddPanel").classList.contains("hidden"))$("groupAddIdsInput").focus();
+};
+$("cancelAddGroupPeople").onclick=()=>{$("groupAddPanel").classList.add("hidden");$("groupAddIdsInput").value="";};
+$("confirmAddGroupPeople").onclick=()=>{
+ if(selectedChatType!=="group"||!selectedGroupId)return setState("Open a group first.");
+ const members=$("groupAddIdsInput").value.split(/[\s,;]+/).map(x=>x.trim()).filter(Boolean);
+ if(!members.length)return setState("Enter at least one 8-digit WorldCall ID.");
+ $("confirmAddGroupPeople").disabled=true;
+ socket.timeout(15000).emit("add-group-members",{groupId:selectedGroupId,members},(err,result)=>{
+  $("confirmAddGroupPeople").disabled=false;
+  if(err||!result?.ok){setState(result?.error||"Could not add people to the group.");return;}
+  $("groupAddIdsInput").value="";$("groupAddPanel").classList.add("hidden");
+  loadGroups();loadGroupHistory(selectedGroupId);setState(result.addedCount+" member(s) added to the group.");
+ });
+};
+function openGroupChat(groupId,name,memberCount){
+ const id=String(groupId||"");if(!/^[1-9]\d{0,17}$/.test(id))return;
+ prepareChatSwitch(id);
+ selectedChatType="group";selectedGroupId=id;selectedChatId=null;selectedGroupName=name||"Group chat";
+ $("chatTitle").textContent=selectedGroupName;$("groupMeta").textContent=(Number(memberCount)||1)+" members";$("groupMeta").classList.remove("hidden");
+ $("addGroupPeople").classList.remove("hidden");$("voiceNote").classList.add("hidden");
+ $("chatFootText").textContent="Group messages are shared with every member.";
+ $("groupAddPanel").classList.add("hidden");$("chatInput").placeholder="Message the group…";
+ document.querySelectorAll("#conversationList .conversation-item").forEach(item=>item.classList.remove("active"));
+ document.querySelectorAll("#groupList .conversation-item").forEach(item=>item.classList.toggle("active",item.dataset.groupId===id));
+ loadGroupHistory(id);
+}
+function loadGroupHistory(groupId){
+ const id=String(groupId||"");if(!id||!me)return;
+ clearTimeout(typingStopTimer);typingStopTimer=null;clearTimeout(remoteTypingTimer);$("typingIndicator").classList.add("hidden");
+ setReplyingToMessage(null);setEditingMessage(null);selectedChatType="group";selectedGroupId=id;selectedChatId=null;
+ socket.timeout(10000).emit("load-group-history",{groupId:id},(err,result)=>{
+  if(err||!result?.ok){setState(result?.error||"Could not load this group.");return;}
+  if(selectedChatType!=="group"||selectedGroupId!==id)return;
+  selectedGroupName=result.group.name;$("chatTitle").textContent=result.group.name;
+  $("groupMeta").textContent=result.group.members.length+" members";$("groupMeta").classList.remove("hidden");
+  $("addGroupPeople").classList.toggle("hidden",result.group.role!=="admin");
+  $("chatFootText").textContent=result.group.members.map(m=>m.name+(m.role==="admin"?" · admin":"")).join("  ·  ");
+  clearChatMessages();
+  if(!result.messages?.length){
+   const empty=document.createElement("div");empty.className="chat-empty";
+   const mark=document.createElement("div");mark.textContent="✦";
+   const title=document.createElement("b");title.textContent="Welcome to "+result.group.name;
+   const note=document.createElement("p");note.textContent="Your group is ready. Send the first message.";
+   empty.append(mark,title,note);$("chatMessages").append(empty);return;
+  }
+  result.messages.forEach(appendGroupChatMessage);
+ });
+}
+function appendGroupChatMessage(msg){
+ const root=$("chatMessages"),empty=root.querySelector(".chat-empty");if(empty)empty.remove();
+ const bubble=document.createElement("div");bubble.className="chat-bubble group-chat-bubble"+(msg.from===me?.number?" mine":"");
+ if(msg.id)bubble.dataset.groupMessageId=String(msg.id);
+ const author=document.createElement("b");author.textContent=msg.from===me?.number?"You":(msg.name||"Group member");
+ const body=document.createElement("div");body.className="message-body";body.textContent=msg.deleted?"This message was deleted.":(msg.text||"");
+ const time=document.createElement("time");time.textContent=new Date(msg.at||Date.now()).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});
+ bubble.append(author,body,time);
+ if(msg.editedAt&&!msg.deleted){const edited=document.createElement("small");edited.className="message-edited";edited.textContent="edited";bubble.append(edited);}
+ root.append(bubble);root.scrollTop=root.scrollHeight;
+}
+function sendGroupChatText(text){
+ const groupId=selectedGroupId;if(!groupId)return setState("Choose a group before sending a message.");
+ socket.timeout(10000).emit("group-chat",{groupId,text},(err,result)=>{
+  if(err||!result?.ok){setState(result?.error||"The group message could not be saved.");return;}
+  if(selectedChatType==="group"&&selectedGroupId===groupId)appendGroupChatMessage(result.message);
+  $("chatInput").value="";loadGroups();playUISound("message");
+ });
+}
+socket.on("group-room-chat",msg=>{
+ if(selectedChatType==="group"&&msg.groupId===selectedGroupId){appendGroupChatMessage(msg);playUISound("message");}
+ loadGroups();
+});
+socket.on("group-added",()=>loadGroups());
+socket.on("group-members-updated",data=>{
+ if(selectedChatType==="group"&&data?.groupId===selectedGroupId)$("groupMeta").textContent=String(data.memberCount)+" members";
+ loadGroups();
+});
 function openDirectChat(number,name){
  const nextId=String(number||"").trim();
  if(!/^\d{8}$/.test(nextId)||nextId===me?.number)return;
- prepareChatSwitch(nextId);
- selectedChatId=nextId;
+ prepareChatSwitch(nextId);selectedChatType="direct";selectedGroupId=null;
+ $("groupMeta").classList.add("hidden");$("addGroupPeople").classList.add("hidden");$("voiceNote").classList.remove("hidden");
+ $("chatFootText").textContent="Your latest 50 messages with this person are saved to your account.";
+ $("chatInput").placeholder="Write a message…";selectedChatId=nextId;
  $("chatTitle").textContent=name||selectedChatId;
  loadChatHistory(selectedChatId);
  renderConversationsWindowSelection();
@@ -607,6 +733,10 @@ function clearChatMessages(){
 }
 function loadChatHistory(other){
  if(!other||!me)return;
+ selectedChatType="direct";selectedGroupId=null;
+ $("groupMeta").classList.add("hidden");$("addGroupPeople").classList.add("hidden");$("voiceNote").classList.remove("hidden");
+ $("chatFootText").textContent="Your latest 50 messages with this person are saved to your account.";
+ $("chatInput").placeholder="Write a message…";
  clearTimeout(typingStopTimer);typingStopTimer=null;clearTimeout(remoteTypingTimer);$("typingIndicator").classList.add("hidden");
  setReplyingToMessage(null);setEditingMessage(null);
  selectedChatId=other;
@@ -788,11 +918,13 @@ $("voiceNote").onclick=async()=>{
 socket.on("voice-note",msg=>{if(msg.from===peer){appendChatMessage(msg);playUISound("message");}});
 function sendTypingState(to,typing){
  if(!to||!socket.connected)return;
- socket.volatile.emit("chat-typing",{to,typing:typing===true});
+ if(selectedChatType==="group")socket.volatile.emit("group-typing",{groupId:to,typing:typing===true});
+ else socket.volatile.emit("chat-typing",{to,typing:typing===true});
 }
 function stopChatTyping(){
  clearTimeout(typingStopTimer);typingStopTimer=null;
- if(selectedChatId)sendTypingState(selectedChatId,false);
+ const target=selectedChatType==="group"?selectedGroupId:selectedChatId;
+ if(target)sendTypingState(target,false);
  lastTypingSentAt=0;
 }
 function prepareChatSwitch(nextId){
@@ -801,10 +933,11 @@ function prepareChatSwitch(nextId){
  $("typingIndicator").classList.add("hidden");
 }
 function startChatTyping(){
- if(!selectedChatId)return;
+ const target=selectedChatType==="group"?selectedGroupId:selectedChatId;
+ if(!target)return;
  const now=Date.now();
  if(now-lastTypingSentAt>750){
-  sendTypingState(selectedChatId,true);lastTypingSentAt=now;
+  sendTypingState(target,true);lastTypingSentAt=now;
  }
  clearTimeout(typingStopTimer);
  typingStopTimer=setTimeout(()=>stopChatTyping(),1500);
@@ -827,16 +960,22 @@ $("chatInput").addEventListener("input",()=>{
 });
 $("chatInput").addEventListener("blur",stopChatTyping);
 socket.on("chat-typing",data=>{
- if(!data||data.from!==selectedChatId)return;
- clearTimeout(remoteTypingTimer);
- const indicator=$("typingIndicator");
+ if(selectedChatType!=="direct"||!data||data.from!==selectedChatId)return;
+ clearTimeout(remoteTypingTimer);const indicator=$("typingIndicator");indicator.textContent="Typing…";
  indicator.classList.toggle("hidden",data.typing!==true);
+ if(data.typing===true)remoteTypingTimer=setTimeout(()=>indicator.classList.add("hidden"),2600);
+});
+socket.on("group-typing",data=>{
+ if(selectedChatType!=="group"||!data||data.groupId!==selectedGroupId)return;
+ clearTimeout(remoteTypingTimer);const indicator=$("typingIndicator");
+ indicator.textContent=(data.name||"A member")+" is typing…";indicator.classList.toggle("hidden",data.typing!==true);
  if(data.typing===true)remoteTypingTimer=setTimeout(()=>indicator.classList.add("hidden"),2600);
 });
 socket.on("messages-read",applyMessagesRead);
 function sendChat(){
  stopChatTyping();
  const text=$("chatInput").value.trim();if(!text)return;
+ if(selectedChatType==="group")return sendGroupChatText(text);
  const recipient=selectedChatId;
  if(!recipient)return setState("Choose a person from Messages before sending a chat.");
  if(text.length>1000)return setState("Please keep messages under 1,000 characters.");
