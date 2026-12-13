@@ -3,7 +3,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#080909"><meta name="description" content="WorldCall — calls, collaboration and game nights in one place."><meta name="application-name" content="WorldCall"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="WorldCall"><meta name="mobile-web-app-capable" content="yes">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg" type="image/svg+xml">
-<title>WorldCall — Meet beyond borders</title><link rel="stylesheet" href="/style.css?v=27">
+<title>WorldCall — Meet beyond borders</title><link rel="stylesheet" href="/style.css?v=28">
 </head><body>
 <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
 <main class="shell">
@@ -41,7 +41,7 @@
   <form id="loginForm" class="hidden">
    <label for="loginIdentifier">WorldCall ID or email</label><input id="loginIdentifier" autocomplete="username" placeholder="8-digit ID or email address" required>
    <label for="loginPassword">Password</label><input id="loginPassword" type="password" autocomplete="current-password" placeholder="Your password" required>
-   <label class="remember-login"><input id="rememberLogin" type="checkbox"> Remember me on this device <small>Stay signed in for up to 30 days.</small></label>
+   <label class="remember-login" for="rememberLogin"><input id="rememberLogin" type="checkbox"><span class="remember-copy"><strong>Keep me signed in</strong><small>Stay signed in on this device until you log out.</small></span><span class="remember-checkmark" aria-hidden="true">✓</span></label>
    <button id="loginSubmit" class="primary full" type="submit">Log in <span>↗</span></button>
   </form>
   <p id="authMsg" class="message" role="status" aria-live="polite"></p>
@@ -126,6 +126,6 @@
 <footer class="page-footer">WorldCall prototype · Built for better conversations</footer>
 </main>
 <audio id="remoteAudio" autoplay></audio>
-<script src="/socket.io/socket.io.js"></script><script src="/app.js?v=28"></script>
+<script src="/socket.io/socket.io.js"></script><script src="/app.js?v=29"></script>
 <script>if("serviceWorker"in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/service-worker.js").catch(console.error));}</script>
 </body></html>
