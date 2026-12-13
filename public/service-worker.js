@@ -1,4 +1,4 @@
-const CACHE_NAME = "worldcall-shell-v39";
+const CACHE_NAME = "worldcall-shell-v40";
 const APP_SHELL = ["/", "/style.css?v=39", "/app.js?v=39", "/manifest.webmanifest", "/icon.svg"];
 
 self.addEventListener("install", event => {
