@@ -3,7 +3,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#090d18"><meta name="description" content="WorldCall — your space to meet, talk and create.">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg" type="image/svg+xml">
-<title>WorldCall — Meet beyond borders</title><link rel="stylesheet" href="/style.css?v=20">
+<title>WorldCall — Meet beyond borders</title><link rel="stylesheet" href="/style.css?v=21">
 </head><body>
 <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
 <main class="shell">
@@ -26,7 +26,7 @@
 </aside>
 <section class="meeting-area"><div class="meeting-top"><div><div class="eyebrow">YOUR PERSONAL MEETING SPACE</div><h1>Make it a good one<span> ✦</span></h1><p>Bring your people together, wherever they are.</p></div><div class="room-tag"><i></i> PRIVATE ROOM</div></div>
 <div class="room-card"><div class="room-toolbar"><div><span class="room-icon">◉</span><b>Live room</b><small id="callState">Ready when you are</small></div><span class="room-lock">⌑ End-to-end connection</span></div>
-<div class="stage"><div class="stage-glow"></div><div class="stage-content" id="stageWelcome"><div class="stage-emblem">W<span>✦</span></div><h2>Your room, your people.</h2><p>Start a call with a WorldCall ID to bring someone in.</p><div class="invite-row"><input id="dial" inputmode="numeric" placeholder="Enter an 8-digit WorldCall ID"><button id="call" class="primary">Start meeting ↗</button></div></div>
+<div class="participant-strip hidden" id="participantStrip"><div class="participant-card"><div class="participant-avatar">YOU</div><div><b id="participantLocalName">You</b><small id="participantLocalStatus">In this room</small></div><span class="participant-live">●</span></div><div class="participant-card"><div class="participant-avatar remote-avatar">●</div><div><b id="participantRemoteName">Waiting for participant</b><small id="participantRemoteStatus">Not connected</small></div><span class="participant-live">●</span></div></div><div class="stage"><div class="stage-glow"></div><div class="stage-content" id="stageWelcome"><div class="stage-emblem">W<span>✦</span></div><h2>Your room, your people.</h2><p>Start a call with a WorldCall ID to bring someone in.</p><div class="invite-row"><input id="dial" inputmode="numeric" placeholder="Enter an 8-digit WorldCall ID"><button id="call" class="primary">Start meeting ↗</button></div></div>
 <div id="localVideoTile" class="local-video-tile hidden"><span>YOU</span><video id="localVideo" autoplay playsinline muted></video></div><div id="screenSharePanel" class="screen-share hidden"><div class="screen-share-head"><div class="screen-share-title">SCREEN SHARED WITH YOU</div><button id="remoteFullscreen" class="secondary screen-fullscreen">Fullscreen ⛶</button></div><video id="remoteVideo" autoplay playsinline></video></div><div id="remotePointer" class="remote-pointer hidden" aria-hidden="true">✦</div><div class="stage-caption">WORLDCall · A SPACE TO CONNECT</div></div>
 <div class="room-controls"><button id="mute" class="control-btn" disabled><span>♩</span><small>Mute</small></button><button id="toggleVideo" class="control-btn" disabled><span>◉</span><small>Turn on video</small></button><button id="shareScreen" class="control-btn" disabled><span>▣</span><small>Share screen / camera</small></button><button id="react" class="control-btn" disabled><span>✧</span><small>React</small></button><button id="toggleBoard" class="control-btn" disabled><span>✎</span><small>WorldBoard</small></button><button id="raiseHand" class="control-btn" disabled><span>✋</span><small>Raise hand</small></button><button id="createPoll" class="control-btn" disabled><span>▤</span><small>Quick poll</small></button><button id="focusTimer" class="control-btn" disabled><span>◷</span><small>Focus timer</small></button><button id="hangup" class="end-btn" disabled>End meeting</button></div>
 <section id="roomPersonalise" class="room-personalise" aria-label="Meeting room settings">
@@ -55,6 +55,6 @@
 <footer class="page-footer">WorldCall prototype · Built for better conversations</footer>
 </main>
 <audio id="remoteAudio" autoplay></audio>
-<script src="/socket.io/socket.io.js"></script><script src="/app.js?v=20"></script>
+<script src="/socket.io/socket.io.js"></script><script src="/app.js?v=21"></script>
 <script>if("serviceWorker"in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/service-worker.js").catch(console.error));}</script>
 </body></html>
