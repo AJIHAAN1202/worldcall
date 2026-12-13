@@ -1855,10 +1855,10 @@ io.on("connection", socket => {
   // Shared WorldCall AI gateway. It talks to any self-hosted OpenAI-compatible
   // inference server (for example, an Ollama server exposing /v1/chat/completions).
   async function requestWorldCallAI(messages,{maxTokens=1800,temperature=0.7}={}) {
-    const base=String(env.WORLDCALL_AI_BASE_URL||"").trim().replace(/\\/+$/,"");
+    const base=String(env.WORLDCALL_AI_BASE_URL||"").trim().replace(/\/+$/,"");
     const model=String(env.WORLDCALL_AI_MODEL||"").trim();
     if(!base||!model) throw new Error("WorldCall AI engine is not connected. Configure WORLDCALL_AI_BASE_URL and WORLDCALL_AI_MODEL.");
-    const endpoint=/\\/v1\\/chat\\/completions$/i.test(base)?base:base+"/v1/chat/completions";
+    const endpoint=/\/v1\/chat\/completions$/i.test(base)?base:base+"/v1/chat/completions";
     const headers={"Content-Type":"application/json"};
     if(env.WORLDCALL_AI_API_KEY)headers.Authorization="Bearer "+env.WORLDCALL_AI_API_KEY;
     const response=await fetch(endpoint,{
