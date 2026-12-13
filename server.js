@@ -1339,11 +1339,11 @@ io.on("connection", socket => {
   socket.on("search-game-players",async ({query=""}={},reply=()=>{})=>{
     try{
       const from=sessions.get(socket.id);if(!from)return reply({ok:false,error:"Sign in first."});
-      const term=String(query||"").trim().replace(/\\s+/g," ").slice(0,60);
+      const term=String(query||"").trim().replace(/\s+/g," ").slice(0,60);
       if(term.length<2)return reply({ok:false,error:"Enter at least 2 characters to search."});
       const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
-      const found=await pool.query("SELECT g.user_number,u.name,g.gamer_tag,g.preferred_game,g.platform,g.status FROM worldcall_game_profiles g JOIN worldcall_users u ON u.number=g.user_number WHERE g.discoverable=TRUE AND g.user_number<>$1 AND (g.gamer_tag ILIKE $2 OR g.preferred_game ILIKE $2) ORDER BY CASE WHEN g.gamer_tag ILIKE $2 THEN 0 ELSE 1 END,g.updated_at DESC LIMIT 20",[from,"%"+term+"%"]);
-      reply({ok:true,players:found.rows.map(p=>({number:String(p.user_number).trim(),name:p.name,gamerTag:p.gamer_tag,game:p.preferred_game,platform:p.platform,status:p.status}))});
+      const found=await pool.query("SELECT g.user_number,g.gamer_tag,g.preferred_game,g.platform,g.status FROM worldcall_game_profiles g WHERE g.discoverable=TRUE AND g.user_number<>$1 AND (g.gamer_tag ILIKE $2 OR g.preferred_game ILIKE $2) ORDER BY CASE WHEN g.gamer_tag ILIKE $2 THEN 0 ELSE 1 END,g.updated_at DESC LIMIT 20",[from,"%"+term+"%"]);
+      reply({ok:true,players:found.rows.map(p=>({number:String(p.user_number).trim(),gamerTag:p.gamer_tag,game:p.preferred_game,platform:p.platform,status:p.status}))});
     }catch(e){console.error("PlayTogether player search error:",e.message);reply({ok:false,error:"Player search could not be completed."});}
   });
   socket.on("create-game-party",async ({name,game,platform="PC"}={},reply=()=>{})=>{
