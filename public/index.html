@@ -3,7 +3,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#080909"><meta name="description" content="WorldCall — calls, collaboration and game nights in one place."><meta name="application-name" content="WorldCall"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="WorldCall"><meta name="mobile-web-app-capable" content="yes">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg" type="image/svg+xml">
-<title>WorldCall — Meet beyond borders</title><link rel="stylesheet" href="/style.css?v=63">
+<title>WorldCall — Meet beyond borders</title><link rel="stylesheet" href="/style.css?v=64">
 </head><body>
 <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
 <main class="shell">
@@ -122,7 +122,7 @@
 <section class="meeting-area"><div class="meeting-top"><div><div class="eyebrow">YOUR PERSONAL MEETING SPACE</div><h1>Make it a good one<span> ✦</span></h1><p>Bring your people together, wherever they are.</p></div><div class="room-tag"><i></i> PRIVATE ROOM</div></div>
 <div class="room-card"><div class="room-toolbar"><div><span class="room-icon">◉</span><b>Live room</b><small id="callState">Ready when you are</small></div><span class="room-lock">⌑ End-to-end connection</span></div>
 <div class="stage"><div class="stage-glow"></div>
-<div class="stage-content" id="stageWelcome"><div class="stage-emblem">W<span>✦</span></div><h2>Your room, your people.</h2><p>Start a call with a WorldCall ID to bring someone in.</p><div class="invite-row"><input id="dial" inputmode="numeric" placeholder="Enter an 8-digit WorldCall ID"><button id="call" class="primary">Start meeting ↗</button></div></div>
+<div class="stage-content" id="stageWelcome"><div class="stage-emblem">W<span>✦</span></div><h2>Your room, your people.</h2><p>Start a call with a WorldCall ID to bring someone in.</p><div class="invite-row"><input id="dial" inputmode="numeric" maxlength="8" placeholder="Enter an 8-digit WorldCall ID" aria-label="Friend WorldCall ID"><button id="call" class="primary">Start meeting ↗</button><button id="shareInvite" type="button" class="secondary">Share invite ↗</button></div><small id="inviteHelp" class="invite-help">Share your invite link. Your friend signs in, then presses Start meeting to call you.</small></div>
 <div id="meetingLiveLayout" class="meeting-live-layout hidden">
  <div id="screenSharePanel" class="screen-share hidden"><div class="screen-share-head"><div class="screen-share-title">SCREEN SHARED WITH YOU</div><button id="remoteFullscreen" class="secondary screen-fullscreen">Fullscreen ⛶</button></div><video id="remoteVideo" autoplay playsinline></video></div>
  <div id="localSharePreview" class="local-share-preview hidden"><video id="localShareVideo" autoplay playsinline muted></video><span>YOU ARE PRESENTING</span></div>
@@ -199,6 +199,6 @@
  <p class="wc-install-note">The final confirmation is handled by your browser. WorldCall cannot install without your permission.</p>
 </dialog>
 <audio id="remoteAudio" autoplay></audio>
-<script src="/socket.io/socket.io.js"></script><script src="/app.js?v=69"></script>
+<script src="/socket.io/socket.io.js"></script><script src="/app.js?v=70"></script>
 <script>if("serviceWorker"in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/service-worker.js").catch(console.error));}</script>
 </body></html>
