@@ -199,6 +199,60 @@
  <p class="wc-install-note">The final confirmation is handled by your browser. WorldCall cannot install without your permission.</p>
 </dialog>
 <audio id="remoteAudio" autoplay></audio>
-<script src="/socket.io/socket.io.js"></script><script src="/app.js?v=70"></script>
+<script>
+(()=> {
+ let finished=false,fallbackStarted=false,timer=0;
+ const loadApp=()=>{
+  if(finished)return;
+  finished=true;clearTimeout(timer);
+  const app=document.createElement("script");
+  app.src="/app.js?v=71";
+  app.onerror=()=>{
+   const net=document.getElementById("net"),state=document.getElementById("callState");
+   if(net)net.textContent="Interface unavailable";
+   if(state)state.textContent="WorldCall interface could not be loaded. Refresh the page.";
+  };
+  document.body.appendChild(app);
+ };
+ const offlineSocket=()=>{
+  return {
+   connected:false,
+   on(){return this;},
+   emit(event,...args){
+    const callback=args[args.length-1];
+    if(typeof callback==="function")callback(new Error("WorldCall real-time server is unavailable. Check the deployment and refresh."));
+    return this;
+   },
+   timeout(){return this;}
+  };
+ };
+ const loadOfflineInterface=()=>{
+  if(finished)return;
+  if(typeof window.io!=="function"){
+   window.io=offlineSocket;
+   const net=document.getElementById("net"),state=document.getElementById("callState");
+   if(net)net.textContent="Offline · interface ready";
+   if(state)state.textContent="WorldCall server is offline. You can still copy or share your invite; meetings need a live server.";
+  }
+  loadApp();
+ };
+ const loadCdnFallback=()=>{
+  if(finished||fallbackStarted)return;
+  fallbackStarted=true;
+  const cdn=document.createElement("script");
+  cdn.src="https://cdn.socket.io/4.8.1/socket.io.min.js";
+  cdn.crossOrigin="anonymous";
+  cdn.onload=()=>typeof window.io==="function"?loadApp():loadOfflineInterface();
+  cdn.onerror=loadOfflineInterface;
+  document.head.appendChild(cdn);
+ };
+ const local=document.createElement("script");
+ local.src="/socket.io/socket.io.js";
+ local.onload=()=>typeof window.io==="function"?loadApp():loadCdnFallback();
+ local.onerror=loadCdnFallback;
+ document.head.appendChild(local);
+ timer=setTimeout(()=>{if(!finished&&typeof window.io!=="function")loadCdnFallback();},7000);
+})();
+</script>
 <script>if("serviceWorker"in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/service-worker.js").catch(console.error));}</script>
 </body></html>
