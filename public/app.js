@@ -282,7 +282,7 @@ async function startCall(to){
   socket.timeout(10000).emit("call-user",{to},async(err,r)=>{
    if(err){$("call").disabled=false;return setState("WorldCall server did not respond. Refresh and try again.");}
    if(!r?.ok){$("call").disabled=false;return setState(r?.error||"Could not start the meeting.");}
-   peer=to;peerName=r.to?.name||"Participant";localStorage.setItem("worldcall_last_peer",to);updateParticipantTiles();
+   peer=to;peerName=r.to?.name||"Participant";localStorage.setItem("worldcall_last_peer",to);updateParticipantTiles();loadChatHistory(peer);
    try{
     setState("Allow microphone access to start the meeting…");
     localStream=await getMic();createPeer(localStream);updateControlUI();
@@ -300,13 +300,13 @@ socket.on("incoming-call",async({from})=>{
  if(peer||incoming){socket.emit("hangup",{to:from.number});return;}
  incoming=from;
  if(!confirm("Incoming WorldCall from "+from.name+" ("+from.number+"). Accept?")){socket.emit("hangup",{to:from.number});incoming=null;setState("Call declined.");return;}
- peer=from.number;peerName=from.name||"Participant";updateParticipantTiles();
+ peer=from.number;peerName=from.name||"Participant";updateParticipantTiles();loadChatHistory(peer);
  try{localStream=await getMic();createPeer(localStream);updateControlUI();setState("Joining call…");}
  catch(e){setState("Microphone permission is needed: "+e.message);cleanup();}
  incoming=null;
 });
 socket.on("signal",async({from,data})=>{
- if(!peer){peer=from;peerName="Participant";updateParticipantTiles();}if(peer!==from)return;
+ if(!peer){peer=from;peerName="Participant";updateParticipantTiles();loadChatHistory(peer);}if(peer!==from)return;
  try{
   if(data.description){
    if(!pc){localStream=await getMic();createPeer(localStream);updateControlUI();}
@@ -554,6 +554,25 @@ function addFriend(){
 $("saveContact").onclick=addFriend;
 $("addContact").onclick=()=>{$("contactId").focus();$("contactId").scrollIntoView({behavior:"smooth",block:"center"});setState("Enter your friend's 8-digit WorldCall ID, then press Add.");};
 $("contactId").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();addFriend();}});
+function clearChatMessages(){
+ const root=$("chatMessages");root.replaceChildren();
+}
+function loadChatHistory(other){
+ if(!other||!me)return;
+ socket.timeout(10000).emit("load-room-history",{with:other},(err,result)=>{
+  if(err||!result?.ok){setState(result?.error||"Could not load saved messages.");return;}
+  if(peer!==other)return;
+  clearChatMessages();
+  if(!result.messages?.length){
+   const empty=document.createElement("div");empty.className="chat-empty";
+   const mark=document.createElement("div");mark.textContent="✧";
+   const title=document.createElement("b");title.textContent="Say hello.";
+   const note=document.createElement("p");note.textContent="Your messages with this person will be saved here.";
+   empty.append(mark,title,note);$("chatMessages").append(empty);return;
+  }
+  result.messages.forEach(appendChatMessage);
+ });
+}
 function appendChatMessage(msg){
   const root=$("chatMessages");const empty=root.querySelector(".chat-empty");if(empty)empty.remove();
   const bubble=document.createElement("div");bubble.className="chat-bubble"+(msg.from===me?.number?" mine":"");
@@ -597,11 +616,14 @@ function sendChat(){
  const text=$("chatInput").value.trim();if(!text)return;
  if(!peer)return setState("Join a call before sending a room message.");
  if(text.length>1000)return setState("Please keep messages under 1,000 characters.");
- socket.emit("room-chat",{to:peer,text});appendChatMessage({from:me.number,name:me.name,text,at:Date.now()});$("chatInput").value="";playUISound("message");
+ socket.timeout(10000).emit("room-chat",{to:peer,text},(err,result)=>{
+  if(err||!result?.ok){setState(result?.error||"Message could not be saved. Try again.");return;}
+  appendChatMessage(result.message);$("chatInput").value="";playUISound("message");
+ });
 }
 $("sendChat").onclick=sendChat;
 $("chatInput").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();sendChat();}});
-socket.on("room-chat",msg=>appendChatMessage(msg));
+socket.on("room-chat",msg=>{if(msg.from===peer)appendChatMessage(msg);});
 $("react").onclick=()=>{$("reactionTray").classList.toggle("hidden");};
 document.querySelectorAll("[data-reaction]").forEach(btn=>btn.onclick=()=>{
  if(!peer)return setState("Join a call before reacting.");
