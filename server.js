@@ -483,14 +483,14 @@ io.on("connection", socket => {
     try{
       const from=sessions.get(socket.id);
       if(!from)return reply({ok:false,error:"Sign in first."});
-      const cleanName=String(name||"").trim().replace(/\\s+/g," ").slice(0,30);
+      const cleanName=String(name||"").trim().replace(/\s+/g," ").slice(0,30);
       const cleanUsername=String(username||"").trim().toLowerCase();
       const cleanTheme=String(theme||"aurora");
       const image=avatarData==null||avatarData===""?null:String(avatarData);
       if(cleanName.length<2)return reply({ok:false,error:"Display name must have at least 2 characters."});
       if(!/^[a-z0-9_]{3,20}$/.test(cleanUsername))return reply({ok:false,error:"Username must be 3–20 characters using lowercase letters, numbers or underscores."});
       if(!["aurora","violet","cyber","emerald"].includes(cleanTheme))return reply({ok:false,error:"Choose one of the available themes."});
-      if(image&&(!/^data:image\\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(image)||image.length>380000))
+      if(image&&(image.length>380000||!["data:image/jpeg;base64,","data:image/png;base64,","data:image/webp;base64,"].some(prefix=>image.startsWith(prefix))||!/^[A-Za-z0-9+/]+={0,2}$/.test(image.slice(image.indexOf(",")+1))))
         return reply({ok:false,error:"Profile photo must be a small JPG, PNG or WebP image."});
       const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
       const updated=await pool.query(
@@ -523,7 +523,7 @@ io.on("connection", socket => {
 
   socket.on("set-friend-nickname",async ({number,nickname}={},reply=()=>{})=>{
     try{
-      const from=sessions.get(socket.id),friend=String(number||"").trim(),name=String(nickname||"").trim().replace(/\\s+/g," ").slice(0,30);
+      const from=sessions.get(socket.id),friend=String(number||"").trim(),name=String(nickname||"").trim().replace(/\s+/g," ").slice(0,30);
       if(!from)return reply({ok:false,error:"Sign in first."});
       if(!/^[0-9]{8}$/.test(friend)||friend===from)return reply({ok:false,error:"Choose a valid friend."});
       if(String(nickname||"").trim().length>30)return reply({ok:false,error:"Nicknames can be up to 30 characters."});
