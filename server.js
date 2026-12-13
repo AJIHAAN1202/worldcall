@@ -300,6 +300,7 @@ async function markGroupMessagesRead(groupId,reader) {
   return reads;
 }
 
+app.use("/api",(req,res,next)=>maintenanceMode?res.status(503).json({error:"WorldCall is temporarily under maintenance."}):next());
 app.get("/api/config", (_req, res) => res.json({ pstnReady }));
 app.post("/api/voice-token", (req, res) => {
   if (!pstnReady) return res.status(503).json({
@@ -317,6 +318,7 @@ app.post("/api/voice-token", (req, res) => {
 
 // Twilio Voice webhook: configure your TwiML App voice URL as https://YOUR-DOMAIN/voice/outbound
 app.post("/voice/outbound", express.urlencoded({ extended: false }), (req, res) => {
+  if (maintenanceMode) return res.status(503).send("WorldCall is temporarily under maintenance.");
   if (!env.TWILIO_PHONE_NUMBER) return res.status(503).send("Voice provider is not configured.");
   const to = String(req.body.To || "");
   if (!/^\\+[1-9]\d{7,14}$/.test(to)) return res.status(400).send("Use international format, e.g. +14155550123");
