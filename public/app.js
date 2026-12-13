@@ -649,6 +649,7 @@ function applyMessageUpdate(update){
  if(!/^[1-9]\d{0,17}$/.test(id))return;
  const bubble=$("chatMessages").querySelector('[data-message-id="'+id+'"]');if(!bubble)return;
  const body=bubble.querySelector(".message-body");if(body)body.textContent=String(update.text||"");
+ document.querySelectorAll('[data-reply-to-id="'+id+'"] span').forEach(node=>node.textContent=String(update.text||"").slice(0,180));
  let edited=bubble.querySelector(".message-edited");
  if(!edited){edited=document.createElement("small");edited.className="message-edited";bubble.append(edited);}
  edited.textContent="edited";
@@ -659,6 +660,7 @@ function applyMessageDeletion(update){
  const bubble=$("chatMessages").querySelector('[data-message-id="'+id+'"]');if(!bubble)return;
  const body=bubble.querySelector(".message-body");if(body)body.textContent="This message was deleted.";
  bubble.classList.add("message-deleted");
+ document.querySelectorAll('[data-reply-to-id="'+id+'"] span').forEach(node=>node.textContent="This message was deleted.");
  bubble.querySelector(".message-actions")?.remove();
  bubble.querySelector(".message-reaction-picker")?.remove();
  bubble.querySelector(".message-reactions")?.remove();
@@ -706,7 +708,7 @@ function appendChatMessage(msg){
  bubble.append(author);
  if(msg.id)bubble.dataset.messageId=String(msg.id);
  if(msg.replyTo){
-  const quote=document.createElement("div");quote.className="message-reply-quote";
+  const quote=document.createElement("div");quote.className="message-reply-quote";quote.dataset.replyToId=String(msg.replyTo.id||"");
   const quoteLabel=document.createElement("b");quoteLabel.textContent="↪ "+(msg.replyTo.from===me?.number?"You":(msg.replyTo.name||"Reply"));
   const quoteText=document.createElement("span");quoteText.textContent=String(msg.replyTo.text||"").slice(0,180);
   quote.append(quoteLabel,quoteText);bubble.append(quote);
@@ -736,7 +738,7 @@ function appendChatMessage(msg){
   actions.append(replyButton,reactButton);
   if(msg.from===me?.number){
    const editButton=document.createElement("button");editButton.type="button";editButton.className="message-action-btn";editButton.textContent="Edit";
-   editButton.onclick=()=>setEditingMessage(msg);
+   editButton.onclick=()=>setEditingMessage({...msg,text:bubble.querySelector(".message-body")?.textContent||""});
    const deleteButton=document.createElement("button");deleteButton.type="button";deleteButton.className="message-action-btn destructive";deleteButton.textContent="Delete";
    deleteButton.onclick=()=>deleteSavedMessage(msg.id);
    actions.append(editButton,deleteButton);
