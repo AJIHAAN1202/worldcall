@@ -14,6 +14,7 @@ app.use(express.static("public"));
 const users = new Map();       // Cache for signed-in accounts; PostgreSQL is the source of truth.
 const online = new Map();
 const presenceStates = new Map();
+const groupCallRooms = new Map();
 const sessions = new Map();
 
 const env = process.env;
@@ -679,6 +680,61 @@ io.on("connection", socket => {
   socket.on("hangup",({to})=>{
     const from=sessions.get(socket.id), target=online.get(String(to||""));
     if(from && target) io.to(target).emit("peer-hangup",{from});
+  });
+
+
+  // Small-room group calling. Membership is checked before a socket joins a room.
+  function leaveGroupCallsForSocket(){
+    for(const [groupId,room] of groupCallRooms){
+      const participant=[...room.values()].find(item=>item.socketId===socket.id);
+      if(!participant)continue;
+      room.delete(participant.number);
+      for(const other of room.values())io.to(other.socketId).emit("group-call-peer-left",{groupId,number:participant.number});
+      if(room.size===0)groupCallRooms.delete(groupId);
+    }
+  }
+  socket.on("group-call-join",async ({groupId}={},reply=()=>{})=>{
+    const from=sessions.get(socket.id),id=String(groupId||"");
+    if(!from)return reply({ok:false,error:"Sign in first."});
+    if(!/^[1-9]\\d{0,17}$/.test(id))return reply({ok:false,error:"Choose a valid group."});
+    try{
+      const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
+      const access=await pool.query(
+        "SELECT g.name FROM worldcall_groups g JOIN worldcall_group_members m ON m.group_id=g.id WHERE g.id=$1 AND m.user_number=$2",
+        [id,from]);
+      if(!access.rowCount)return reply({ok:false,error:"You are not a member of this group."});
+      let room=groupCallRooms.get(id);
+      if(!room){room=new Map();groupCallRooms.set(id,room);}
+      if(!room.has(from)&&room.size>=4)return reply({ok:false,error:"This group call is full. The current limit is 4 participants."});
+      if(room.has(from))room.delete(from);
+      const participant={number:from,name:publicUser(from)?.name||"WorldCall user",socketId:socket.id};
+      const existing=[...room.values()].map(item=>({number:item.number,name:item.name}));
+      room.set(from,participant);
+      socket.join("worldcall-group-call:"+id);
+      for(const other of room.values()){
+        if(other.number!==from)io.to(other.socketId).emit("group-call-peer-joined",{groupId:id,participant:{number:from,name:participant.name}});
+      }
+      reply({ok:true,group:{id,name:access.rows[0].name},participants:[{number:from,name:participant.name},...existing],peers:existing});
+    }catch(error){
+      console.error("WorldCall group call join error:",error.message);
+      reply({ok:false,error:"Could not join this group call. Please try again."});
+    }
+  });
+  socket.on("group-call-signal",({groupId,to,data}={})=>{
+    const from=sessions.get(socket.id),id=String(groupId||""),targetNumber=String(to||"");
+    const room=groupCallRooms.get(id),sender=room?.get(from),target=room?.get(targetNumber);
+    if(!from||!sender||sender.socketId!==socket.id||!target||!data)return;
+    let size=0;try{size=JSON.stringify(data).length;}catch(_){return;}
+    if(size>120000)return;
+    io.to(target.socketId).emit("group-call-signal",{groupId:id,from,data});
+  });
+  socket.on("group-call-leave",({groupId}={})=>{
+    const from=sessions.get(socket.id),id=String(groupId||""),room=groupCallRooms.get(id);
+    const participant=room?.get(from);
+    if(!from||!participant||participant.socketId!==socket.id)return;
+    room.delete(from);socket.leave("worldcall-group-call:"+id);
+    for(const other of room.values())io.to(other.socketId).emit("group-call-peer-left",{groupId:id,number:from});
+    if(room.size===0)groupCallRooms.delete(id);
   });
 
   socket.on("load-groups",async (_payload={},reply=()=>{})=>{
@@ -1689,6 +1745,7 @@ io.on("connection", socket => {
   });
 
   socket.on("disconnect",()=>{
+    leaveGroupCallsForSocket();
     const n=sessions.get(socket.id);
     if(n && online.get(n)===socket.id){
       online.delete(n);presenceStates.delete(n);
