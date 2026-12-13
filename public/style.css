@@ -918,3 +918,32 @@ body[data-app-theme="emerald"] .wc-world-tab[aria-selected="true"],body[data-app
 @media(max-width:1100px){.wc-top-tools{gap:6px}.wc-search-wrap{width:220px;min-width:150px}.wc-presence-count{display:none}}
 @media(max-width:760px){.topbar{flex-wrap:wrap}.top-spacer{flex:1}.wc-top-tools{order:5;width:100%;flex-wrap:wrap}.wc-search-wrap{flex:1;width:auto;min-width:0}.wc-search-wrap input{width:100%}.wc-alert-toggle{margin-left:auto}}
 @media(max-width:430px){.wc-alert-button{padding:8px}.wc-alert-toggle span{display:none}.wc-presence-wrap{padding:7px}.wc-presence-wrap select{max-width:80px}}
+
+
+/* WorldCall group calling deck */
+.wc-group-call-panel{position:relative;z-index:1;margin:0 18px 18px;padding:18px;border:1px solid #485578;border-radius:16px;background:radial-gradient(ellipse at 100% 0%,#8065d52a,transparent 48%),linear-gradient(135deg,#101a2b,#111525);box-shadow:0 14px 38px #0005}
+.wc-group-call-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}
+.wc-group-call-head small{color:#a78bfa;font-size:8px;font-weight:900;letter-spacing:2px}
+.wc-group-call-head h3{margin:6px 0;color:#f1edff;font:850 18px Manrope}
+.wc-group-call-head p{margin:0;color:#9ca9c0;font-size:10px;line-height:1.5}
+.wc-group-call-head>span{flex:0 0 auto;padding:7px 9px;border:1px solid #4e5275;border-radius:8px;color:#c7b8ff;font-size:8px;font-weight:900;letter-spacing:1px}
+.wc-group-call-join{display:flex;align-items:end;gap:9px;margin-top:14px}
+.wc-group-call-join label{display:flex;flex-direction:column;gap:6px;color:#9ca9c0;font-size:8px;font-weight:900;letter-spacing:1px}
+.wc-group-call-join input{width:min(240px,100%);height:38px;padding:9px 11px;border:1px solid #3c4c68;border-radius:9px;background:#0b1422;color:#f4f6ff}
+.wc-group-call-primary,.wc-group-call-controls button{min-height:38px;padding:9px 13px;border:1px solid #5d5a8e;border-radius:9px;background:#30274a;color:#f4edff;font-size:9px;font-weight:800;cursor:pointer}
+.wc-group-call-primary:hover,.wc-group-call-controls button:hover{filter:brightness(1.18)}
+.wc-group-call-live{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:18px 0 10px;color:#c4b7e8;font-size:9px}
+.wc-group-call-live span{display:flex;align-items:center;gap:7px;font-weight:900;letter-spacing:1px}
+.wc-group-call-live i{width:7px;height:7px;border-radius:50%;background:#68e6bd;box-shadow:0 0 10px #68e6bd}
+.wc-group-call-live b{color:#fff;font-size:10px}
+.wc-group-call-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
+.wc-group-call-tile{position:relative;min-height:125px;overflow:hidden;display:grid;place-items:center;border:1px solid #404c6b;border-radius:12px;background:radial-gradient(circle at 50% 25%,#41436b,#111a2b 70%)}
+.wc-group-call-tile video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#0b1020}
+.wc-group-call-avatar{position:absolute;display:grid;place-items:center;width:46px;height:46px;border:1px solid #9a8de8;border-radius:50%;background:#302b50;color:#fff;font:800 18px Manrope}
+.wc-group-call-tile>b{position:absolute;left:8px;right:8px;bottom:8px;padding:5px 7px;border-radius:6px;background:#080d18c9;color:#f0efff;font-size:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wc-group-call-controls{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.wc-group-call-controls button.active{border-color:#7c75c9;background:#4a3b70}
+.wc-group-call-controls .wc-group-call-end{border-color:#874d66;background:#54283c;color:#ffe8ef}
+.wc-group-call-status{min-height:16px;margin:10px 0 0;color:#9eacc4;font-size:9px;line-height:1.5}
+@media(max-width:760px){.wc-group-call-panel{margin:0 8px 12px;padding:13px}.wc-group-call-head{flex-direction:column}.wc-group-call-join{align-items:stretch;flex-direction:column}.wc-group-call-join input{width:100%}.wc-group-call-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.wc-group-call-tile{min-height:112px}}
+@media(prefers-reduced-motion:reduce){.wc-group-call-primary,.wc-group-call-controls button{transition:none}}
