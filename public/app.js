@@ -736,13 +736,6 @@ function appendSpaceChatMessage(msg){
  root.append(bubble);root.scrollTop=root.scrollHeight;
 }
 
- const root=$("chatMessages"),empty=root.querySelector(".chat-empty");if(empty)empty.remove();
- const bubble=document.createElement("div");bubble.className="chat-bubble"+(msg.from===me?.number?" mine":"");bubble.dataset.spaceMessageId=String(msg.id||"");
- const author=document.createElement("b");author.textContent=msg.from===me?.number?"You":(msg.name||"Space member");
- const body=document.createElement("div");body.className="message-body";body.textContent=msg.text||"";
- const time=document.createElement("time");time.textContent=new Date(msg.at||Date.now()).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});
- bubble.append(author,body,time);root.append(bubble);root.scrollTop=root.scrollHeight;
-}
 socket.on("space-message-removed",data=>{
  if(selectedChatType==="space"&&data.channelId===selectedChannelId){const node=$("chatMessages").querySelector('[data-space-message-id="'+CSS.escape(String(data.messageId))+'"]');node?.remove();}
 });
