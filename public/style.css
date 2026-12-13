@@ -1004,3 +1004,20 @@ body[data-app-theme="emerald"] .wc-world-tab[aria-selected="true"],body[data-app
 .wc-developer-badge{display:inline-flex;width:max-content;margin-top:5px;padding:4px 7px;border:1px solid #9f85ff80;border-radius:999px;background:#7558be2e;color:#d7c7ff;font-size:8px;font-weight:900;letter-spacing:1.2px}
 @media(max-width:700px){.wc-ai-overlay,.wc-owner-overlay{padding:0}.wc-ai-app,.wc-owner-app{height:100dvh;min-height:0;border-radius:0}.wc-ai-top,.wc-owner-app>header{padding:14px}.wc-ai-brand p{display:none}.wc-ai-body{grid-template-columns:1fr}.wc-ai-history{display:none}.wc-ai-chat{padding:12px}.wc-ai-message{max-width:96%}.wc-ai-welcome{padding:18px 5px}.wc-owner-content{padding:13px}.wc-owner-user-head{align-items:stretch;flex-direction:column}.wc-owner-user-head input{max-width:none}.wc-owner-users article{align-items:flex-start;flex-direction:column}}
 
+
+
+/* In-app incoming meeting prompt. Keeps call acceptance inside the page/PWA. */
+.wc-incoming-call{position:fixed;inset:0;z-index:100500;display:grid;place-items:center;padding:22px;background:rgba(5,8,15,.78);backdrop-filter:blur(16px)}
+.wc-incoming-call.hidden{display:none}
+.wc-incoming-card{width:min(420px,100%);padding:32px 28px;text-align:center;border:1px solid #65749a88;border-radius:24px;background:linear-gradient(150deg,#1b2741,#111827 70%);color:#f4f6ff;box-shadow:0 28px 100px #000b}
+.wc-incoming-orb{display:grid;place-items:center;width:66px;height:66px;margin:0 auto 17px;border:1px solid #a8b8ff66;border-radius:22px;background:#7589ff20;color:#cbd4ff;font-size:30px;box-shadow:0 0 42px #718aff33}
+.wc-incoming-card>small{color:#aab9e8;font-size:9px;font-weight:900;letter-spacing:2px}
+.wc-incoming-card h2{margin:13px 0 8px;font-size:25px}
+.wc-incoming-card p{margin:0;color:#c3cce0;font-size:13px;line-height:1.6}
+.wc-incoming-card p b{color:#fff}
+.wc-incoming-number{display:block;margin-top:9px;color:#9eacd0;font-size:11px}
+.wc-incoming-actions{display:flex;gap:10px;margin-top:25px}
+.wc-incoming-actions button{flex:1;min-height:44px;border:1px solid #52617e;border-radius:12px;background:#202b43;color:#f3f5ff;font-weight:800;cursor:pointer}
+.wc-incoming-actions button:last-child{border-color:#9dd7c0;background:linear-gradient(135deg,#2f806f,#3b6288);color:#fff}
+.wc-incoming-actions button:focus-visible{outline:3px solid #c8d2ff;outline-offset:3px}
+@media(max-width:480px){.wc-incoming-card{padding:27px 19px}.wc-incoming-actions{flex-direction:column}}
