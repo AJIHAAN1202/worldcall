@@ -671,21 +671,56 @@ $("mute").onclick=()=>{muted=!muted;localStream?.getAudioTracks().forEach(t=>t.e
 
 const contactKey=()=>me?"worldcall_contacts_"+me.number:"worldcall_contacts";
 let contacts=[];
+function friendDisplayName(number,fallback){return friendNicknames[String(number)]||fallback||String(number);}
+function loadFriendNicknames(){
+ if(!me)return;
+ socket.timeout(10000).emit("load-friend-nicknames",{},(error,result)=>{
+  if(error||!result?.ok)return;
+  friendNicknames={};
+  (result.nicknames||[]).forEach(item=>{if(item?.number&&item.nickname)friendNicknames[String(item.number)]=String(item.nickname);});
+  renderContacts();if(window.wcConversationItems)renderConversations(window.wcConversationItems);
+  if(selectedChatType==="direct"&&selectedChatId)$("chatTitle").textContent=friendDisplayName(selectedChatId,peerName||selectedChatId);
+ });
+}
+function updateRenameFriendButton(){
+ const button=$("renameFriend");if(!button)return;
+ const show=selectedChatType==="direct"&&String(selectedChatId||"").length===8;
+ button.classList.toggle("hidden",!show);
+}
+$("renameFriend")?.addEventListener("click",()=>{
+ if(selectedChatType!=="direct"||!selectedChatId)return;
+ const id=selectedChatId,current=friendNicknames[id]||"";
+ const nickname=window.prompt("Set a nickname for this friend. Leave it empty to clear the nickname.",current);
+ if(nickname===null)return;
+ if(nickname.trim().length>30){setState("Nicknames can be up to 30 characters.");return;}
+ $("renameFriend").disabled=true;
+ socket.timeout(10000).emit("set-friend-nickname",{number:id,nickname},(error,result)=>{
+  $("renameFriend").disabled=false;
+  if(error||!result?.ok){setState(result?.error||"Could not save that nickname.");return;}
+  if(result.nickname)friendNicknames[id]=result.nickname;else delete friendNicknames[id];
+  renderContacts();if(window.wcConversationItems)renderConversations(window.wcConversationItems);
+  $("chatTitle").textContent=friendDisplayName(id,peerName||id);
+  setState(result.nickname?"Nickname saved across Personal and Gaming.":"Nickname removed.");
+ });
+});
 function renderContacts(){
  const root=$("contactList");root.replaceChildren();
  if(!contacts.length){const p=document.createElement("p");p.className="empty-note";p.textContent="No friends added yet. Enter a WorldCall ID above.";root.append(p);return;}
  contacts.forEach(item=>{
   const id=typeof item==="string"?item:item.number;
   const name=typeof item==="string"?id:(item.name||id);
+   const displayName=friendDisplayName(id,name);
   const row=document.createElement("div");row.className="contact-item";
-  const label=document.createElement("span");label.textContent="◉  "+name+(name!==id?" · "+id:"");
+  const label=document.createElement("span");label.textContent="◉  "+displayName+(displayName!==id?" · "+id:"");
   const call=document.createElement("button");call.textContent="Call";call.title="Call this friend";
   call.onclick=()=>{$("dial").value=id;startCall(id);};
   const chat=document.createElement("button");chat.textContent="Chat";chat.title="Open personal chat";
-  chat.onclick=()=>openDirectChat(id,name);
+  chat.onclick=()=>openDirectChat(id,displayName);
+   const rename=document.createElement("button");rename.textContent="✎";rename.title="Set friend nickname";rename.setAttribute("aria-label","Set nickname for "+displayName);
+   rename.onclick=()=>{openDirectChat(id,displayName);$("renameFriend")?.click();};
   const del=document.createElement("button");del.textContent="×";del.title="Remove friend";
   del.onclick=()=>{contacts=contacts.filter(x=>(typeof x==="string"?x:x.number)!==id);localStorage.setItem(contactKey(),JSON.stringify(contacts));renderContacts();};
-  row.append(label,chat,call,del);root.append(row);
+  row.append(label,chat,call,rename,del);root.append(row);
  });
 }
 function loadContacts(){try{contacts=JSON.parse(localStorage.getItem(contactKey())||"[]");if(!Array.isArray(contacts))contacts=[];}catch(e){contacts=[];}renderContacts();}
@@ -716,18 +751,20 @@ $("saveContact").onclick=addFriend;
 $("addContact").onclick=()=>{$("contactId").focus();$("contactId").scrollIntoView({behavior:"smooth",block:"center"});setState("Enter your friend's 8-digit WorldCall ID, then press Add.");};
 $("contactId").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();addFriend();}});
 function renderConversations(items){
+ window.wcConversationItems=items||[];
  const root=$("conversationList");root.replaceChildren();
  if(!items?.length){const p=document.createElement("p");p.className="empty-note";p.textContent="No messages yet. Add a contact and start a chat.";root.append(p);return;}
  items.forEach(item=>{
   const button=document.createElement("button");button.type="button";
   button.className="conversation-item"+(selectedChatId===item.number?" active":"");button.dataset.number=item.number;
-  const avatar=document.createElement("span");avatar.className="conversation-avatar";avatar.textContent=(item.name||"W").slice(0,1).toUpperCase();
+  const displayName=friendDisplayName(item.number,item.name||item.number);
+  const avatar=document.createElement("span");avatar.className="conversation-avatar";avatar.textContent=displayName.slice(0,1).toUpperCase();
   const copy=document.createElement("span");copy.className="conversation-copy";
-  const name=document.createElement("b");name.textContent=item.name||item.number;
+  const name=document.createElement("b");name.textContent=displayName;
   const preview=document.createElement("small");preview.textContent=item.lastMessage||"Start a conversation";
   const time=document.createElement("time");time.textContent=new Date(item.at).toLocaleDateString([], {month:"short",day:"numeric"});
   copy.append(name,preview);button.append(avatar,copy,time);
-  button.onclick=()=>openDirectChat(item.number,item.name);
+  button.onclick=()=>openDirectChat(item.number,displayName);
   root.append(button);
  });
 }
@@ -937,7 +974,7 @@ function openGroupChat(groupId,name,memberCount){
  const id=String(groupId||"");if(!/^[1-9]\d{0,17}$/.test(id))return;
  prepareChatSwitch(id);
  selectedChatType="group";selectedGroupId=id;selectedChatId=null;selectedGroupName=name||"Group chat";
- $("chatTitle").textContent=selectedGroupName;$("groupMeta").textContent=(Number(memberCount)||1)+" members";$("groupMeta").classList.remove("hidden");
+ $("chatTitle").textContent=selectedGroupName;updateRenameFriendButton();$("groupMeta").textContent=(Number(memberCount)||1)+" members";$("groupMeta").classList.remove("hidden");
  $("addGroupPeople").classList.remove("hidden");$("voiceNote").classList.add("hidden");
  $("chatFootText").textContent="Group messages are shared with every member.";
  $("groupAddPanel").classList.add("hidden");$("chatInput").placeholder="Message the group…";
@@ -1034,7 +1071,7 @@ function appendGroupChatMessage(msg){
  bubble.append(author);
  if(msg.replyTo){
   const quote=document.createElement("div");quote.className="message-reply-quote";quote.dataset.replyToId=String(msg.replyTo.id||"");
-  const quoteLabel=document.createElement("b");quoteLabel.textContent="↪ "+(msg.replyTo.from===me?.number?"You":(msg.replyTo.name||"Reply"));
+  const quoteLabel=document.createElement("b");quoteLabel.textContent="↪ "+(msg.replyTo.from===me?.number?"You":friendDisplayName(msg.replyTo.from,msg.replyTo.name||"Reply"));
   const quoteText=document.createElement("span");quoteText.textContent=String(msg.replyTo.text||"").slice(0,180);
   quote.append(quoteLabel,quoteText);bubble.append(quote);
  }
@@ -1127,7 +1164,7 @@ function openDirectChat(number,name){
  $("groupMeta").classList.add("hidden");$("addGroupPeople").classList.add("hidden");$("voiceNote").classList.remove("hidden");
  $("chatFootText").textContent="Your latest 50 messages with this person are saved to your account.";
  $("chatInput").placeholder="Write a message…";selectedChatId=nextId;
- $("chatTitle").textContent=name||selectedChatId;
+ $("chatTitle").textContent=friendDisplayName(selectedChatId,name||selectedChatId);updateRenameFriendButton();
  loadChatHistory(selectedChatId);
  renderConversationsWindowSelection();
 }
@@ -1244,7 +1281,7 @@ function updateMessageReactions(messageId,reactions){
 function appendChatMessage(msg){
  const root=$("chatMessages");const empty=root.querySelector(".chat-empty");if(empty)empty.remove();
  const bubble=document.createElement("div");bubble.className="chat-bubble"+(msg.from===me?.number?" mine":"");
- const author=document.createElement("b");author.textContent=msg.from===me?.number?"You":(msg.name||"Guest");
+ const author=document.createElement("b");author.textContent=msg.from===me?.number?"You":friendDisplayName(msg.from,msg.name||"Guest");
  bubble.append(author);
  if(msg.id)bubble.dataset.messageId=String(msg.id);
  if(msg.replyTo){
