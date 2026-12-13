@@ -1784,7 +1784,7 @@ io.on("connection", socket => {
     try{
       const from=sessions.get(socket.id),targetNumber=String(to||"").trim(),prompt=String(question||"").trim();
       if(!from)return reply({ok:false,error:"Sign in first."});
-      if(!/^\\d{8}$/.test(targetNumber)||targetNumber===from)return reply({ok:false,error:"This AI feature needs an active call with a friend."});
+      if(!/^\d{8}$/.test(targetNumber)||targetNumber===from)return reply({ok:false,error:"This AI feature needs an active call with a friend."});
       if(!prompt||prompt.length>500)return reply({ok:false,error:"Ask a question between 1 and 500 characters."});
       if(!online.get(targetNumber))return reply({ok:false,error:"Your friend is no longer online."});
       if(!env.GEMINI_API_KEY)return reply({ok:false,error:"WorldCall AI is not configured yet. Add GEMINI_API_KEY to the server environment."});
@@ -1808,7 +1808,7 @@ io.on("connection", socket => {
         const message=code==="RESOURCE_EXHAUSTED"?"WorldCall AI has reached its free usage quota. Try again later.":code==="PERMISSION_DENIED"?"The AI provider has not enabled free API access for this server key.": "WorldCall AI is temporarily unavailable. Please try again later.";
         return reply({ok:false,error:message});
       }
-      const answer=(data?.candidates?.[0]?.content?.parts||[]).map(part=>part.text||"").join("\\n").trim();
+      const answer=(data?.candidates?.[0]?.content?.parts||[]).map(part=>part.text||"").join("\n").trim();
       if(!answer)return reply({ok:false,error:"AI could not produce an answer. Try rephrasing your question."});
       const payload={question:prompt,answer,sender:from,senderName:publicUser(from)?.name||"Your friend"};
       socket.emit("call-ai-answer",payload);
