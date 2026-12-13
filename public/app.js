@@ -1,6 +1,6 @@
 const socket=io();
 const $=id=>document.getElementById(id);
-let mode="register",me=null,authPassword=null,peer=null,peerName=null,selectedChatId=null,selectedChatType="direct",selectedGroupId=null,selectedGroupName="",selectedSpaceId=null,selectedChannelId=null,selectedChannelName="",replyingToMessage=null,editingMessageId=null,typingStopTimer=null,remoteTypingTimer=null,lastTypingSentAt=0,pendingReadMessageIds=new Set(),pc=null,localStream=null,cameraStream=null,screenStream=null,screenSender=null,incoming=null,muted=false,videoEnabled=false,pendingCandidates=[];
+let mode="register",me=null,authPassword=null,peer=null,peerName=null,selectedChatId=null,selectedChatType="direct",selectedGroupId=null,selectedGroupName="",selectedSpaceId=null,selectedChannelId=null,selectedChannelName="",currentSpaceRole="member",replyingToMessage=null,editingMessageId=null,typingStopTimer=null,remoteTypingTimer=null,lastTypingSentAt=0,pendingReadMessageIds=new Set(),pc=null,localStream=null,cameraStream=null,screenStream=null,screenSender=null,incoming=null,muted=false,videoEnabled=false,pendingCandidates=[];
 let accessPanelOpen=false;
 let pageControlGranted=false,pageControlRequested=false,pageControlRequestSent=false,pageControlEnabled=false,controlPointerTimer=0,controlRequestTimer=0,lastControlPointerAt=0,remoteShareState=null;
 let perfTimer=null,perfPrevious=new Map(),perfSeries={ping:[],bandwidth:[],fps:[]},uiFpsFrame=0,uiFpsCount=0,uiFpsLast=0,uiFpsValue=0;
@@ -645,26 +645,32 @@ function loadSpaceChannels(spaceId){
  const id=String(spaceId||"");if(!id)return;
  socket.timeout(10000).emit("load-space-channels",{spaceId:id},(err,result)=>{
   if(err||!result?.ok)return setState(result?.error||"Channels could not be loaded.");
-  selectedSpaceId=id;$("spaceChannelList").replaceChildren();$("spaceChannelList").classList.remove("hidden");
-  $("spaceChannelTools").classList.toggle("hidden",!["owner","admin"].includes(result.space.role));
-  $("spaceMemberTools").classList.toggle("hidden",!["owner","admin"].includes(result.space.role));
+  selectedSpaceId=id;currentSpaceRole=result.space.role;$("spaceChannelList").replaceChildren();$("spaceChannelList").classList.remove("hidden");
+  const canManage=["owner","admin"].includes(result.space.role);
+  $("spaceChannelTools").classList.toggle("hidden",!canManage);
+  $("spaceMemberTools").classList.toggle("hidden",!canManage);
   $("spaceMemberIds").value="";$("spaceMembersList").classList.add("hidden");
   result.channels.forEach(channel=>{
+   const row=document.createElement("div");row.className="space-channel-row";
    const button=document.createElement("button");button.type="button";button.className="conversation-item";
-   const copy=document.createElement("span");copy.className="conversation-copy";const name=document.createElement("b");name.textContent="# "+channel.name;copy.append(name);button.append(copy);
-   button.onclick=()=>openSpaceChannel(result.space,channel);$("spaceChannelList").append(button);
+   const copy=document.createElement("span");copy.className="conversation-copy";const name=document.createElement("b");name.textContent="# "+channel.name;copy.append(name);button.append(copy);button.onclick=()=>openSpaceChannel(result.space,channel);row.append(button);
+   if(canManage&&channel.name!=="general"){
+    const rename=document.createElement("button");rename.type="button";rename.className="space-manage-button";rename.textContent="Rename";
+    rename.onclick=()=>{const next=prompt("New channel name:",channel.name);if(next===null)return;socket.timeout(8000).emit("rename-space-channel",{spaceId:id,channelId:channel.id,name:next},(e,r)=>{if(e||!r?.ok)return setState(r?.error||"Channel could not be renamed.");loadSpaceChannels(id);if(selectedChannelId===channel.id){selectedChannelName=r.channel.name;$("chatTitle").textContent=result.space.name+" · #"+r.channel.name;}});};
+    const remove=document.createElement("button");remove.type="button";remove.className="space-manage-button";remove.textContent="Delete";
+    remove.onclick=()=>{if(!confirm("Delete #"+channel.name+" and its messages? This cannot be undone."))return;socket.timeout(8000).emit("delete-space-channel",{spaceId:id,channelId:channel.id},(e,r)=>{if(e||!r?.ok)return setState(r?.error||"Channel could not be deleted.");if(selectedChannelId===channel.id){selectedChannelId=null;selectedChatType=null;clearChatMessages();$("chatTitle").textContent="Choose a conversation";}loadSpaceChannels(id);});};
+    row.append(rename,remove);
+   }
+   $("spaceChannelList").append(row);
   });
+  if(result.space.role!=="owner"){
+   const leave=document.createElement("button");leave.type="button";leave.className="space-leave-button";leave.textContent="Leave space";
+   leave.onclick=()=>{if(!confirm("Leave "+result.space.name+"? You will need an invite to rejoin."))return;socket.timeout(8000).emit("leave-space",{spaceId:id},(e,r)=>{if(e||!r?.ok)return setState(r?.error||"Could not leave space.");selectedSpaceId=null;selectedChannelId=null;selectedChatType=null;clearChatMessages();$("spaceChannelList").classList.add("hidden");$("spaceMemberTools").classList.add("hidden");$("spaceChannelTools").classList.add("hidden");loadSpaces();setState("You left the space.");});};
+   $("spaceChannelList").append(leave);
+  }
   $("spaceChannelName").value="";
  });
 }
-$("createSpaceChannel").onclick=()=>{
- if(!selectedSpaceId)return setState("Choose a space first.");
- const name=$("spaceChannelName").value.trim();if(!name)return setState("Enter a channel name.");
- socket.timeout(10000).emit("create-space-channel",{spaceId:selectedSpaceId,name},(err,result)=>{
-  if(err||!result?.ok)return setState(result?.error||"Channel could not be created.");
-  loadSpaceChannels(selectedSpaceId);setState("Channel created.");
- });
-};
 function loadSpaceMembers(){
  if(!selectedSpaceId)return;
  socket.timeout(10000).emit("load-space-members",{spaceId:selectedSpaceId},(err,result)=>{
@@ -712,7 +718,7 @@ function openSpaceChannel(space,channel){
   if(selectedChatType!=="space"||selectedChannelId!==channel.id)return;
   clearChatMessages();
   if(!result.messages.length){const empty=document.createElement("div");empty.className="chat-empty";const title=document.createElement("b");title.textContent="Welcome to #"+channel.name;const note=document.createElement("p");note.textContent="Start the conversation in this channel.";empty.append(title,note);$("chatMessages").append(empty);}
-  result.messages.forEach(appendSpaceChatMessage);
+  result.messages.forEach(message=>appendSpaceChatMessage({...message,canModerate:["owner","admin"].includes(result.myRole)}));
  });
 }
 function appendSpaceChatMessage(msg){
@@ -721,10 +727,20 @@ function appendSpaceChatMessage(msg){
  const author=document.createElement("b");author.textContent=msg.from===me?.number?"You":(msg.name||"Space member");
  const body=document.createElement("div");body.className="message-body";body.textContent=msg.text||"";
  const time=document.createElement("time");time.textContent=new Date(msg.at||Date.now()).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});
- bubble.append(author,body,time);root.append(bubble);root.scrollTop=root.scrollHeight;
+ bubble.append(author,body,time);
+ if(msg.canModerate){
+  const remove=document.createElement("button");remove.type="button";remove.className="space-message-remove";remove.textContent="Remove";
+  remove.onclick=()=>{if(!confirm("Remove this message for everyone in the space?"))return;socket.timeout(8000).emit("moderate-space-message",{channelId:selectedChannelId,messageId:msg.id},(e,r)=>{if(e||!r?.ok)return setState(r?.error||"Message could not be removed.");bubble.remove();});};
+  bubble.append(remove);
+ }
+ root.append(bubble);root.scrollTop=root.scrollHeight;
 }
+
+socket.on("space-message-removed",data=>{
+ if(selectedChatType==="space"&&data.channelId===selectedChannelId){const node=$("chatMessages").querySelector('[data-space-message-id="'+CSS.escape(String(data.messageId))+'"]');node?.remove();}
+});
 socket.on("space-room-chat",msg=>{
- if(selectedChatType==="space"&&msg.channelId===selectedChannelId){appendSpaceChatMessage(msg);playUISound("message");}
+ if(selectedChatType==="space"&&msg.channelId===selectedChannelId){appendSpaceChatMessage({...msg,canModerate:["owner","admin"].includes(currentSpaceRole)});playUISound("message");}
 });
 function loadGroups(){
  if(!me)return;
