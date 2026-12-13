@@ -670,3 +670,18 @@ button:focus-visible,a:focus-visible{outline:2px solid #c6ed69;outline-offset:3p
 @media(max-width:1100px){.wc-command-orbit{right:4%;transform:translateY(-50%) scale(.8)}.wc-game-content .game-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:760px){.wc-command-orbit{display:none}.wc-command-hero{min-height:0;padding:18px}.wc-command-hero h2{font-size:38px}.wc-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.wc-overview-columns{grid-template-columns:1fr}.wc-meeting-shortcut{align-items:flex-start;flex-direction:column}.wc-game-content .game-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.wc-fx-stage{height:230px}.wc-fx-controls{align-items:stretch;flex-direction:column}.wc-fx-controls select{width:100%}}
 @media(prefers-reduced-motion:reduce){.wc-command-hero:after{animation:none}.wc-action-button,.wc-timer-track span{transition:none}}
+
+
+/* Original WorldCall gaming-character backdrop */
+.gaming-world{
+ background:
+  linear-gradient(90deg,rgba(5,8,18,.91) 0%,rgba(7,9,22,.68) 48%,rgba(5,8,18,.52) 100%),
+  url("/assets/worldcall-gaming-backdrop.jpg") center 42% / cover no-repeat,
+  linear-gradient(130deg,#0b1019,#171027 48%,#0a1920);
+ background-attachment:scroll;
+}
+.wc-game-content{background:linear-gradient(135deg,rgba(12,14,29,.82),rgba(9,16,28,.76))}
+.gaming-world-heading{padding:15px 17px;border:1px solid #9571bf55;border-radius:15px;background:linear-gradient(90deg,rgba(8,10,22,.84),rgba(11,12,27,.42))}
+.gaming-world-heading h1{text-shadow:0 4px 22px #000c}
+.wc-game-navigation{background:rgba(9,11,23,.88);backdrop-filter:blur(15px)}
+@media(max-width:760px){.gaming-world{background-position:54% top}.gaming-world-heading{padding:12px;background:rgba(8,10,22,.75)}}
