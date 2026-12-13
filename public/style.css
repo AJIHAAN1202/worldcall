@@ -149,3 +149,57 @@ body.focus-mode .meeting-area{max-width:1100px;margin:auto;width:100%}
 .game-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.game-tile{min-height:92px;padding:12px;border-radius:12px;display:flex;flex-direction:column;justify-content:flex-end;text-decoration:none;color:#fff;border:1px solid #ffffff22;overflow:hidden;position:relative;isolation:isolate;transition:.18s}.game-tile:before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(135deg,#40527c,#151d30)}.game-tile b{font:800 12px Manrope;letter-spacing:.6px;text-shadow:0 2px 8px #000}.game-tile small{font-size:8px;color:#e0e6f1;margin-top:4px;text-shadow:0 1px 5px #000}.game-fortnite:before{background:linear-gradient(135deg,#4969b7,#39285d 60%,#151d30)}.game-rocket:before{background:linear-gradient(135deg,#c36a38,#3d345f 60%,#151d30)}.game-fall:before{background:linear-gradient(135deg,#d65b9a,#6845a2 60%,#151d30)}.game-among:before{background:linear-gradient(135deg,#b34452,#442a49 60%,#151d30)}.game-roblox:before{background:linear-gradient(135deg,#606a7b,#242d3e 60%,#151d30)}.game-minecraft:before{background:linear-gradient(135deg,#477a54,#344b40 60%,#151d30)}.gaming-note{font-size:8px;color:#8d9bb1;line-height:1.5;margin:10px 1px 0}.chat-actions{display:flex;gap:7px;align-items:center}.voice-note-btn{border:1px solid #455775;background:#202e45;color:#e7edf7;border-radius:8px;padding:6px 9px;font-size:9px;cursor:pointer}.voice-note-player{width:min(230px,100%);height:34px;display:block}.chat-bubble audio{max-width:100%}.chat-bubble small{display:block;color:#a8b6ca;font-size:8px;margin-top:4px}
 @media(max-width:760px){.device-settings{grid-template-columns:1fr 1fr}.device-settings button{min-height:38px}.game-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.gaming-head{display:block}.gaming-live{display:block;margin:4px 0 8px}}
 .participant-strip{display:flex;gap:9px;flex-wrap:wrap;padding:0 2px 12px}.participant-card{display:flex;align-items:center;gap:9px;min-width:160px;padding:8px 11px;border:1px solid #35445d;border-radius:12px;background:#101a2a}.participant-avatar{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;background:linear-gradient(135deg,#8f7cff,#4e70bc);font-size:10px;font-weight:800}.remote-avatar{background:linear-gradient(135deg,#2b987e,#28617e)}.participant-card b,.participant-card small{display:block}.participant-card b{font-size:10px}.participant-card small{font-size:8px;color:#92a1b8;margin-top:3px}.participant-live{margin-left:auto;color:var(--mint);font-size:9px}@media(max-width:760px){.participant-card{flex:1;min-width:135px}}
+/* WORLDCall / AFTER DARK — matte graphite visual system */
+:root{color-scheme:dark;--bg:#080909;--panel:#111312;--panel2:#191c19;--line:#30352f;--muted:#969d93;--text:#f0f1eb;--mint:#c6ed69;--violet:#c6ed69;--blue:#c6ed69}
+html,body{background:#080909;color:#f0f1eb}
+body{background:radial-gradient(ellipse at 50% -35%,#22251f 0,transparent 55%),#080909;font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+.ambient{display:none}
+.shell{max-width:1680px}
+.panel,.room-card,.room-card.panel{background:#111312;border:1px solid #30352f;box-shadow:0 22px 65px #0008}
+.brand-mark,.orbit-core,.stage-emblem,.avatar-me{background:linear-gradient(145deg,#d2ed86,#718b3a);color:#11140d;box-shadow:none}
+.brand-mark span,.stage-emblem span{color:#303b1b}
+.brand-copy small,.muted,.meeting-top p,.stage-content p{color:#9ca398}
+.eyebrow,.side-heading span,.room-icon,.nav-item span,.tiny-add,.ai-mini>span{color:#c6ed69}
+.live-pill,.room-tag{border-color:#3a4036;background:#151814;color:#c6cbbf}
+.live-pill i,.room-tag i,.participant-live{background:#c6ed69;box-shadow:0 0 9px #c6ed6955}
+.auth-visual h1 em,.meeting-top h1 span{color:#c6ed69}
+.auth-card,.side-panel,.chat-panel{background:#111312;border-color:#2c302b}
+.tabs{background:#090b09}
+.tab.active,.nav-item.active{background:#282c25;color:#f6f7f0;box-shadow:none}
+input,textarea,.invite-row input,.device-settings select{background:#090b0a;border-color:#353a32;color:#f0f1eb}
+input:focus,textarea:focus{border-color:#a9ce59;box-shadow:0 0 0 3px #c6ed6918}
+.primary{background:#c6ed69;color:#12150c;box-shadow:none}
+.primary:hover{filter:brightness(1.06)}
+.secondary,.copy-btn,.add-contact-row button,.control-btn,.voice-note-btn{background:#20231e;border-color:#3b4037;color:#e6e9df}
+.danger{background:#733e3d;color:#fff}
+.stage{background:radial-gradient(ellipse at 50% 45%,#292d26 0,#171a16 40%,#0b0d0b 78%)}
+.stage-glow{background:#c6ed6910}
+.stage-emblem{background:linear-gradient(145deg,#d2ed86,#718b3a)}
+.room-card{background:#111312}
+.control-btn.active,.control-btn:hover,.nav-item:hover{background:#2a3023;border-color:#647c37}
+.id-card,.add-contact-row input{background:#0b0d0b;border-color:#353a32}
+.ai-mini{background:#191d17;border-color:#343a2d}
+.profile-row .avatar{background:linear-gradient(145deg,#d2ed86,#718b3a);color:#11140d}
+.device-settings{background:#0d0f0d;border-color:#30352f}
+.device-settings select{background:#090b0a}
+.gaming-hub{background:linear-gradient(145deg,#171a15,#0d0f0d 72%);border-color:#393e32;box-shadow:0 22px 60px #0008}
+.gaming-live{color:#c6ed69}
+.launcher-tile{background:linear-gradient(120deg,#242821,#141713);border-color:#454b3c}
+.epic-tile{background:linear-gradient(120deg,#262824,#141613)}
+.game-tile{border-color:#555b4b}
+.game-fortnite:before{background:linear-gradient(135deg,#41473a,#171b15 75%)}
+.game-rocket:before{background:linear-gradient(135deg,#6a593c,#1c1d17 75%)}
+.game-fall:before{background:linear-gradient(135deg,#625b3b,#1c1d17 75%)}
+.game-among:before{background:linear-gradient(135deg,#64413b,#1c1b17 75%)}
+.game-roblox:before{background:linear-gradient(135deg,#555a50,#1b1e19 75%)}
+.game-minecraft:before{background:linear-gradient(135deg,#435a3e,#171d16 75%)}
+.participant-card{background:#171a16;border-color:#383d33}
+.participant-avatar{background:linear-gradient(145deg,#d2ed86,#718b3a);color:#11140d}
+.remote-avatar{background:#343a30;color:#e4e8da}
+.chat-bubble,.chat-message{background:#1a1d19;border-color:#343a31}
+.chat-bubble.mine{background:#252a20}
+.chat-compose{background:#0c0e0c;border-color:#363b32}
+#sendChat{background:#c6ed69;color:#11140d}
+button:focus-visible,a:focus-visible{outline:2px solid #c6ed69;outline-offset:3px}
+::selection{background:#c6ed69;color:#11140d}
+@media(prefers-reduced-motion:no-preference){.panel,.room-card,.control-btn,.game-tile,.launcher-tile{transition:background .2s ease,border-color .2s ease,transform .2s ease}}
