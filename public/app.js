@@ -123,20 +123,144 @@ function cleanup(){
  screenSender=null;remoteShareState=null;accessPanelOpen=false;peerName=null;if(controlRequestTimer)clearTimeout(controlRequestTimer);controlRequestTimer=0;pageControlGranted=false;pageControlRequested=false;pageControlRequestSent=false;pageControlEnabled=false;$("remotePointer").classList.add("hidden");$("remoteAudio").srcObject=null;$("remoteVideo").srcObject=null;$("remoteCameraVideo").srcObject=null;$("screenSharePanel").classList.add("hidden");$("localShareVideo").srcObject=null;$("localSharePreview").classList.add("hidden");
  $("shareScreen").textContent=isPhone()&&!navigator.mediaDevices?.getDisplayMedia?"Share camera":"Share screen";peer=null;incoming=null;updateParticipantTiles();updateControlUI();controls(false);
 }
-document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{
- mode=b.dataset.mode;document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x===b));
- $("nameLabel").classList.toggle("hidden",mode==="login");$("name").classList.toggle("hidden",mode==="login");
- $("numberLabel").classList.toggle("hidden",mode!=="login");$("number").classList.toggle("hidden",mode!=="login");
- $("authSubmit").textContent=mode==="login"?"Log in":"Create my number";showMessage("");
-});
-$("authForm").onsubmit=e=>{
- e.preventDefault();showMessage("Please wait…");
- socket.emit(mode==="register"?"register":"login",mode==="register"?{name:$("name").value,password:$("password").value}:{number:$("number").value,password:$("password").value},r=>{
-  if(!r.ok)return showMessage(r.error);
-  me=r.user;authPassword=$("password").value;$("auth").classList.add("hidden");$("app").classList.remove("hidden");loadContacts();
-  $("welcome").textContent="Welcome, "+me.name;$("myNumber").textContent=me.number;applyRoomPreferences();const invited=new URLSearchParams(location.search).get("friend");if(/^\\d{8}$/.test(invited||"")&&invited!==me.number){$("dial").value=invited;setState("Invite link opened. Start a meeting when ready.");}
+
+// Personal / Organisation account choice and permanent Personal account flow.
+let pendingSignupEmail="",pendingSignupPassword="";
+function showAuthMessage(message){$("authMsg").textContent=message||"";}
+function showAuthMode(nextMode){
+ mode=nextMode;
+ document.querySelectorAll(".tab").forEach(button=>button.classList.toggle("active",button.dataset.mode===nextMode));
+ $("signupForm").classList.toggle("hidden",nextMode!=="register");
+ $("loginForm").classList.toggle("hidden",nextMode!=="login");
+ $("verifyStep").classList.add("hidden");
+ showAuthMessage("");
+}
+function enterPersonal(){
+ $("accountChoice").classList.add("hidden");
+ $("organisationComing").classList.add("hidden");
+ $("personalAuth").classList.remove("hidden");
+ showAuthMode("register");
+}
+function returnToAccountChoices(){
+ $("personalAuth").classList.add("hidden");
+ $("organisationComing").classList.add("hidden");
+ $("accountChoice").classList.remove("hidden");
+ showAuthMessage("");
+}
+$("choosePersonal").onclick=enterPersonal;
+$("chooseOrganisation").onclick=()=>{
+ $("accountChoice").classList.add("hidden");
+ $("personalAuth").classList.add("hidden");
+ $("organisationComing").classList.remove("hidden");
+};
+$("backFromOrganisation").onclick=returnToAccountChoices;
+$("backToAccountChoices").onclick=returnToAccountChoices;
+document.querySelectorAll(".tab").forEach(button=>button.onclick=()=>showAuthMode(button.dataset.mode));
+
+function finishAuthentication(user,password){
+ me=user;
+ authPassword=password;
+ pendingSignupEmail="";
+ pendingSignupPassword="";
+ $("auth").classList.add("hidden");
+ $("app").classList.remove("hidden");
+ loadContacts();
+ $("welcome").textContent="Welcome, "+me.name;
+ $("myNumber").textContent=me.number;
+ applyRoomPreferences();
+ const invited=new URLSearchParams(location.search).get("friend");
+ if(/^\d{8}$/.test(invited||"")&&invited!==me.number){
+  $("dial").value=invited;
+  setState("Invite link opened. Start a meeting when ready.");
+ }
+}
+
+$("signupForm").onsubmit=event=>{
+ event.preventDefault();
+ if(!socket.connected)return showAuthMessage("Not connected to WorldCall. Check your internet and try again.");
+ const payload={
+  name:$("signupName").value.trim(),
+  email:$("signupEmail").value.trim(),
+  dob:$("signupDob").value,
+  password:$("signupPassword").value
+ };
+ if(!payload.dob)return showAuthMessage("Please enter your date of birth.");
+ $("signupSubmit").disabled=true;
+ $("signupSubmit").textContent="Sending verification…";
+ showAuthMessage("Checking details and sending your email code…");
+ socket.timeout(15000).emit("register",payload,(error,result)=>{
+  $("signupSubmit").disabled=false;
+  $("signupSubmit").textContent="Send verification code";
+  if(error)return showAuthMessage("WorldCall did not respond. Please try again.");
+  if(!result?.ok)return showAuthMessage(result?.error||"Could not start account creation.");
+  pendingSignupEmail=result.email||payload.email;
+  pendingSignupPassword=payload.password;
+  $("verifyEmailLabel").textContent=pendingSignupEmail;
+  $("signupForm").classList.add("hidden");
+  $("verifyStep").classList.remove("hidden");
+  showAuthMessage("A 6-digit code was sent to your email. It expires in 10 minutes.");
+  $("verificationCode").focus();
  });
 };
+
+$("verifyForm").onsubmit=event=>{
+ event.preventDefault();
+ if(!pendingSignupEmail||!pendingSignupPassword)return showAuthMessage("Your signup session expired. Please start again.");
+ const code=$("verificationCode").value.trim();
+ $("verifySubmit").disabled=true;
+ $("verifySubmit").textContent="Verifying…";
+ socket.timeout(15000).emit("verify-email",{email:pendingSignupEmail,code},(error,result)=>{
+  $("verifySubmit").disabled=false;
+  $("verifySubmit").textContent="Verify email & create account";
+  if(error)return showAuthMessage("WorldCall did not respond. Try again.");
+  if(!result?.ok)return showAuthMessage(result?.error||"Email verification failed.");
+  finishAuthentication(result.user,pendingSignupPassword);
+  setState("Email verified. Your permanent WorldCall ID is ready.");
+  alert("Your WorldCall account is ready! Your new WorldCall ID is "+result.user.number+". Save this ID so friends can call you.");
+ });
+};
+$("resendCode").onclick=()=>{
+ if(!pendingSignupEmail)return showAuthMessage("Start signup again to request a new code.");
+ $("resendCode").disabled=true;
+ socket.timeout(12000).emit("resend-verification",{email:pendingSignupEmail},(error,result)=>{
+  $("resendCode").disabled=false;
+  if(error)return showAuthMessage("Could not contact WorldCall. Try again.");
+  showAuthMessage(result?.ok?result.message:(result?.error||"Could not resend the code."));
+ });
+};
+$("changeSignupEmail").onclick=()=>{
+ pendingSignupEmail="";
+ pendingSignupPassword="";
+ $("verifyStep").classList.add("hidden");
+ $("signupForm").classList.remove("hidden");
+ $("verificationCode").value="";
+ showAuthMessage("You can correct your signup details and request a new code.");
+};
+
+$("loginForm").onsubmit=event=>{
+ event.preventDefault();
+ if(!socket.connected)return showAuthMessage("Not connected to WorldCall. Check your internet and try again.");
+ const identifier=$("loginIdentifier").value.trim();
+ const password=$("loginPassword").value;
+ if(!identifier||!password)return showAuthMessage("Enter your WorldCall ID or email and password.");
+ $("loginSubmit").disabled=true;
+ $("loginSubmit").textContent="Signing in…";
+ socket.timeout(12000).emit("login",{identifier,password},(error,result)=>{
+  $("loginSubmit").disabled=false;
+  $("loginSubmit").textContent="Log in";
+  if(error)return showAuthMessage("WorldCall did not respond. Try again.");
+  if(!result?.ok)return showAuthMessage(result?.error||"Could not sign in.");
+  finishAuthentication(result.user,password);
+ });
+};
+
+// The server checks age eligibility but does not save the full date of birth.
+const dobInput=$("signupDob");
+if(dobInput){
+ const latest=new Date();
+ latest.setFullYear(latest.getFullYear()-13);
+ dobInput.max=[latest.getFullYear(),String(latest.getMonth()+1).padStart(2,"0"),String(latest.getDate()).padStart(2,"0")].join("-");
+}
 
 $("copy").onclick=()=>navigator.clipboard?.writeText(me.number);
 $("call").onclick=()=>startCall($("dial").value.trim());
