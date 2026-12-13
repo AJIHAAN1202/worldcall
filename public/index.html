@@ -3,11 +3,11 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#080909"><meta name="description" content="WorldCall — calls, collaboration and game nights in one place."><meta name="application-name" content="WorldCall"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="WorldCall"><meta name="mobile-web-app-capable" content="yes">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg" type="image/svg+xml">
-<title>WorldCall — Meet beyond borders</title><link rel="stylesheet" href="/style.css?v=54">
+<title>WorldCall — Meet beyond borders</title><link rel="stylesheet" href="/style.css?v=55">
 </head><body>
 <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
 <main class="shell">
-<header class="topbar"><div class="brand-mark">W<span>✦</span></div><div class="brand-copy"><b>WorldCall</b><small>MEET BEYOND BORDERS</small></div><div class="top-spacer"></div><button id="installApp" class="install-app-button" type="button" hidden><span>↓</span> Install app</button><span id="installStatus" class="install-status" role="status" aria-live="polite" tabindex="-1"></span><div class="wc-top-tools hidden" id="worldCallTopTools">
+<header class="topbar"><div class="brand-mark">W<span>✦</span></div><div class="brand-copy"><b>WorldCall</b><small>MEET BEYOND BORDERS</small></div><div class="top-spacer"></div><button id="installApp" class="install-app-button" type="button" aria-label="Install WorldCall on this device"><span>↓</span> Install WorldCall</button><span id="installStatus" class="install-status" role="status" aria-live="polite" tabindex="-1"></span><div class="wc-top-tools hidden" id="worldCallTopTools">
  <div class="wc-search-wrap"><input id="globalSearch" type="search" maxlength="80" placeholder="Search chats, groups & Spaces…" autocomplete="off" aria-label="Search WorldCall"><div id="globalSearchResults" class="wc-search-results hidden" role="listbox" aria-label="Search results"></div></div>
  <label class="wc-presence-wrap"><span class="wc-presence-dot"></span><select id="presenceSelect" aria-label="Your presence"><option>Available</option><option>Busy</option><option>Away</option><option>Gaming</option></select></label>
  <span id="presenceCount" class="wc-presence-count">0 online</span>
@@ -178,7 +178,13 @@
 </section>
 <footer class="page-footer">WorldCall prototype · Built for better conversations</footer>
 </main>
+<dialog id="installHelpDialog" class="wc-install-dialog" aria-labelledby="installHelpTitle">
+ <div class="wc-install-dialog-head"><div><span class="wc-install-kicker">WORLDCALL · DEVICE SETUP</span><h2 id="installHelpTitle">Install WorldCall</h2></div><button id="closeInstallHelp" class="wc-install-close" type="button" aria-label="Close installation help">×</button></div>
+ <p id="installHelpIntro" class="wc-install-intro">Your browser can guide you through adding WorldCall to your device.</p>
+ <ol id="installHelpSteps" class="wc-install-steps"></ol>
+ <p class="wc-install-note">The final confirmation is handled by your browser. WorldCall cannot install without your permission.</p>
+</dialog>
 <audio id="remoteAudio" autoplay></audio>
-<script src="/socket.io/socket.io.js"></script><script src="/app.js?v=54"></script>
+<script src="/socket.io/socket.io.js"></script><script src="/app.js?v=55"></script>
 <script>if("serviceWorker"in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/service-worker.js").catch(console.error));}</script>
 </body></html>
