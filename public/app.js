@@ -377,18 +377,49 @@ $("saveContact").onclick=addFriend;
 $("addContact").onclick=()=>{$("contactId").focus();$("contactId").scrollIntoView({behavior:"smooth",block:"center"});setState("Enter your friend's 8-digit WorldCall ID, then press Add.");};
 $("contactId").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();addFriend();}});
 function appendChatMessage(msg){
- const root=$("chatMessages");const empty=root.querySelector(".chat-empty");if(empty)empty.remove();
- const bubble=document.createElement("div");bubble.className="chat-bubble"+(msg.from===me?.number?" mine":"");
- const author=document.createElement("b");author.textContent=msg.from===me?.number?"You":(msg.name||"Guest");
- const body=document.createElement("div");body.textContent=msg.text;
- const time=document.createElement("time");time.textContent=new Date(msg.at||Date.now()).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});
- bubble.append(author,body,time);root.append(bubble);root.scrollTop=root.scrollHeight;
+  const root=$("chatMessages");const empty=root.querySelector(".chat-empty");if(empty)empty.remove();
+  const bubble=document.createElement("div");bubble.className="chat-bubble"+(msg.from===me?.number?" mine":"");
+  const author=document.createElement("b");author.textContent=msg.from===me?.number?"You":(msg.name||"Guest");
+  const body=document.createElement("div");
+  if(msg.audio){
+   const blob=msg.audio instanceof Blob?msg.audio:new Blob([msg.audio],{type:msg.type||"audio/webm"});
+   const player=document.createElement("audio");player.controls=true;player.preload="metadata";player.src=URL.createObjectURL(blob);player.className="voice-note-player";body.append(player);
+   const note=document.createElement("small");note.textContent="Voice note · "+Math.round(msg.duration||0)+" sec";body.append(note);
+  }else body.textContent=msg.text||"";
+  const time=document.createElement("time");time.textContent=new Date(msg.at||Date.now()).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});
+  bubble.append(author,body,time);root.append(bubble);root.scrollTop=root.scrollHeight;
 }
+let voiceRecorder=null,voiceChunks=[],voiceStart=0,voiceTimer=null;
+$("voiceNote").onclick=async()=>{
+ if(!peer||!pc||pc.connectionState!=="connected")return setState("Connect to someone before recording a voice note.");
+ if(voiceRecorder?.state==="recording"){voiceRecorder.stop();return;}
+ if(!window.MediaRecorder)return setState("Voice notes are not supported in this browser.");
+ let stream;
+ try{
+  stream=await navigator.mediaDevices.getUserMedia({audio:true});
+  const type=["audio/webm;codecs=opus","audio/webm","audio/mp4"].find(t=>MediaRecorder.isTypeSupported(t));
+  voiceChunks=[];voiceRecorder=new MediaRecorder(stream,type?{mimeType:type}:undefined);voiceStart=Date.now();
+  voiceRecorder.ondataavailable=e=>{if(e.data?.size)voiceChunks.push(e.data);};
+  voiceRecorder.onstop=()=>{
+   clearTimeout(voiceTimer);stream.getTracks().forEach(t=>t.stop());
+   const blob=new Blob(voiceChunks,{type:voiceRecorder.mimeType||"audio/webm"});
+   const duration=Math.max(1,Math.min(30,Math.round((Date.now()-voiceStart)/1000)));
+   $("voiceNote").textContent="🎙 Voice note";
+   if(blob.size>2*1024*1024)return setState("Voice note too large. Record a shorter one.");
+   if(!blob.size)return;
+   appendChatMessage({from:me.number,name:me.name,audio:blob,type:blob.type,duration,at:Date.now()});
+   socket.emit("voice-note",{to:peer,audio:blob,type:blob.type,duration});
+  };
+  voiceRecorder.start();$("voiceNote").textContent="■ Stop recording";setState("Recording voice note · maximum 30 seconds.");
+  voiceTimer=setTimeout(()=>{if(voiceRecorder?.state==="recording")voiceRecorder.stop();},30000);
+ }catch(e){stream?.getTracks().forEach(t=>t.stop());setState("Microphone permission is required for voice notes.");}
+};
+socket.on("voice-note",msg=>{if(msg.from===peer){appendChatMessage(msg);playUISound("message");}});
 function sendChat(){
  const text=$("chatInput").value.trim();if(!text)return;
  if(!peer)return setState("Join a call before sending a room message.");
  if(text.length>1000)return setState("Please keep messages under 1,000 characters.");
- socket.emit("room-chat",{to:peer,text});appendChatMessage({from:me.number,name:me.name,text,at:Date.now()});$("chatInput").value="";
+ socket.emit("room-chat",{to:peer,text});appendChatMessage({from:me.number,name:me.name,text,at:Date.now()});$("chatInput").value="";playUISound("message");
 }
 $("sendChat").onclick=sendChat;
 $("chatInput").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();sendChat();}});
