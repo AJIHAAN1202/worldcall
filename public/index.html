@@ -15,6 +15,16 @@
  <label class="wc-alert-toggle" title="Show generic message alerts"><input id="notificationToggle" type="checkbox"><span>Alerts</span></label>
 </div>
 <span class="live-pill"><i></i><span id="net">Connecting…</span></span></header>
+<section id="incomingCallPrompt" class="wc-incoming-call hidden" role="dialog" aria-modal="true" aria-labelledby="incomingCallTitle">
+ <div class="wc-incoming-card">
+  <div class="wc-incoming-orb">◉</div>
+  <small>WORLDCALL · INCOMING MEETING</small>
+  <h2 id="incomingCallTitle">Someone is calling</h2>
+  <p><b id="incomingCallName">WorldCall member</b> wants to start a meeting with you.</p>
+  <span id="incomingCallNumber" class="wc-incoming-number"></span>
+  <div class="wc-incoming-actions"><button id="incomingCallDecline" type="button">Decline</button><button id="incomingCallAccept" type="button">Accept meeting</button></div>
+ </div>
+</section>
 <section id="auth" class="auth-wrap">
 <div class="auth-visual"><div class="eyebrow">YOUR WORLD. ONE ROOM.</div><h1>Good conversations<br><em>start here.</em></h1><p>A calmer, brighter place for calls, collaboration and catching up.</p><div class="orbital"><div class="orbit orbit-a"></div><div class="orbit orbit-b"></div><div class="orbit-core">W</div><span class="orbit-dot dot-a">✦</span><span class="orbit-dot dot-b">●</span><span class="orbit-dot dot-c">✧</span></div></div>
 <div class="auth-card panel">
@@ -189,6 +199,6 @@
  <p class="wc-install-note">The final confirmation is handled by your browser. WorldCall cannot install without your permission.</p>
 </dialog>
 <audio id="remoteAudio" autoplay></audio>
-<script src="/socket.io/socket.io.js"></script><script src="/app.js?v=68"></script>
+<script src="/socket.io/socket.io.js"></script><script src="/app.js?v=69"></script>
 <script>if("serviceWorker"in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/service-worker.js").catch(console.error));}</script>
 </body></html>
