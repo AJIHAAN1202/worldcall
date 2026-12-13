@@ -14,6 +14,20 @@ socket.on("connect",()=>{
 });
 socket.on("disconnect",()=>{$("net").textContent="Reconnecting…";});
 function setState(t){$("callState").textContent=t;}
+let soundContext=null;
+function playUISound(kind){
+ if(!$("soundToggle")?.checked)return;
+ try{
+  const C=window.AudioContext||window.webkitAudioContext;if(!C)return;
+  soundContext=soundContext||new C();if(soundContext.state==="suspended")soundContext.resume();
+  const oscillator=soundContext.createOscillator(),gain=soundContext.createGain();
+  oscillator.type="sine";oscillator.frequency.value=kind==="connected"?660:520;
+  gain.gain.setValueAtTime(.0001,soundContext.currentTime);
+  gain.gain.exponentialRampToValueAtTime(.025,soundContext.currentTime+.015);
+  gain.gain.exponentialRampToValueAtTime(.0001,soundContext.currentTime+.12);
+  oscillator.connect(gain);gain.connect(soundContext.destination);oscillator.start();oscillator.stop(soundContext.currentTime+.13);
+ }catch(e){}
+}
 function showMessage(t){$("authMsg").textContent=t||"";}
 const isPhone=()=>/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
 function controls(active){$("hangup").disabled=!active;$("mute").disabled=!active;$("toggleVideo").disabled=!active;$("react").disabled=!active;$("toggleBoard").disabled=!active;$("raiseHand").disabled=!active;$("createPoll").disabled=!active;$("focusTimer").disabled=!active;$("shareScreen").disabled=!active||!screenSender;$("shareScreen").textContent=screenStream?"Stop sharing":(isPhone()&&!navigator.mediaDevices?.getDisplayMedia?"Share camera":"Share screen");}
@@ -42,9 +56,25 @@ function attachPeerHandlers(){
   }else $("remoteAudio").srcObject=stream;
  };
  pc.onicecandidate=e=>{if(e.candidate&&peer)socket.emit("signal",{to:peer,data:{candidate:e.candidate}});};
- pc.onconnectionstatechange=()=>{if(!pc)return;if(pc.connectionState==="connected"){setState("Connected · you're in the room");controls(true);}else if(["failed","disconnected"].includes(pc.connectionState)){setState("Connection interrupted. Check both networks and try again.");}};
+ pc.onconnectionstatechange=()=>{if(!pc)return;if(pc.connectionState==="connected"){setState("Connected · you're in the room");controls(true);refreshMediaDevices();playUISound("connected");}else if(["failed","disconnected"].includes(pc.connectionState)){setState("Connection interrupted. Check both networks and try again.");}};
 }
-async function getMic(){return navigator.mediaDevices.getUserMedia({audio:true,video:false});}
+async function getMic(){
+ const device=$("audioInput")?.value;
+ return navigator.mediaDevices.getUserMedia({audio:device?{deviceId:{exact:device}}:true,video:false});
+}
+async function refreshMediaDevices(){
+ if(!navigator.mediaDevices?.enumerateDevices)return;
+ try{
+  const devices=await navigator.mediaDevices.enumerateDevices();
+  for(const [id,kind,label] of [["cameraInput","videoinput","Camera"],["audioInput","audioinput","Microphone"]]){
+   const select=$(id),previous=select.value;select.replaceChildren();
+   devices.filter(d=>d.kind===kind).forEach((d,i)=>{const option=document.createElement("option");option.value=d.deviceId;option.textContent=d.label||label+" "+(i+1);select.append(option);});
+   if([...select.options].some(o=>o.value===previous))select.value=previous;
+  }
+ }catch(e){console.warn("Device list unavailable",e);}
+}
+$("refreshDevices").onclick=refreshMediaDevices;
+
 async function flushCandidates(){if(!pc?.remoteDescription)return;for(const c of pendingCandidates.splice(0)){try{await pc.addIceCandidate(c);}catch(e){console.warn(e);}}}
 function cleanup(){
  if(peer&&sharedTimerInterval)socket.emit("meeting-timer-stop",{to:peer});
@@ -232,7 +262,10 @@ async function toggleLocalVideo(){
   return setState("Your camera is off.");
  }
  try{
-  cameraStream=await navigator.mediaDevices.getUserMedia({audio:false,video:{width:{ideal:1280},height:{ideal:720},facingMode:"user"}});
+  const cameraId=$("cameraInput").value;
+   const videoConstraints={width:{ideal:1280},height:{ideal:720},facingMode:"user"};
+   if(cameraId)videoConstraints.deviceId={exact:cameraId};
+   cameraStream=await navigator.mediaDevices.getUserMedia({audio:false,video:videoConstraints});
   const track=cameraStream.getVideoTracks()[0];
   await screenSender.replaceTrack(track);videoEnabled=true;socket.emit("screen-share-state",{to:peer,active:true,kind:"camera"});
   $("localVideo").srcObject=cameraStream;$("localVideo").muted=true;$("localVideoTile").classList.remove("hidden");$("localVideo").play().catch(()=>{});
@@ -549,6 +582,7 @@ async function applyLowDataToVideo(){
 }));
 $("saveStatus").onclick=()=>{const status=$("personalStatus").value.trim().slice(0,60);savePreferences({status});$("personaliseMessage").textContent=status?"Status saved on this device.":"Status cleared.";};
 $("focusMode").onclick=()=>{const enabled=!document.body.classList.contains("focus-mode");savePreferences({focus:enabled});applyRoomPreferences();$("personaliseMessage").textContent=enabled?"Focus mode is on. Chat and extra panels are tucked away.":"Focus mode is off.";};
+$("soundToggle").onchange=()=>{savePreferences({sounds:$("soundToggle").checked});};
 $("lowDataMode").onchange=()=>{savePreferences({lowData:$("lowDataMode").checked});applyLowDataToVideo();$("personaliseMessage").textContent=$("lowDataMode").checked?"Low-data preference saved. Video bitrate controls are part of a later media upgrade.":"Low-data preference turned off.";};
 $("copyInvite").onclick=async()=>{
  if(!me)return;const url=new URL(location.href);url.search="";url.hash="";url.searchParams.set("friend",me.number);
