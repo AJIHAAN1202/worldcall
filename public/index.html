@@ -3,7 +3,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#080909"><meta name="description" content="WorldCall — calls, collaboration and game nights in one place."><meta name="application-name" content="WorldCall"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="WorldCall"><meta name="mobile-web-app-capable" content="yes">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg" type="image/svg+xml">
-<title>WorldCall — Meet beyond borders</title><link rel="stylesheet" href="/style.css?v=41">
+<title>WorldCall — Meet beyond borders</title><link rel="stylesheet" href="/style.css?v=42">
 </head><body>
 <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
 <main class="shell">
@@ -58,7 +58,9 @@
  <div class="play-profile"><div class="play-profile-heading"><b>GAMING IDENTITY</b><span id="playProfileStatus">Not set up</span></div>
  <input id="playGamerTag" maxlength="24" placeholder="Your gamer tag"><input id="playPreferredGame" maxlength="60" placeholder="Favourite game (optional)">
  <div class="play-profile-fields"><select id="playPlatform" aria-label="Gaming platform"><option>PC</option><option>PlayStation</option><option>Xbox</option><option>Mobile</option><option>Cross-platform</option></select><select id="playStatus" aria-label="Gaming status"><option>Online</option><option>Looking for players</option><option>In game</option></select></div>
+ <label class="play-discover-toggle"><input id="playDiscoverable" type="checkbox"><span><b>Show my profile in player search</b><small>Off by default. Only your gamer tag, game, platform and status appear to other players.</small></span></label>
  <button id="savePlayProfile" class="secondary full">Save gaming profile</button></div>
+ <div class="play-player-search"><div class="play-section-heading"><b>FIND PLAYERS</b><span>OPT-IN PROFILES</span></div><div class="play-search-row"><input id="playPlayerSearchQuery" maxlength="60" placeholder="Search gamer tag or game"><button id="searchPlayPlayers" class="secondary">Search</button></div><div id="playPlayerSearchResults" class="play-player-results"><small class="play-hint">Search profiles shared by players who opted in.</small></div></div>
  <div class="play-section-heading"><b>INVITATIONS</b><span id="playInviteCount">0</span></div><div id="playPartyInvitations" class="play-party-invitations"></div>
  <div class="play-section-heading"><b>YOUR PARTIES</b><button id="newGameParty" class="tiny-add" aria-label="Create gaming party">+</button></div>
  <div id="playPartyList" class="play-party-list"><p class="empty-note">Your gaming parties will appear here.</p></div>
@@ -138,6 +140,6 @@
 <footer class="page-footer">WorldCall prototype · Built for better conversations</footer>
 </main>
 <audio id="remoteAudio" autoplay></audio>
-<script src="/socket.io/socket.io.js"></script><script src="/app.js?v=41"></script>
+<script src="/socket.io/socket.io.js"></script><script src="/app.js?v=42"></script>
 <script>if("serviceWorker"in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/service-worker.js").catch(console.error));}</script>
 </body></html>
