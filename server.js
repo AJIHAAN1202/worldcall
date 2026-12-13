@@ -177,6 +177,12 @@ io.on("connection", socket => {
     if(!from||!target||!clean)return;
     io.to(target).emit("room-chat",{from,name:publicUser(from)?.name||"Guest",text:clean,at:Date.now()});
   });
+  socket.on("voice-note",({to,audio,type,duration})=>{
+    const from=sessions.get(socket.id),target=online.get(String(to||""));
+    if(!from||!target||!Buffer.isBuffer(audio)||audio.length>2*1024*1024)return;
+    const safeType=["audio/webm","audio/webm;codecs=opus","audio/mp4","audio/ogg"].includes(String(type||""))?String(type):"audio/webm";
+    io.to(target).emit("voice-note",{from,name:publicUser(from)?.name||"Guest",audio,type:safeType,duration:Math.max(1,Math.min(30,Math.round(Number(duration)||1))),at:Date.now()});
+  });
   socket.on("room-reaction",({to,reaction})=>{
     const from=sessions.get(socket.id), target=online.get(String(to||""));
     const allowed=["👏","❤️","😂","👍","🎉","✨"];
