@@ -406,3 +406,11 @@ button:focus-visible,a:focus-visible{outline:2px solid #c6ed69;outline-offset:3p
 .space-member-info b{font-size:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .space-member-info small{font-size:9px;color:var(--muted,#9a9a91)}
 .space-member-row button{font-size:9px;padding:5px 7px;white-space:nowrap}
+
+/* Spaces channel and moderation controls */
+.space-channel-row{display:flex;align-items:center;gap:4px;margin:2px 0}
+.space-channel-row>.conversation-item{flex:1;min-width:0}
+.space-manage-button,.space-leave-button,.space-message-remove{border:1px solid var(--line,#343a32);background:transparent;color:var(--muted,#aaa);border-radius:7px;padding:6px 8px;font-size:10px;cursor:pointer}
+.space-manage-button:hover,.space-leave-button:hover,.space-message-remove:hover{color:var(--text,#fff);border-color:var(--accent,#888)}
+.space-leave-button{width:100%;margin-top:9px;color:var(--muted,#aaa)}
+.space-message-remove{display:block;margin-top:7px;margin-left:auto;font-size:9px}
