@@ -1,9 +1,9 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#090d18"><meta name="description" content="WorldCall — your space to meet, talk and create.">
+<meta name="theme-color" content="#080909"><meta name="description" content="WorldCall — your space to meet, talk and create.">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg" type="image/svg+xml">
-<title>WorldCall — Meet beyond borders</title><link rel="stylesheet" href="/style.css?v=22">
+<title>WorldCall — Meet beyond borders</title><link rel="stylesheet" href="/style.css?v=23">
 </head><body>
 <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
 <main class="shell">
@@ -29,6 +29,35 @@
 <div class="participant-strip hidden" id="participantStrip"><div class="participant-card"><div class="participant-avatar">YOU</div><div><b id="participantLocalName">You</b><small id="participantLocalStatus">In this room</small></div><span class="participant-live">●</span></div><div class="participant-card"><div class="participant-avatar remote-avatar">●</div><div><b id="participantRemoteName">Waiting for participant</b><small id="participantRemoteStatus">Not connected</small></div><span class="participant-live">●</span></div></div><div class="stage"><div class="stage-glow"></div><div class="stage-content" id="stageWelcome"><div class="stage-emblem">W<span>✦</span></div><h2>Your room, your people.</h2><p>Start a call with a WorldCall ID to bring someone in.</p><div class="invite-row"><input id="dial" inputmode="numeric" placeholder="Enter an 8-digit WorldCall ID"><button id="call" class="primary">Start meeting ↗</button></div></div>
 <div id="localVideoTile" class="local-video-tile hidden"><span>YOU</span><video id="localVideo" autoplay playsinline muted></video></div><div id="screenSharePanel" class="screen-share hidden"><div class="screen-share-head"><div class="screen-share-title">SCREEN SHARED WITH YOU</div><button id="remoteFullscreen" class="secondary screen-fullscreen">Fullscreen ⛶</button></div><video id="remoteVideo" autoplay playsinline></video></div><div id="remotePointer" class="remote-pointer hidden" aria-hidden="true">✦</div><div class="stage-caption">WORLDCall · A SPACE TO CONNECT</div></div>
 <div class="room-controls"><button id="mute" class="control-btn" disabled><span>♩</span><small>Mute</small></button><button id="toggleVideo" class="control-btn" disabled><span>◉</span><small>Turn on video</small></button><button id="shareScreen" class="control-btn" disabled><span>▣</span><small>Share screen / camera</small></button><button id="react" class="control-btn" disabled><span>✧</span><small>React</small></button><button id="toggleBoard" class="control-btn" disabled><span>✎</span><small>WorldBoard</small></button><button id="raiseHand" class="control-btn" disabled><span>✋</span><small>Raise hand</small></button><button id="createPoll" class="control-btn" disabled><span>▤</span><small>Quick poll</small></button><button id="focusTimer" class="control-btn" disabled><span>◷</span><small>Focus timer</small></button><button id="hangup" class="end-btn" disabled>End meeting</button></div>
+
+<section id="performancePanel" class="performance-panel" aria-label="Live meeting and device performance">
+  <div class="perf-heading">
+    <div><div class="eyebrow">WORLDCALL DIAGNOSTICS</div><h2>Live performance</h2><p>Real-time connection, media and browser readings.</p></div>
+    <span id="perfConnection" class="perf-connection"><i></i> Waiting for call</span>
+  </div>
+  <div class="perf-hardware">
+    <article class="perf-hardware-card"><small>CPU</small><strong id="cpuInfo">Detecting…</strong><span id="cpuLoadInfo">System load is not exposed by the browser</span></article>
+    <article class="perf-hardware-card"><small>MEMORY</small><strong id="ramInfo">Detecting…</strong><span>Browser-reported estimate, when available</span></article>
+    <article class="perf-hardware-card"><small>GPU ADAPTER</small><strong id="gpuInfo">Checking graphics…</strong><span id="gpuLoadInfo">GPU utilisation is not exposed by the browser</span></article>
+  </div>
+  <div class="perf-metrics">
+    <article class="perf-metric"><span>ROUND-TRIP PING</span><strong id="pingMetric">— ms</strong><small id="pingQuality">Waiting for connection</small></article>
+    <article class="perf-metric"><span>JITTER</span><strong id="jitterMetric">— ms</strong><small>Incoming media variation</small></article>
+    <article class="perf-metric"><span>PACKET LOSS</span><strong id="lossMetric">— %</strong><small>Reported incoming packets</small></article>
+    <article class="perf-metric"><span>DOWNLOAD</span><strong id="downloadMetric">— Mbps</strong><small>Incoming media bitrate</small></article>
+    <article class="perf-metric"><span>UPLOAD</span><strong id="uploadMetric">— Mbps</strong><small>Outgoing media bitrate</small></article>
+    <article class="perf-metric"><span>VIDEO FPS</span><strong id="videoFpsMetric">— / —</strong><small>Receive / send frames per second</small></article>
+    <article class="perf-metric"><span>VIDEO RESOLUTION</span><strong id="resolutionMetric">—</strong><small>Receive / send stream</small></article>
+    <article class="perf-metric"><span>APP RENDER FPS</span><strong id="uiFpsMetric">— FPS</strong><small>This tab's animation smoothness</small></article>
+  </div>
+  <div class="perf-charts">
+    <article class="perf-chart-card"><div><b>Network latency</b><small>Ping · milliseconds</small></div><canvas id="pingChart" aria-label="Live network latency graph"></canvas></article>
+    <article class="perf-chart-card"><div><b>Media throughput</b><small>Upload + download · Mbps</small></div><canvas id="bandwidthChart" aria-label="Live media bandwidth graph"></canvas></article>
+    <article class="perf-chart-card"><div><b>Video frame rate</b><small>Receive / send · FPS</small></div><canvas id="fpsChart" aria-label="Live video frame rate graph"></canvas></article>
+  </div>
+  <p id="perfNote" class="perf-note">Connection statistics appear when a meeting is connected. System-wide CPU and GPU percentages require a desktop companion app; this browser view will not invent them.</p>
+</section>
+
 <section id="roomPersonalise" class="room-personalise" aria-label="Meeting room settings">
 <div class="personalise-head"><div><b>✦ Make this room yours</b><small>Personal room settings · saved on this device</small></div><button id="copyInvite" class="secondary">Copy invite link ↗</button></div>
 <div class="personalise-grid">
@@ -36,7 +65,7 @@
 <label>Stage background<select id="stageBackground"><option value="default">Deep space</option><option value="dawn">Soft dawn</option><option value="ocean">Ocean glow</option><option value="citrus">Citrus dusk</option></select></label>
 <label class="status-setting">Your status<input id="personalStatus" maxlength="60" placeholder="e.g. Studying · available after 5"></label>
 </div>
-<div class="device-settings"><label>Camera<select id="cameraInput"><option value="">Default camera</option></select></label><label>Microphone<select id="audioInput"><option value="">Default microphone</option></select></label><button id="refreshDevices" class="secondary">Refresh devices</button><label class="sound-setting"><input id="soundToggle" type="checkbox" checked> Interface sounds</label></div>
+<div class="device-settings"><label>Camera<select id="cameraInput"><option value="">Default camera</option></select></label><label>Microphone<select id="audioInput"><option value="">Default microphone</option></select></label><label>Speaker<select id="audioOutput"><option value="">Default output</option></select></label><button id="refreshDevices" class="secondary">Refresh devices</button><label class="sound-setting"><input id="soundToggle" type="checkbox" checked> Interface sounds</label></div>
  <div class="personalise-actions"><button id="saveStatus" class="secondary">Save status</button><button id="focusMode" class="secondary" aria-pressed="false">◎ Focus mode: off</button><button id="rejoinLast" class="secondary" disabled>↻ Rejoin last person</button><label class="low-data-setting"><input id="lowDataMode" type="checkbox"> Low-data preference</label></div>
 <p id="personaliseMessage" class="personalise-message" aria-live="polite">Choose a look and set your status.</p></section>
 <div id="controlPanel" class="control-panel hidden" role="region" aria-label="Screen access request and approval" aria-live="polite">
@@ -55,6 +84,6 @@
 <footer class="page-footer">WorldCall prototype · Built for better conversations</footer>
 </main>
 <audio id="remoteAudio" autoplay></audio>
-<script src="/socket.io/socket.io.js"></script><script src="/app.js?v=22"></script>
+<script src="/socket.io/socket.io.js"></script><script src="/app.js?v=23"></script>
 <script>if("serviceWorker"in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/service-worker.js").catch(console.error));}</script>
 </body></html>
