@@ -294,7 +294,7 @@ $("profileSettingsForm").onsubmit=event=>{
   if(!result?.ok){$("profileSaveStatus").textContent=result?.error||"Your profile could not be saved.";return;}
   me=result.user;applyProfileTheme(me.theme);renderProfileAvatar();
   if(profileSetupActive){enterAuthenticatedWorkspace();setState("Your WorldCall profile is ready.");}
-  else{$("profileSaveStatus").textContent="Profile saved successfully.";$("welcome").textContent=me.name;renderProfileAvatar();}
+  else{$("profileSaveStatus").textContent="Profile saved successfully.";$("welcome").textContent=me.name;$("profileUsernameLabel").textContent="@"+me.username;renderProfileAvatar();}
  });
 };
 function enterAuthenticatedWorkspace(){
@@ -304,6 +304,7 @@ function enterAuthenticatedWorkspace(){
  const profilePage=document.querySelector('.wc-category-page[data-category="profile"]');
  const profileForm=$("profileSettingsForm");
  if(profilePage&&profileForm&&profileForm.parentElement!==profilePage)profilePage.append(profileForm);
+ $("saveProfile").textContent="Save profile changes";
  $("app").classList.remove("hidden");
  loadContacts();
  loadFriendNicknames();
@@ -312,6 +313,7 @@ function enterAuthenticatedWorkspace(){
  loadSpaces();
  loadPlayTogether();
  $("welcome").textContent=me.name;
+ $("profileUsernameLabel").textContent="@"+(me.username||("player_"+me.number));
  $("myNumber").textContent=me.number;
  applyProfileTheme(me.theme);
  renderProfileAvatar();
@@ -327,6 +329,7 @@ function finishAuthentication(user,password){
  authPassword=password;
  pendingSignupEmail="";
  pendingSignupPassword="";
+ friendNicknames={};
  if(user.profileComplete!==true){showProfileSetup();return;}
  enterAuthenticatedWorkspace();
 }
@@ -2211,6 +2214,8 @@ socket.on("play-party-poll-updated",m=>{if(m?.partyId)loadPlayTogether();});
  function setWorld(key){
   if(peer&&meetingLockedWorkspace&&key!==meetingLockedWorkspace){setState("You are in a meeting. End the meeting before switching workspaces.");return;}
   if(key==="personal"&&messageLayout.parentElement!==messages)messages.append(messageLayout);
+  const currentGamePage=gameContent.querySelector(".wc-game-page:not([hidden])")?.dataset.gameCategory;
+  if(key==="gaming"&&currentGamePage==="chats"&&messageLayout.parentElement!==gameChats)gameChats.append(messageLayout);
   [personal,organisation,gaming].forEach(node=>node.hidden=node.dataset.worldView!==key);
   tabs.querySelectorAll("[data-world]").forEach(button=>button.setAttribute("aria-selected",String(button.dataset.world===key)));
   try{localStorage.setItem("worldcall_active_workspace",key);}catch(e){}
