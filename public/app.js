@@ -1757,6 +1757,29 @@ function renderPlayParties(parties){
   const game=document.createElement("p");game.textContent=p.game+" · "+p.platform;
   const roster=document.createElement("div");roster.className="play-party-roster";(p.members||[]).forEach(m=>{const chip=document.createElement("span");chip.textContent=m.name+(m.role==="owner"?" · host":"");roster.append(chip);});
   const code=document.createElement("div");code.className="play-party-code";const label=document.createElement("span");label.textContent="INVITE CODE";const value=document.createElement("b");value.textContent=p.inviteCode;const copy=document.createElement("button");copy.type="button";copy.className="space-manage-button";copy.textContent="Copy";copy.onclick=()=>navigator.clipboard?.writeText(p.inviteCode).then(()=>setState("Party code copied."),()=>setState("Browser blocked clipboard access."));code.append(label,value,copy);card.append(top,game,roster,code);
+  const events=document.createElement("div");events.className="play-party-events";
+  const eventsHead=document.createElement("div");eventsHead.className="play-events-heading";const eventsLabel=document.createElement("b");eventsLabel.textContent="UPCOMING SESSIONS";const eventsCount=document.createElement("small");eventsCount.textContent=String((p.events||[]).length);eventsHead.append(eventsLabel,eventsCount);events.append(eventsHead);
+  (p.events||[]).forEach(ev=>{
+   const eventCard=document.createElement("div");eventCard.className="play-event-card";
+   const eventTop=document.createElement("div");eventTop.className="play-event-top";const eventName=document.createElement("b");eventName.textContent=ev.title;const eventDate=document.createElement("small");eventDate.textContent=new Intl.DateTimeFormat(undefined,{dateStyle:"medium",timeStyle:"short"}).format(new Date(ev.startsAt));eventTop.append(eventName,eventDate);
+   const attendance=document.createElement("small");attendance.className="play-event-attendance";attendance.textContent="Going "+ev.goingCount+" · Maybe "+ev.maybeCount;
+   const responses=document.createElement("div");responses.className="play-event-responses";
+   [["going","Going"],["maybe","Maybe"],["not_going","Can't go"]].forEach(([value,label])=>{const btn=document.createElement("button");btn.type="button";btn.className=ev.myResponse===value?"primary":"secondary";btn.textContent=label;btn.onclick=()=>{btn.disabled=true;socket.timeout(10000).emit("respond-game-party-event",{eventId:ev.id,response:value},(err,result)=>{btn.disabled=false;if(err||!result?.ok)return setState(result?.error||"RSVP could not be saved.");loadPlayTogether();});};responses.append(btn);});
+   eventCard.append(eventTop,attendance,responses);
+   if(p.owner===me?.number){const cancel=document.createElement("button");cancel.type="button";cancel.className="play-event-cancel";cancel.textContent="Cancel session";cancel.onclick=()=>{if(!confirm("Cancel this scheduled session?"))return;cancel.disabled=true;socket.timeout(10000).emit("cancel-game-party-event",{eventId:ev.id},(err,result)=>{cancel.disabled=false;if(err||!result?.ok)return setState(result?.error||"Session could not be cancelled.");loadPlayTogether();setState("Session cancelled.");});};eventCard.append(cancel);}
+   events.append(eventCard);
+  });
+  if(p.owner===me?.number){
+   const schedule=document.createElement("button");schedule.type="button";schedule.className="play-schedule-button";schedule.textContent="＋ Schedule a session";
+   const form=document.createElement("form");form.className="play-event-form hidden";
+   const titleInput=document.createElement("input");titleInput.maxLength=60;titleInput.placeholder="Session title (e.g. Friday ranked)";
+   const timeInput=document.createElement("input");timeInput.type="datetime-local";timeInput.setAttribute("aria-label","Session date and time");
+   const submit=document.createElement("button");submit.type="submit";submit.className="primary";submit.textContent="Create session";
+   form.append(titleInput,timeInput,submit);schedule.onclick=()=>{form.classList.toggle("hidden");if(!form.classList.contains("hidden"))titleInput.focus();};
+   form.onsubmit=e=>{e.preventDefault();const title=titleInput.value.trim(),startsAt=timeInput.value?new Date(timeInput.value).toISOString():"";if(title.length<3||!startsAt)return setState("Enter a title and choose a date and time.");submit.disabled=true;socket.timeout(10000).emit("create-game-party-event",{partyId:p.id,title,startsAt},(err,result)=>{submit.disabled=false;if(err||!result?.ok)return setState(result?.error||"Session could not be scheduled.");setState("Gaming session scheduled.");loadPlayTogether();});};
+   events.append(schedule,form);
+  }
+  card.append(events);
   const chat=document.createElement("div");chat.className="play-party-chat";const chatTitle=document.createElement("b");chatTitle.textContent="PARTY CHAT";const history=document.createElement("div");history.className="play-party-chat-history";
   (p.messages||[]).forEach(m=>{const line=document.createElement("p");const who=document.createElement("b");who.textContent=m.sender===me?.number?"You":m.name;const body=document.createElement("span");body.textContent=m.body;line.append(who,body);history.append(line);});
   const form=document.createElement("form");form.className="play-party-chat-form";const input=document.createElement("input");input.maxLength=500;input.placeholder="Message your party…";input.setAttribute("aria-label","Party chat message");const send=document.createElement("button");send.type="submit";send.textContent="Send";form.append(input,send);form.onsubmit=e=>{e.preventDefault();const body=input.value.trim();if(!body)return;send.disabled=true;socket.timeout(10000).emit("send-game-party-message",{partyId:p.id,body},(err,r)=>{send.disabled=false;if(err||!r?.ok)return setState(r?.error||"Could not send party message.");input.value="";});};chat.append(chatTitle,history,form);card.append(chat);
@@ -1775,3 +1798,4 @@ $("joinGameParty").onclick=()=>{const inviteCode=$("joinGamePartyCode").value.tr
 socket.on("play-party-updated",()=>loadPlayTogether());
 socket.on("play-party-invited",()=>{setState("You received a WorldCall gaming party invitation.");loadPlayTogether();});
 socket.on("play-party-message",m=>{if(m?.partyId)loadPlayTogether();});
+socket.on("play-party-event-updated",m=>{if(m?.partyId)loadPlayTogether();});
