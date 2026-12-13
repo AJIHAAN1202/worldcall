@@ -275,3 +275,11 @@ button:focus-visible,a:focus-visible{outline:2px solid #c6ed69;outline-offset:3p
  .meeting-live-layout.presenting .video-placeholder b{font-size:9px}
  .local-share-preview{width:32%;right:12px;top:12px}
 }
+
+/* WorldCall install control */
+.install-app-button{display:inline-flex;align-items:center;gap:7px;padding:9px 12px;border:1px solid #596b39;border-radius:10px;background:#c6ed69;color:#11150c;font:800 10px 'DM Sans',sans-serif;cursor:pointer;white-space:nowrap}
+.install-app-button span{font-size:15px;line-height:10px}
+.install-app-button[hidden]{display:none!important}
+.install-app-button[aria-disabled="true"]{opacity:.65;cursor:wait}
+.install-status{max-width:190px;color:#b7c19f;font-size:9px;line-height:1.35}
+@media(max-width:600px){.install-app-button{padding:8px 9px;font-size:9px}.install-status{display:none}}
