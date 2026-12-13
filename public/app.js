@@ -1,4 +1,7 @@
 const socket=io();
+const maintenanceScreen=document.getElementById("wcMaintenanceScreen");
+socket.on("maintenance:locked",()=>{maintenanceScreen?.classList.remove("hidden");document.body.style.overflow="hidden";});
+socket.on("maintenance:status",data=>{if(data?.enabled===false){maintenanceScreen?.classList.add("hidden");document.body.style.overflow="";}});
 const $=id=>document.getElementById(id);
 let mode="register",me=null,authPassword=null,peer=null,peerName=null,selectedChatId=null,selectedChatType="direct",selectedGroupId=null,selectedGroupName="",selectedSpaceId=null,selectedChannelId=null,selectedChannelName="",currentSpaceRole="member",replyingToMessage=null,editingMessageId=null,typingStopTimer=null,remoteTypingTimer=null,lastTypingSentAt=0,pendingReadMessageIds=new Set(),pc=null,localStream=null,cameraStream=null,screenStream=null,screenSender=null,incoming=null,muted=false,videoEnabled=false,pendingCandidates=[];
 let accessPanelOpen=false;
@@ -3080,12 +3083,29 @@ socket.on("play-party-poll-updated",m=>{if(m?.partyId)loadPlayTogether();});
   const close=()=>owner.classList.add("hidden");
   $("wcOwnerClose").addEventListener("click",close);owner.addEventListener("click",e=>{if(e.target===owner)close();});
   const stats=$("wcOwnerStats"),services=$("wcOwnerServices"),users=$("wcOwnerUsers"),search=$("wcOwnerSearch");
+  const maintenanceButton=$("wcMaintenanceToggle"),maintenanceDescription=$("wcMaintenanceDescription");
+  const renderMaintenance=enabled=>{
+   maintenanceButton.textContent=enabled?"Disable maintenance":"Enable maintenance";
+   maintenanceDescription.textContent=enabled?"Customers are blocked. Your developer account remains available.":"Customer access is currently enabled.";
+   maintenanceButton.dataset.enabled=enabled?"true":"false";
+   maintenanceButton.style.borderColor=enabled?"#8ed5b2":"#d99a69";
+   maintenanceButton.style.background=enabled?"#244b3b":"#563b32";
+  };
+  maintenanceButton.addEventListener("click",()=>{
+   const next=maintenanceButton.dataset.enabled!=="true";
+   maintenanceButton.disabled=true;maintenanceButton.textContent="Updating…";
+   socket.timeout(15000).emit("owner:maintenance",{enabled:next},(err,data)=>{
+    maintenanceButton.disabled=false;
+    if(err||!data?.ok){maintenanceDescription.textContent=data?.error||"Could not update maintenance mode.";maintenanceButton.textContent=next?"Enable maintenance":"Disable maintenance";return;}
+    renderMaintenance(data.enabled);
+   });
+  });
   const loadOverview=()=>{
    socket.timeout(12000).emit("owner:overview",{},(err,data)=>{
     if(err||!data?.ok){services.textContent=data?.error||"Owner console could not connect.";return;}
     const s=data.stats;stats.innerHTML="";
     [["ACCOUNTS",s.accounts],["ONLINE",s.online],["NEW THIS WEEK",s.newThisWeek]].forEach(([label,value])=>{const card=document.createElement("article"),small=document.createElement("small"),b=document.createElement("b");small.textContent=label;b.textContent=value;card.append(small,b);stats.append(card);});
-    services.textContent="Services · Database: "+data.environment.database+" · AI key: "+(data.environment.ai?"configured":"missing")+" · Email: "+(data.environment.email?"configured":"missing")+" · Voice: "+(data.environment.voice?"configured":"not configured");
+    renderMaintenance(data.environment.maintenance===true);\n    services.textContent="Services · Database: "+data.environment.database+" · AI key: "+(data.environment.ai?"configured":"missing")+" · Email: "+(data.environment.email?"configured":"missing")+" · Voice: "+(data.environment.voice?"configured":"not configured");
    });
   };
   const loadUsers=()=>{
