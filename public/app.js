@@ -2,6 +2,7 @@ const socket=io();
 const $=id=>document.getElementById(id);
 let mode="register",me=null,authPassword=null,peer=null,peerName=null,selectedChatId=null,selectedChatType="direct",selectedGroupId=null,selectedGroupName="",selectedSpaceId=null,selectedChannelId=null,selectedChannelName="",currentSpaceRole="member",replyingToMessage=null,editingMessageId=null,typingStopTimer=null,remoteTypingTimer=null,lastTypingSentAt=0,pendingReadMessageIds=new Set(),pc=null,localStream=null,cameraStream=null,screenStream=null,screenSender=null,incoming=null,muted=false,videoEnabled=false,pendingCandidates=[];
 let accessPanelOpen=false;
+let pendingAvatarData=null,profileSetupActive=false,friendNicknames={};
 let meetingLockedWorkspace=null,meetingLockedCategory=null;
 /* Incoming calls open on a visible meeting page before navigation is locked. */
 function focusMeetingWorkspace(){
@@ -211,26 +212,127 @@ $("backFromOrganisation").onclick=returnToAccountChoices;
 $("backToAccountChoices").onclick=returnToAccountChoices;
 document.querySelectorAll(".tab").forEach(button=>button.onclick=()=>showAuthMode(button.dataset.mode));
 
-function finishAuthentication(user,password){
- me=user;
- authPassword=password;
- pendingSignupEmail="";
- pendingSignupPassword="";
+function applyProfileTheme(theme){
+ const selected=["aurora","violet","cyber","emerald"].includes(theme)?theme:"aurora";
+ document.body.dataset.appTheme=selected;
+ if($("profileTheme"))$("profileTheme").value=selected;
+}
+function setAvatarElement(node,data,name){
+ if(!node)return;
+ node.style.backgroundImage=data?'url("'+data+'")':"";
+ node.style.backgroundSize=data?"cover":"";
+ node.style.backgroundPosition=data?"center":"";
+ node.style.backgroundRepeat=data?"no-repeat":"";
+ node.textContent=data?"":String(name||"W").trim().slice(0,1).toUpperCase();
+ node.setAttribute("aria-label",data?"Profile photo":"Profile initial "+String(name||"W"));
+}
+function renderProfileAvatar(){
+ setAvatarElement($("profileAvatarPreview"),pendingAvatarData,$("profileDisplayName")?.value||me?.name||"W");
+ const sidebarAvatar=document.querySelector(".profile-row .avatar-me");
+ setAvatarElement(sidebarAvatar,me?.avatarData||pendingAvatarData,$("welcome")?.textContent||me?.name||"W");
+}
+function showProfileSetup(){
+ profileSetupActive=true;
+ const card=$("profileSetup")?.querySelector(".profile-setup-card");
+ const form=$("profileSettingsForm");
+ if(card&&form&&form.parentElement!==card)card.append(form);
  $("auth").classList.add("hidden");
+ $("app").classList.add("hidden");
+ $("profileSetup").classList.remove("hidden");
+ $("profileSetupAccount").textContent="YOUR WORLDCALL ID · "+me.number;
+ $("profileDisplayName").value=me.name||"";
+ $("profileUsername").value=(me.username||("player_"+me.number)).toLowerCase();
+ $("profileTheme").value=me.theme||"aurora";
+ pendingAvatarData=me.avatarData||null;
+ $("profileSaveStatus").textContent="Your username is unique. Your WorldCall ID will stay the same.";
+ $("saveProfile").textContent="Save profile & enter WorldCall ↗";
+ applyProfileTheme(me.theme);
+ renderProfileAvatar();
+}
+function fileToAvatarData(file){
+ return new Promise((resolve,reject)=>{
+  if(!file||!["image/jpeg","image/png","image/webp"].includes(file.type))return reject(new Error("Choose a JPG, PNG or WebP image."));
+  if(file.size>8*1024*1024)return reject(new Error("Choose an image smaller than 8 MB."));
+  const url=URL.createObjectURL(file),image=new Image();
+  image.onload=()=>{
+   try{
+    const canvas=document.createElement("canvas"),size=256;
+    canvas.width=size;canvas.height=size;
+    const scale=Math.max(size/image.width,size/image.height);
+    const width=image.width*scale,height=image.height*scale;
+    const context=canvas.getContext("2d");
+    context.drawImage(image,(size-width)/2,(size-height)/2,width,height);
+    const data=canvas.toDataURL("image/jpeg",.82);
+    URL.revokeObjectURL(url);
+    if(data.length>380000)return reject(new Error("That photo is too detailed. Try a smaller image."));
+    resolve(data);
+   }catch(error){URL.revokeObjectURL(url);reject(error);}
+  };
+  image.onerror=()=>{URL.revokeObjectURL(url);reject(new Error("That image could not be opened."));};
+  image.src=url;
+ });
+}
+$("profileAvatarFile").addEventListener("change",async()=>{
+ const file=$("profileAvatarFile").files?.[0];if(!file)return;
+ $("profileSaveStatus").textContent="Preparing your profile photo…";
+ try{pendingAvatarData=await fileToAvatarData(file);renderProfileAvatar();$("profileSaveStatus").textContent="Photo ready. Save your profile to keep it.";}
+ catch(error){$("profileSaveStatus").textContent=error.message;$("profileAvatarFile").value="";}
+});
+$("clearProfileAvatar").onclick=()=>{pendingAvatarData=null;$("profileAvatarFile").value="";renderProfileAvatar();$("profileSaveStatus").textContent="Profile photo removed. Save your profile to confirm.";};
+$("profileDisplayName").addEventListener("input",renderProfileAvatar);
+$("profileUsername").addEventListener("input",()=>{$("profileUsername").value=$("profileUsername").value.toLowerCase().replace(/[^a-z0-9_]/g,"").slice(0,20);});
+$("profileTheme").addEventListener("change",()=>applyProfileTheme($("profileTheme").value));
+$("profileSettingsForm").onsubmit=event=>{
+ event.preventDefault();
+ const name=$("profileDisplayName").value.trim(),username=$("profileUsername").value.trim().toLowerCase(),theme=$("profileTheme").value;
+ if(name.length<2)return $("profileSaveStatus").textContent="Display name must have at least 2 characters.";
+ if(!/^[a-z0-9_]{3,20}$/.test(username))return $("profileSaveStatus").textContent="Username must be 3–20 characters using letters, numbers or underscores.";
+ $("saveProfile").disabled=true;$("saveProfile").textContent="Saving your profile…";$("profileSaveStatus").textContent="Saving securely to your WorldCall account…";
+ socket.timeout(15000).emit("save-profile",{name,username,avatarData:pendingAvatarData,theme},(error,result)=>{
+  $("saveProfile").disabled=false;$("saveProfile").textContent=profileSetupActive?"Save profile & enter WorldCall ↗":"Save profile changes";
+  if(error){$("profileSaveStatus").textContent="WorldCall did not respond. Try again.";return;}
+  if(!result?.ok){$("profileSaveStatus").textContent=result?.error||"Your profile could not be saved.";return;}
+  me=result.user;applyProfileTheme(me.theme);renderProfileAvatar();
+  if(profileSetupActive){enterAuthenticatedWorkspace();setState("Your WorldCall profile is ready.");}
+  else{$("profileSaveStatus").textContent="Profile saved successfully.";$("welcome").textContent=me.name;$("profileUsernameLabel").textContent="@"+me.username;renderProfileAvatar();}
+ });
+};
+function enterAuthenticatedWorkspace(){
+ profileSetupActive=false;
+ $("profileSetup").classList.add("hidden");
+ $("auth").classList.add("hidden");
+ const profilePage=document.querySelector('.wc-category-page[data-category="profile"]');
+ const profileForm=$("profileSettingsForm");
+ if(profilePage&&profileForm&&profileForm.parentElement!==profilePage)profilePage.append(profileForm);
+ $("saveProfile").textContent="Save profile changes";
  $("app").classList.remove("hidden");
  loadContacts();
+ loadFriendNicknames();
  loadConversations();
  loadGroups();
  loadSpaces();
  loadPlayTogether();
- $("welcome").textContent="Welcome, "+me.name;
+ $("welcome").textContent=me.name;
+ $("profileUsernameLabel").textContent="@"+(me.username||("player_"+me.number));
  $("myNumber").textContent=me.number;
+ applyProfileTheme(me.theme);
+ renderProfileAvatar();
  applyRoomPreferences();
  const invited=new URLSearchParams(location.search).get("friend");
  if(/^\d{8}$/.test(invited||"")&&invited!==me.number){
   $("dial").value=invited;
   setState("Invite link opened. Start a meeting when ready.");
  }
+}
+function finishAuthentication(user,password){
+ me=user;
+ authPassword=password;
+ pendingSignupEmail="";
+ pendingSignupPassword="";
+ friendNicknames={};
+ pendingAvatarData=user.avatarData||null;
+ if(user.profileComplete!==true){showProfileSetup();return;}
+ enterAuthenticatedWorkspace();
 }
 
 $("signupForm").onsubmit=event=>{
@@ -273,8 +375,7 @@ $("verifyForm").onsubmit=event=>{
   if(error)return showAuthMessage("WorldCall did not respond. Try again.");
   if(!result?.ok)return showAuthMessage(result?.error||"Email verification failed.");
   finishAuthentication(result.user,pendingSignupPassword);
-  setState("Email verified. Your permanent WorldCall ID is ready.");
-  alert("Your WorldCall account is ready! Your new WorldCall ID is "+result.user.number+". Save this ID so friends can call you.");
+  if(result.user.profileComplete===true)setState("Email verified. Your permanent WorldCall ID is ready.");
  });
 };
 $("resendCode").onclick=()=>{
@@ -343,7 +444,7 @@ async function startCall(to){
   socket.timeout(10000).emit("call-user",{to},async(err,r)=>{
    if(err){$("call").disabled=false;return setState("WorldCall server did not respond. Refresh and try again.");}
    if(!r?.ok){$("call").disabled=false;return setState(r?.error||"Could not start the meeting.");}
-   prepareChatSwitch(to);peer=to;updateMeetingWorkspaceLock(true);peerName=r.to?.name||"Participant";selectedChatId=to;$("chatTitle").textContent=peerName;localStorage.setItem("worldcall_last_peer",to);updateParticipantTiles();loadChatHistory(peer);
+   prepareChatSwitch(to);peer=to;updateMeetingWorkspaceLock(true);peerName=r.to?.name||"Participant";selectedChatId=to;$("chatTitle").textContent=friendDisplayName(to,peerName);localStorage.setItem("worldcall_last_peer",to);updateParticipantTiles();loadChatHistory(peer);
    try{
     setState("Allow microphone access to start the meeting…");
     localStream=await getMic();createPeer(localStream);updateControlUI();
@@ -361,13 +462,13 @@ socket.on("incoming-call",async({from})=>{
  if(peer||incoming){socket.emit("hangup",{to:from.number});return;}
  incoming=from;
  if(!confirm("Incoming WorldCall from "+from.name+" ("+from.number+"). Accept?")){socket.emit("hangup",{to:from.number});incoming=null;setState("Call declined.");return;}
- focusMeetingWorkspace();prepareChatSwitch(from.number);peer=from.number;updateMeetingWorkspaceLock(true);peerName=from.name||"Participant";selectedChatId=peer;$("chatTitle").textContent=peerName;updateParticipantTiles();loadChatHistory(peer);
+ focusMeetingWorkspace();prepareChatSwitch(from.number);peer=from.number;updateMeetingWorkspaceLock(true);peerName=from.name||"Participant";selectedChatId=peer;$("chatTitle").textContent=friendDisplayName(peer,peerName);updateParticipantTiles();loadChatHistory(peer);
  try{localStream=await getMic();createPeer(localStream);updateControlUI();setState("Joining call…");}
  catch(e){setState("Microphone permission is needed: "+e.message);cleanup();}
  incoming=null;
 });
 socket.on("signal",async({from,data})=>{
- if(!peer){focusMeetingWorkspace();prepareChatSwitch(from);peer=from;updateMeetingWorkspaceLock(true);peerName="Participant";selectedChatId=peer;$("chatTitle").textContent=peerName;updateParticipantTiles();loadChatHistory(peer);}if(peer!==from)return;
+ if(!peer){focusMeetingWorkspace();prepareChatSwitch(from);peer=from;updateMeetingWorkspaceLock(true);peerName="Participant";selectedChatId=peer;$("chatTitle").textContent=friendDisplayName(peer,peerName);updateParticipantTiles();loadChatHistory(peer);}if(peer!==from)return;
  try{
   if(data.description){
    if(!pc){localStream=await getMic();createPeer(localStream);updateControlUI();}
@@ -574,21 +675,56 @@ $("mute").onclick=()=>{muted=!muted;localStream?.getAudioTracks().forEach(t=>t.e
 
 const contactKey=()=>me?"worldcall_contacts_"+me.number:"worldcall_contacts";
 let contacts=[];
+function friendDisplayName(number,fallback){return friendNicknames[String(number)]||fallback||String(number);}
+function loadFriendNicknames(){
+ if(!me)return;
+ socket.timeout(10000).emit("load-friend-nicknames",{},(error,result)=>{
+  if(error||!result?.ok)return;
+  friendNicknames={};
+  (result.nicknames||[]).forEach(item=>{if(item?.number&&item.nickname)friendNicknames[String(item.number)]=String(item.nickname);});
+  renderContacts();if(window.wcConversationItems)renderConversations(window.wcConversationItems);
+  if(selectedChatType==="direct"&&selectedChatId)$("chatTitle").textContent=friendDisplayName(selectedChatId,peerName||selectedChatId);
+ });
+}
+function updateRenameFriendButton(){
+ const button=$("renameFriend");if(!button)return;
+ const show=selectedChatType==="direct"&&String(selectedChatId||"").length===8;
+ button.classList.toggle("hidden",!show);
+}
+$("renameFriend")?.addEventListener("click",()=>{
+ if(selectedChatType!=="direct"||!selectedChatId)return;
+ const id=selectedChatId,current=friendNicknames[id]||"";
+ const nickname=window.prompt("Set a nickname for this friend. Leave it empty to clear the nickname.",current);
+ if(nickname===null)return;
+ if(nickname.trim().length>30){setState("Nicknames can be up to 30 characters.");return;}
+ $("renameFriend").disabled=true;
+ socket.timeout(10000).emit("set-friend-nickname",{number:id,nickname},(error,result)=>{
+  $("renameFriend").disabled=false;
+  if(error||!result?.ok){setState(result?.error||"Could not save that nickname.");return;}
+  if(result.nickname)friendNicknames[id]=result.nickname;else delete friendNicknames[id];
+  renderContacts();if(window.wcConversationItems)renderConversations(window.wcConversationItems);
+  $("chatTitle").textContent=friendDisplayName(id,peerName||id);
+  setState(result.nickname?"Nickname saved across Personal and Gaming.":"Nickname removed.");
+ });
+});
 function renderContacts(){
  const root=$("contactList");root.replaceChildren();
  if(!contacts.length){const p=document.createElement("p");p.className="empty-note";p.textContent="No friends added yet. Enter a WorldCall ID above.";root.append(p);return;}
  contacts.forEach(item=>{
   const id=typeof item==="string"?item:item.number;
   const name=typeof item==="string"?id:(item.name||id);
+   const displayName=friendDisplayName(id,name);
   const row=document.createElement("div");row.className="contact-item";
-  const label=document.createElement("span");label.textContent="◉  "+name+(name!==id?" · "+id:"");
+  const label=document.createElement("span");label.textContent="◉  "+displayName+(displayName!==id?" · "+id:"");
   const call=document.createElement("button");call.textContent="Call";call.title="Call this friend";
   call.onclick=()=>{$("dial").value=id;startCall(id);};
   const chat=document.createElement("button");chat.textContent="Chat";chat.title="Open personal chat";
-  chat.onclick=()=>openDirectChat(id,name);
+  chat.onclick=()=>openDirectChat(id,displayName);
+   const rename=document.createElement("button");rename.textContent="✎";rename.title="Set friend nickname";rename.setAttribute("aria-label","Set nickname for "+displayName);
+   rename.onclick=()=>{openDirectChat(id,displayName);$("renameFriend")?.click();};
   const del=document.createElement("button");del.textContent="×";del.title="Remove friend";
   del.onclick=()=>{contacts=contacts.filter(x=>(typeof x==="string"?x:x.number)!==id);localStorage.setItem(contactKey(),JSON.stringify(contacts));renderContacts();};
-  row.append(label,chat,call,del);root.append(row);
+  row.append(label,chat,call,rename,del);root.append(row);
  });
 }
 function loadContacts(){try{contacts=JSON.parse(localStorage.getItem(contactKey())||"[]");if(!Array.isArray(contacts))contacts=[];}catch(e){contacts=[];}renderContacts();}
@@ -619,18 +755,20 @@ $("saveContact").onclick=addFriend;
 $("addContact").onclick=()=>{$("contactId").focus();$("contactId").scrollIntoView({behavior:"smooth",block:"center"});setState("Enter your friend's 8-digit WorldCall ID, then press Add.");};
 $("contactId").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();addFriend();}});
 function renderConversations(items){
+ window.wcConversationItems=items||[];
  const root=$("conversationList");root.replaceChildren();
  if(!items?.length){const p=document.createElement("p");p.className="empty-note";p.textContent="No messages yet. Add a contact and start a chat.";root.append(p);return;}
  items.forEach(item=>{
   const button=document.createElement("button");button.type="button";
   button.className="conversation-item"+(selectedChatId===item.number?" active":"");button.dataset.number=item.number;
-  const avatar=document.createElement("span");avatar.className="conversation-avatar";avatar.textContent=(item.name||"W").slice(0,1).toUpperCase();
+  const displayName=friendDisplayName(item.number,item.name||item.number);
+  const avatar=document.createElement("span");avatar.className="conversation-avatar";avatar.textContent=displayName.slice(0,1).toUpperCase();
   const copy=document.createElement("span");copy.className="conversation-copy";
-  const name=document.createElement("b");name.textContent=item.name||item.number;
+  const name=document.createElement("b");name.textContent=displayName;
   const preview=document.createElement("small");preview.textContent=item.lastMessage||"Start a conversation";
   const time=document.createElement("time");time.textContent=new Date(item.at).toLocaleDateString([], {month:"short",day:"numeric"});
   copy.append(name,preview);button.append(avatar,copy,time);
-  button.onclick=()=>openDirectChat(item.number,item.name);
+  button.onclick=()=>openDirectChat(item.number,displayName);
   root.append(button);
  });
 }
@@ -840,7 +978,7 @@ function openGroupChat(groupId,name,memberCount){
  const id=String(groupId||"");if(!/^[1-9]\d{0,17}$/.test(id))return;
  prepareChatSwitch(id);
  selectedChatType="group";selectedGroupId=id;selectedChatId=null;selectedGroupName=name||"Group chat";
- $("chatTitle").textContent=selectedGroupName;$("groupMeta").textContent=(Number(memberCount)||1)+" members";$("groupMeta").classList.remove("hidden");
+ $("chatTitle").textContent=selectedGroupName;updateRenameFriendButton();$("groupMeta").textContent=(Number(memberCount)||1)+" members";$("groupMeta").classList.remove("hidden");
  $("addGroupPeople").classList.remove("hidden");$("voiceNote").classList.add("hidden");
  $("chatFootText").textContent="Group messages are shared with every member.";
  $("groupAddPanel").classList.add("hidden");$("chatInput").placeholder="Message the group…";
@@ -937,7 +1075,7 @@ function appendGroupChatMessage(msg){
  bubble.append(author);
  if(msg.replyTo){
   const quote=document.createElement("div");quote.className="message-reply-quote";quote.dataset.replyToId=String(msg.replyTo.id||"");
-  const quoteLabel=document.createElement("b");quoteLabel.textContent="↪ "+(msg.replyTo.from===me?.number?"You":(msg.replyTo.name||"Reply"));
+  const quoteLabel=document.createElement("b");quoteLabel.textContent="↪ "+(msg.replyTo.from===me?.number?"You":friendDisplayName(msg.replyTo.from,msg.replyTo.name||"Reply"));
   const quoteText=document.createElement("span");quoteText.textContent=String(msg.replyTo.text||"").slice(0,180);
   quote.append(quoteLabel,quoteText);bubble.append(quote);
  }
@@ -1030,7 +1168,7 @@ function openDirectChat(number,name){
  $("groupMeta").classList.add("hidden");$("addGroupPeople").classList.add("hidden");$("voiceNote").classList.remove("hidden");
  $("chatFootText").textContent="Your latest 50 messages with this person are saved to your account.";
  $("chatInput").placeholder="Write a message…";selectedChatId=nextId;
- $("chatTitle").textContent=name||selectedChatId;
+ $("chatTitle").textContent=friendDisplayName(selectedChatId,name||selectedChatId);updateRenameFriendButton();
  loadChatHistory(selectedChatId);
  renderConversationsWindowSelection();
 }
@@ -1147,7 +1285,7 @@ function updateMessageReactions(messageId,reactions){
 function appendChatMessage(msg){
  const root=$("chatMessages");const empty=root.querySelector(".chat-empty");if(empty)empty.remove();
  const bubble=document.createElement("div");bubble.className="chat-bubble"+(msg.from===me?.number?" mine":"");
- const author=document.createElement("b");author.textContent=msg.from===me?.number?"You":(msg.name||"Guest");
+ const author=document.createElement("b");author.textContent=msg.from===me?.number?"You":friendDisplayName(msg.from,msg.name||"Guest");
  bubble.append(author);
  if(msg.id)bubble.dataset.messageId=String(msg.id);
  if(msg.replyTo){
@@ -1969,8 +2107,10 @@ socket.on("play-party-poll-updated",m=>{if(m?.partyId)loadPlayTogether();});
  const spaces=page("spaces","YOUR COMMUNITIES","Spaces","Channels, members and community invitations.");
  const toolsPage=page("tools","MEETING CONTROL CENTRE","Meeting tools","Connection diagnostics, room preferences and meeting utilities.");
  const aiPage=page("ai","WORLDCALL AI","AI Companion","A dedicated place for your AI assistant.");
- const categories=[meetings,messages,contacts,groups,spaces,toolsPage,aiPage];
- const navItems=[["Meetings","◉","meetings"],["Messages","✉","messages"],["Contacts","♡","contacts"],["Group chats","▤","groups"],["Spaces","◇","spaces"],["Meeting tools","⌘","tools"],["AI Companion","✧","ai"]];
+ const profilePage=page("profile","YOUR ACCOUNT","Profile & appearance","Update your profile photo, username, display name and WorldCall theme.");
+ const profileForm=byId("profileSettingsForm");if(profileForm)profilePage.append(profileForm);
+ const categories=[meetings,messages,contacts,groups,spaces,toolsPage,aiPage,profilePage];
+ const navItems=[["Meetings","◉","meetings"],["Messages","✉","messages"],["Contacts","♡","contacts"],["Group chats","▤","groups"],["Spaces","◇","spaces"],["Meeting tools","⌘","tools"],["AI Companion","✧","ai"],["My profile","♙","profile"]];
  navItems.forEach(([label,icon,key])=>menu.append(navButton(label,icon,key)));
  
  const messageLayout=el("div","wc-messages-layout");
@@ -2023,7 +2163,8 @@ socket.on("play-party-poll-updated",m=>{if(m?.partyId)loadPlayTogether();});
  const gameVoice=gamePage("voice","Voice & stream","Use WorldCall voice, video, screen sharing and meeting tools while you play.");
  const gameTimer=gamePage("timer","Gaming timer","Set a focus block, practice session or break timer.");
  const gameFx=gamePage("fx","VULCAN FX LAB","Choose a live ambient visual style for your gaming workspace.");
- [["Command center","⌂","overview"],["Voice & stream","◉","voice"],["Gaming timer","◷","timer"],["VULCAN FX","✧","fx"],["Gaming profile","♙","profile"],["Find players","⌕","discover"],["Invitations","✉","invites"],["Parties & sessions","◈","parties"],["Game library","▦","library"]].forEach(([label,icon,key])=>gameNav.append(navButton(label,icon,key)));
+ const gameChats=gamePage("chats","Personal chats","Your same WorldCall inbox, friends, chat history and nickname settings—available while Gaming is open.");
+ [["Command center","⌂","overview"],["Voice & stream","◉","voice"],["Personal chats","✉","chats"],["Gaming timer","◷","timer"],["VULCAN FX","✧","fx"],["Gaming profile","♙","profile"],["Find players","⌕","discover"],["Invitations","✉","invites"],["Parties & sessions","◈","parties"],["Game library","▦","library"]].forEach(([label,icon,key])=>gameNav.append(navButton(label,icon,key)));
 
  if(playRoot){
   const profileNode=pick(playRoot,".play-profile");
@@ -2048,7 +2189,7 @@ socket.on("play-party-poll-updated",m=>{if(m?.partyId)loadPlayTogether();});
   playRoot.append(gameProfile,gameDiscover,gameInvites,gameParties);
  }
  if(gameHub)gameLibrary.append(gameHub);
- [gameOverview,gameVoice,gameTimer,gameFx,gameProfile,gameDiscover,gameInvites,gameParties,gameLibrary].forEach(p=>gameContent.append(p));
+ [gameOverview,gameVoice,gameChats,gameTimer,gameFx,gameProfile,gameDiscover,gameInvites,gameParties,gameLibrary].forEach(p=>gameContent.append(p));
  gameLayout.append(gameNav,gameContent);
  const gameInner=el("div","gaming-world-inner");
  gameInner.append(gameHeading,gameLayout);
@@ -2058,18 +2199,24 @@ socket.on("play-party-poll-updated",m=>{if(m?.partyId)loadPlayTogether();});
 
  function setPersonalCategory(key){
   if(peer&&(meetingLockedWorkspace!=="personal"||key!==meetingLockedCategory)){setState("Your meeting is active. End it before opening another section.");return;}
+  if(key==="messages"&&messageLayout.parentElement!==messages)messages.append(messageLayout);
   categories.forEach(node=>node.hidden=node.dataset.category!==key);
   menu.querySelectorAll("[data-category]").forEach(button=>button.setAttribute("aria-current",String(button.dataset.category===key)?"page":"false"));
   try{localStorage.setItem("worldcall_personal_category",key);}catch(e){}
  }
  function setGameCategory(key){
   if(peer&&(meetingLockedWorkspace!=="gaming"||key!==meetingLockedCategory)){setState("Your meeting is active. End it before opening another section.");return;}
+  if(key==="chats")gameChats.append(messageLayout);
+  else if(messageLayout.parentElement!==messages)messages.append(messageLayout);
   gameContent.querySelectorAll(".wc-game-page").forEach(node=>node.hidden=node.dataset.gameCategory!==key);
   gameNav.querySelectorAll("[data-category]").forEach(button=>button.setAttribute("aria-current",String(button.dataset.category===key)?"page":"false"));
   try{localStorage.setItem("worldcall_gaming_category_v2",key);}catch(e){}
  }
  function setWorld(key){
   if(peer&&meetingLockedWorkspace&&key!==meetingLockedWorkspace){setState("You are in a meeting. End the meeting before switching workspaces.");return;}
+  if(key==="personal"&&messageLayout.parentElement!==messages)messages.append(messageLayout);
+  const currentGamePage=gameContent.querySelector(".wc-game-page:not([hidden])")?.dataset.gameCategory;
+  if(key==="gaming"&&currentGamePage==="chats"&&messageLayout.parentElement!==gameChats)gameChats.append(messageLayout);
   [personal,organisation,gaming].forEach(node=>node.hidden=node.dataset.worldView!==key);
   tabs.querySelectorAll("[data-world]").forEach(button=>button.setAttribute("aria-selected",String(button.dataset.world===key)));
   try{localStorage.setItem("worldcall_active_workspace",key);}catch(e){}
@@ -2081,11 +2228,13 @@ socket.on("play-party-poll-updated",m=>{if(m?.partyId)loadPlayTogether();});
 
  /* Selecting a person or group jumps straight to the message workspace. */
  document.addEventListener("click",event=>{
+  const conversation=event.target.closest("#conversationList .conversation-item");
+  if(conversation&&!gaming.hidden){setGameCategory("chats");return;}
   if(event.target.closest("#conversationList .conversation-item,#groupList .conversation-item,#contactList .contact-item"))setWorld("personal"),setPersonalCategory("messages");
  },true);
 
  let firstCategory="meetings",firstGameCategory="overview",firstWorld="personal";
- try{const a=localStorage.getItem("worldcall_personal_category");if(navItems.some(item=>item[2]===a))firstCategory=a;const b=localStorage.getItem("worldcall_gaming_category_v2");if(["overview","voice","timer","fx","profile","discover","invites","parties","library"].includes(b))firstGameCategory=b;const w=localStorage.getItem("worldcall_active_workspace");if(["personal","organisation","gaming"].includes(w))firstWorld=w;}catch(e){}
+ try{const a=localStorage.getItem("worldcall_personal_category");if(navItems.some(item=>item[2]===a))firstCategory=a;const b=localStorage.getItem("worldcall_gaming_category_v2");if(["overview","voice","chats","timer","fx","profile","discover","invites","parties","library"].includes(b))firstGameCategory=b;const w=localStorage.getItem("worldcall_active_workspace");if(["personal","organisation","gaming"].includes(w))firstWorld=w;}catch(e){}
  setPersonalCategory(firstCategory);
  setGameCategory(firstGameCategory);
  setWorld(firstWorld);

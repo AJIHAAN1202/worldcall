@@ -730,3 +730,63 @@ button:focus-visible,a:focus-visible{outline:2px solid #c6ed69;outline-offset:3p
 @media(prefers-reduced-motion:reduce){
  .wc-world-tab:disabled{transition:none}
 }
+
+
+/* Account profile setup, reusable profile settings and saved app themes. */
+.profile-setup{min-height:calc(100vh - 130px);display:grid;place-items:center;padding:24px 12px}
+.profile-setup-card{width:min(620px,100%);padding:clamp(22px,4vw,38px);border-color:#45516a;background:radial-gradient(ellipse at 90% 0%,#8b84ff20,transparent 42%),linear-gradient(145deg,#141e30f5,#101827f5)}
+.profile-setup-card h1{margin:10px 0 6px;font:850 clamp(26px,4vw,37px)/1.08 Manrope;letter-spacing:-1.4px}
+.profile-setup-copy{margin:0;color:#a3aec1;font-size:12px;line-height:1.7}
+.profile-account-id{display:inline-flex;margin:15px 0 5px;padding:7px 10px;border:1px solid #36445e;border-radius:8px;background:#0b1524;color:#9eacc4;font-size:9px;font-weight:800;letter-spacing:1px}
+.profile-setup-card form{margin-top:14px}
+.profile-avatar-row{display:flex;align-items:center;gap:17px;margin:17px 0 19px;padding:15px;border:1px solid #34435c;border-radius:14px;background:#0c1524}
+.profile-avatar-preview{width:86px;height:86px;flex:0 0 86px;display:grid;place-items:center;overflow:hidden;border:2px solid #8b8fff;border-radius:50%;background:linear-gradient(135deg,#9b8cff,#4f8bbf);color:#fff;font:850 32px Manrope;box-shadow:0 0 28px #898cff35;background-size:cover;background-position:center}
+.profile-photo-actions{min-width:0}
+.profile-photo-actions small{display:block;margin-top:7px;color:#7888a2;font-size:9px}
+.profile-photo-label{display:inline-flex;margin:0;padding:10px 13px;border:1px solid #5d6b91;border-radius:9px;background:#222e49;color:#e5eaff;font-size:10px;font-weight:800;cursor:pointer}
+.profile-photo-label:hover{background:#2e3d5e}
+.profile-clear-photo{margin-left:7px;padding:9px;border:0;background:transparent;color:#b0b8ca;font-size:9px;cursor:pointer}
+.profile-form-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.profile-form-grid label,.profile-setup-card>label{display:block;margin:10px 0 7px;color:#bec9dc;font-size:10px;font-weight:700}
+.profile-form-grid input,.profile-theme-select{width:100%;padding:12px;border:1px solid #35445d;border-radius:10px;background:#0b1422;color:#f4f6ff;font:12px 'DM Sans'}
+.profile-form-grid small{display:block;margin-top:6px;color:#7686a0;font-size:8px;line-height:1.5}
+.profile-username-field{position:relative}
+.profile-username-field>span{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:#a7a1ff;font-size:13px;font-weight:800}
+.profile-username-field input{padding-left:28px}
+.profile-theme-select{margin-top:0}
+.profile-save-status{min-height:18px;margin:12px 0 2px;color:#aab4c9;font-size:10px;line-height:1.6}
+#profileSettingsForm .primary.full{margin-top:9px;justify-content:center}
+.wc-category-page[data-category="profile"]{max-width:900px}
+.wc-category-page[data-category="profile"] #profileSettingsForm{max-width:650px;padding:18px;border:1px solid #36445d;border-radius:16px;background:#0e1727}
+.wc-category-page[data-category="profile"] .profile-avatar-row{margin-top:3px}
+.wc-category-page[data-category="profile"] .profile-avatar-preview{width:72px;height:72px;flex-basis:72px;font-size:26px}
+.chat-rename-btn{padding:7px 9px;font-size:9px;white-space:nowrap}
+.chat-head-actions{display:flex;align-items:center;gap:7px}
+.wc-game-content .wc-messages-layout{grid-template-columns:minmax(170px,220px) minmax(0,1fr);gap:10px}
+.wc-game-content .chat-panel{min-height:560px}
+.wc-game-content .wc-conversation-rail{background:#0b1020;border-color:#43365a}
+.wc-game-content .chat-head h2{font-size:17px}
+.wc-game-content .chat-rename-btn{padding:6px 8px}
+
+/* Each account theme updates the whole app shell and its primary controls. */
+body[data-app-theme="violet"]{--bg:#100b1d;--panel:#19132a;--panel2:#211a38;--line:#45345f;--muted:#a69ab9;--text:#f6f0ff;--mint:#d0a6ff;--violet:#c397ff;--blue:#a697ff}
+body[data-app-theme="cyber"]{--bg:#07111d;--panel:#101f31;--panel2:#152b43;--line:#2d5272;--muted:#8ea9c2;--text:#eaf7ff;--mint:#61e4ff;--violet:#6ba6ff;--blue:#4dcbff}
+body[data-app-theme="emerald"]{--bg:#07150f;--panel:#102319;--panel2:#173323;--line:#2b563d;--muted:#91b49d;--text:#effcf2;--mint:#83f0a7;--violet:#6ed6a0;--blue:#72d9bb}
+body[data-app-theme="violet"] .primary,body[data-app-theme="violet"] .brand-mark,body[data-app-theme="violet"] .stage-emblem{background:linear-gradient(125deg,#a56aff,#7564e8);color:#fff}
+body[data-app-theme="cyber"] .primary,body[data-app-theme="cyber"] .brand-mark,body[data-app-theme="cyber"] .stage-emblem{background:linear-gradient(125deg,#1baddc,#466fff);color:#fff}
+body[data-app-theme="emerald"] .primary,body[data-app-theme="emerald"] .brand-mark,body[data-app-theme="emerald"] .stage-emblem{background:linear-gradient(125deg,#25b978,#4b9a7e);color:#fff}
+body[data-app-theme="violet"] .wc-world-tab[aria-selected="true"],body[data-app-theme="violet"] .wc-nav-button[aria-current="page"]{background:#362448;border-color:#8057ab;color:#fff}
+body[data-app-theme="cyber"] .wc-world-tab[aria-selected="true"],body[data-app-theme="cyber"] .wc-nav-button[aria-current="page"]{background:#17344b;border-color:#377ca5;color:#f0fbff}
+body[data-app-theme="emerald"] .wc-world-tab[aria-selected="true"],body[data-app-theme="emerald"] .wc-nav-button[aria-current="page"]{background:#1b3b2a;border-color:#397b50;color:#f0fff4}
+@media(max-width:760px){
+ .profile-setup{min-height:auto;padding:10px 0}
+ .profile-form-grid{grid-template-columns:1fr;gap:2px}
+ .profile-avatar-row{align-items:flex-start}
+ .profile-avatar-preview{width:70px;height:70px;flex-basis:70px}
+ .profile-photo-actions{display:flex;flex-wrap:wrap;align-items:center;gap:5px}
+ .profile-photo-actions small{flex:0 0 100%}
+ .profile-clear-photo{margin-left:0}
+ .wc-game-content .wc-messages-layout{grid-template-columns:1fr}
+ .wc-game-content .wc-conversation-rail .conversation-list{max-height:180px}
+ .wc-game-content .chat-panel{height:650px;min-height:520px}
+}

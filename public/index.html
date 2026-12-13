@@ -3,7 +3,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#080909"><meta name="description" content="WorldCall — calls, collaboration and game nights in one place."><meta name="application-name" content="WorldCall"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="WorldCall"><meta name="mobile-web-app-capable" content="yes">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg" type="image/svg+xml">
-<title>WorldCall — Meet beyond borders</title><link rel="stylesheet" href="/style.css?v=47">
+<title>WorldCall — Meet beyond borders</title><link rel="stylesheet" href="/style.css?v=48">
 </head><body>
 <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
 <main class="shell">
@@ -39,7 +39,7 @@
    <div class="verification-actions"><button id="resendCode" class="secondary" type="button">Resend code</button><button id="changeSignupEmail" class="auth-text-button" type="button">Change details</button></div>
   </div>
   <form id="loginForm" class="hidden">
-   <label for="loginIdentifier">WorldCall ID or email</label><input id="loginIdentifier" autocomplete="username" placeholder="8-digit ID or email address" required>
+   <label for="loginIdentifier">WorldCall ID or email</label><input id="loginIdentifier" autocomplete="username" placeholder="WorldCall ID, username or email address" required>
    <label for="loginPassword">Password</label><input id="loginPassword" type="password" autocomplete="current-password" placeholder="Your password" required>
    <label class="remember-login" for="rememberLogin"><input id="rememberLogin" type="checkbox"><span class="remember-copy"><strong>Keep me signed in</strong><small>Stay signed in on this device until you log out.</small></span><span class="remember-checkmark" aria-hidden="true">✓</span></label>
    <button id="loginSubmit" class="primary full" type="submit">Log in <span>↗</span></button>
@@ -49,8 +49,40 @@
  </div>
 </div>
 </section>
+<section id="profileSetup" class="profile-setup hidden" aria-label="Complete your WorldCall profile">
+ <div class="profile-setup-card panel">
+  <div class="eyebrow">WORLDCALL IDENTITY · STEP 2</div>
+  <h1>Make this space yours.</h1>
+  <p class="profile-setup-copy">Choose how friends will see you. You can change these details later in your profile settings.</p>
+  <p id="profileSetupAccount" class="profile-account-id"></p>
+  <form id="profileSettingsForm">
+   <div class="profile-avatar-row">
+    <div id="profileAvatarPreview" class="profile-avatar-preview" aria-label="Profile photo preview">W</div>
+    <div class="profile-photo-actions">
+     <label for="profileAvatarFile" class="profile-photo-label">Choose profile photo</label>
+     <input id="profileAvatarFile" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+     <button id="clearProfileAvatar" class="profile-clear-photo" type="button">Remove photo</button>
+     <small>JPG, PNG or WebP · automatically resized</small>
+    </div>
+   </div>
+   <div class="profile-form-grid">
+    <div><label for="profileDisplayName">Display name</label><input id="profileDisplayName" maxlength="30" autocomplete="name" placeholder="Your name" required></div>
+    <div><label for="profileUsername">Username</label><div class="profile-username-field"><span>@</span><input id="profileUsername" maxlength="20" minlength="3" pattern="[a-zA-Z0-9_]{3,20}" autocomplete="username" placeholder="your_username" required></div><small>3–20 characters · letters, numbers and underscores</small></div>
+   </div>
+   <label for="profileTheme">Your WorldCall theme</label>
+   <select id="profileTheme" class="profile-theme-select">
+    <option value="aurora">Aurora · cool mint and violet</option>
+    <option value="violet">Violet · purple glow</option>
+    <option value="cyber">Cyber · electric blue</option>
+    <option value="emerald">Emerald · green energy</option>
+   </select>
+   <p id="profileSaveStatus" class="profile-save-status" role="status" aria-live="polite"></p>
+   <button id="saveProfile" class="primary full" type="submit">Save profile & enter WorldCall ↗</button>
+  </form>
+ </div>
+</section>
 <section id="app" class="workspace hidden">
-<aside class="side-panel panel"><div class="profile-row"><div class="avatar avatar-me">✦</div><div class="profile-meta"><b id="welcome">Welcome</b><small>YOUR WORLDCALL ID</small></div></div>
+<aside class="side-panel panel"><div class="profile-row"><div class="avatar avatar-me">✦</div><div class="profile-meta"><b id="welcome">Welcome</b><small id="profileUsernameLabel">YOUR USERNAME</small></div></div>
 <div class="id-card"><small>Your personal ID</small><strong id="myNumber">—</strong><button id="copy" class="copy-btn" title="Copy ID">▢</button></div>
 <div class="side-heading">YOUR SPACE <span>✧</span></div><div class="nav-item active"><span>◈</span> Meeting room</div><div class="nav-item"><span>♡</span> Contacts <small>saved here</small></div>
 <div class="side-heading contact-heading">MESSAGES <span>✧</span></div><div id="conversationList" class="conversation-list"><p class="empty-note">Your chats will appear here.</p></div><div class="side-heading contact-heading group-heading">SPACES <button id="newSpace" class="tiny-add" aria-label="Create space">+</button></div><div id="spaceList" class="conversation-list"><p class="empty-note">Your spaces will appear here.</p></div><div id="spaceCreatePanel" class="group-builder hidden"><small>NEW SPACE</small><input id="spaceNameInput" maxlength="60" placeholder="Community name"><div><button id="createSpaceConfirm" class="primary">Create space</button><button id="cancelCreateSpace" class="secondary">Cancel</button></div></div><div id="spaceChannelList" class="conversation-list hidden"></div><div id="spaceChannelTools" class="group-builder hidden"><small>CHANNELS · OWNER / ADMIN</small><input id="spaceChannelName" maxlength="40" placeholder="New channel name"><div><button id="createSpaceChannel" class="primary">Add channel</button></div></div><div id="spaceMemberTools" class="group-builder hidden"><small>MEMBERS & INVITES</small><textarea id="spaceMemberIds" rows="2" placeholder="WorldCall IDs, separated by commas"></textarea><div><button id="inviteSpaceMembers" class="primary">Invite members</button><button id="showSpaceMembers" class="secondary">View members</button></div><div id="spaceMembersList" class="space-members-list hidden"></div></div><div class="side-heading contact-heading group-heading">PLAY TOGETHER <span>🎮</span></div>
@@ -135,11 +167,11 @@
  <div class="launcher-row"><a href="https://store.steampowered.com/" target="_blank" rel="noopener noreferrer" class="launcher-tile steam-tile"><b>STEAM</b><small>Open store ↗</small></a><a href="https://store.epicgames.com/" target="_blank" rel="noopener noreferrer" class="launcher-tile epic-tile"><b>EPIC GAMES</b><small>Open store ↗</small></a></div>
  <div class="game-grid"><a class="game-tile game-fortnite" href="https://www.fortnite.com/" target="_blank" rel="noopener noreferrer"><b>FORTNITE</b><small>Battle royale · Epic</small></a><a class="game-tile game-rocket" href="https://www.rocketleague.com/" target="_blank" rel="noopener noreferrer"><b>ROCKET LEAGUE</b><small>Cars × football</small></a><a class="game-tile game-fall" href="https://www.fallguys.com/" target="_blank" rel="noopener noreferrer"><b>FALL GUYS</b><small>Party knockout</small></a><a class="game-tile game-among" href="https://www.innersloth.com/games/among-us/" target="_blank" rel="noopener noreferrer"><b>AMONG US</b><small>Social deduction</small></a><a class="game-tile game-roblox" href="https://www.roblox.com/" target="_blank" rel="noopener noreferrer"><b>ROBLOX</b><small>Explore experiences</small></a><a class="game-tile game-minecraft" href="https://www.minecraft.net/" target="_blank" rel="noopener noreferrer"><b>MINECRAFT</b><small>Build together</small></a></div><p class="gaming-note">Shortcuts open official game pages on your own device. WorldCall cannot install or remotely control games on another person's PC.</p></section>
 </section>
-<aside class="chat-panel panel"><div class="chat-head"><div><div class="eyebrow">PRIVATE MESSAGES</div><h2 id="chatTitle">Personal chats</h2><small id="groupMeta" class="group-meta hidden"></small><small id="typingIndicator" class="typing-indicator hidden" aria-live="polite">Typing…</small></div><div class="chat-head-actions"><button id="addGroupPeople" class="secondary hidden" type="button">Add people +</button><span class="chat-status">● SYNCED</span></div></div><div id="chatMessages" class="chat-messages"><div class="chat-empty"><div>✧</div><b>Say hello.</b><p>Your conversation history is saved to your account.</p></div></div><div class="chat-compose"><div id="replyComposer" class="reply-composer hidden" aria-live="polite"><div><small>REPLYING TO</small><strong id="replyComposerText"></strong></div><button id="cancelReply" type="button" aria-label="Cancel reply">×</button></div><div id="editComposer" class="reply-composer edit-composer hidden" aria-live="polite"><div><small>EDITING MESSAGE</small><strong id="editComposerText">Edit your message</strong></div><button id="cancelEdit" type="button" aria-label="Cancel edit">×</button></div><textarea id="chatInput" rows="2" placeholder="Write a message…"></textarea><div class="chat-compose-bottom"><small>Be kind. Keep it human.</small><div class="chat-actions"><button id="voiceNote" class="voice-note-btn" aria-label="Record voice note">🎙 Voice note</button><button id="sendChat" aria-label="Send message">↑</button></div></div></div><div id="chatFootText" class="chat-foot">Your latest 50 messages with this person are saved to your account.</div></aside>
+<aside class="chat-panel panel"><div class="chat-head"><div><div class="eyebrow">PRIVATE MESSAGES</div><h2 id="chatTitle">Personal chats</h2><small id="groupMeta" class="group-meta hidden"></small><small id="typingIndicator" class="typing-indicator hidden" aria-live="polite">Typing…</small></div><div class="chat-head-actions"><button id="renameFriend" class="secondary chat-rename-btn hidden" type="button">✎ Nickname</button><button id="addGroupPeople" class="secondary hidden" type="button">Add people +</button><span class="chat-status">● SYNCED</span></div></div><div id="chatMessages" class="chat-messages"><div class="chat-empty"><div>✧</div><b>Say hello.</b><p>Your conversation history is saved to your account.</p></div></div><div class="chat-compose"><div id="replyComposer" class="reply-composer hidden" aria-live="polite"><div><small>REPLYING TO</small><strong id="replyComposerText"></strong></div><button id="cancelReply" type="button" aria-label="Cancel reply">×</button></div><div id="editComposer" class="reply-composer edit-composer hidden" aria-live="polite"><div><small>EDITING MESSAGE</small><strong id="editComposerText">Edit your message</strong></div><button id="cancelEdit" type="button" aria-label="Cancel edit">×</button></div><textarea id="chatInput" rows="2" placeholder="Write a message…"></textarea><div class="chat-compose-bottom"><small>Be kind. Keep it human.</small><div class="chat-actions"><button id="voiceNote" class="voice-note-btn" aria-label="Record voice note">🎙 Voice note</button><button id="sendChat" aria-label="Send message">↑</button></div></div></div><div id="chatFootText" class="chat-foot">Your latest 50 messages with this person are saved to your account.</div></aside>
 </section>
 <footer class="page-footer">WorldCall prototype · Built for better conversations</footer>
 </main>
 <audio id="remoteAudio" autoplay></audio>
-<script src="/socket.io/socket.io.js"></script><script src="/app.js?v=47"></script>
+<script src="/socket.io/socket.io.js"></script><script src="/app.js?v=48"></script>
 <script>if("serviceWorker"in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/service-worker.js").catch(console.error));}</script>
 </body></html>
