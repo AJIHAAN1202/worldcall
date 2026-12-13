@@ -94,7 +94,7 @@ function cleanup(){
  if(localStream){localStream.getTracks().forEach(t=>t.stop());localStream=null;}
  if(cameraStream){cameraStream.getTracks().forEach(t=>t.stop());cameraStream=null;}videoEnabled=false;$("toggleVideo").textContent="Turn on video";$("toggleVideo").classList.remove("active");$("localVideoTile").classList.add("hidden");$("localVideo").srcObject=null;
  if(screenStream){screenStream.getTracks().forEach(t=>t.stop());screenStream=null;}
- screenSender=null;if(controlRequestTimer)clearTimeout(controlRequestTimer);controlRequestTimer=0;pageControlGranted=false;pageControlRequested=false;pageControlRequestSent=false;pageControlEnabled=false;$("remotePointer").classList.add("hidden");$("remoteAudio").srcObject=null;$("remoteVideo").srcObject=null;$("screenSharePanel").classList.add("hidden");
+ screenSender=null;remoteShareState=null;if(controlRequestTimer)clearTimeout(controlRequestTimer);controlRequestTimer=0;pageControlGranted=false;pageControlRequested=false;pageControlRequestSent=false;pageControlEnabled=false;$("remotePointer").classList.add("hidden");$("remoteAudio").srcObject=null;$("remoteVideo").srcObject=null;$("screenSharePanel").classList.add("hidden");
  $("shareScreen").textContent=isPhone()&&!navigator.mediaDevices?.getDisplayMedia?"Share camera":"Share screen";peer=null;incoming=null;updateParticipantTiles();updateControlUI();controls(false);
 }
 document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{
