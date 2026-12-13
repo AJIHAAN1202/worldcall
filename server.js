@@ -1653,7 +1653,7 @@ io.on("connection", socket => {
       if (term.length < 2) return reply({ok:true,results:[]});
       const dbError = await databaseSetupError();
       if (dbError) return reply({ok:false,error:dbError});
-      const pattern = "%" + term.replace(/[\\%_]/g, "\\  socket.on("disconnect",()=>{") + "%";
+      const pattern = "%" + term + "%";
       const found = await pool.query(
         "SELECT * FROM (" +
         "SELECT 'direct'::text AS kind, CASE WHEN m.sender=$1 THEN BTRIM(m.recipient) ELSE BTRIM(m.sender) END AS target_id, " +
