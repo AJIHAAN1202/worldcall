@@ -2,6 +2,7 @@ const socket=io();
 const $=id=>document.getElementById(id);
 let mode="register",me=null,authPassword=null,peer=null,peerName=null,selectedChatId=null,selectedChatType="direct",selectedGroupId=null,selectedGroupName="",selectedSpaceId=null,selectedChannelId=null,selectedChannelName="",currentSpaceRole="member",replyingToMessage=null,editingMessageId=null,typingStopTimer=null,remoteTypingTimer=null,lastTypingSentAt=0,pendingReadMessageIds=new Set(),pc=null,localStream=null,cameraStream=null,screenStream=null,screenSender=null,incoming=null,muted=false,videoEnabled=false,pendingCandidates=[];
 let accessPanelOpen=false;
+let pendingAvatarData=null,profileSetupActive=false,friendNicknames={};
 let meetingLockedWorkspace=null,meetingLockedCategory=null;
 /* Incoming calls open on a visible meeting page before navigation is locked. */
 function focusMeetingWorkspace(){
@@ -211,26 +212,123 @@ $("backFromOrganisation").onclick=returnToAccountChoices;
 $("backToAccountChoices").onclick=returnToAccountChoices;
 document.querySelectorAll(".tab").forEach(button=>button.onclick=()=>showAuthMode(button.dataset.mode));
 
-function finishAuthentication(user,password){
- me=user;
- authPassword=password;
- pendingSignupEmail="";
- pendingSignupPassword="";
+function applyProfileTheme(theme){
+ const selected=["aurora","violet","cyber","emerald"].includes(theme)?theme:"aurora";
+ document.body.dataset.appTheme=selected;
+ if($("profileTheme"))$("profileTheme").value=selected;
+}
+function setAvatarElement(node,data,name){
+ if(!node)return;
+ node.style.backgroundImage=data?'url("'+data+'")':"";
+ node.style.backgroundSize=data?"cover":"";
+ node.style.backgroundPosition=data?"center":"";
+ node.style.backgroundRepeat=data?"no-repeat":"";
+ node.textContent=data?"":String(name||"W").trim().slice(0,1).toUpperCase();
+ node.setAttribute("aria-label",data?"Profile photo":"Profile initial "+String(name||"W"));
+}
+function renderProfileAvatar(){
+ setAvatarElement($("profileAvatarPreview"),pendingAvatarData,$("profileDisplayName")?.value||me?.name||"W");
+ const sidebarAvatar=document.querySelector(".profile-row .avatar-me");
+ setAvatarElement(sidebarAvatar,me?.avatarData||pendingAvatarData,$("welcome")?.textContent||me?.name||"W");
+}
+function showProfileSetup(){
+ profileSetupActive=true;
+ const card=$("profileSetup")?.querySelector(".profile-setup-card");
+ const form=$("profileSettingsForm");
+ if(card&&form&&form.parentElement!==card)card.append(form);
  $("auth").classList.add("hidden");
+ $("app").classList.add("hidden");
+ $("profileSetup").classList.remove("hidden");
+ $("profileSetupAccount").textContent="YOUR WORLDCALL ID · "+me.number;
+ $("profileDisplayName").value=me.name||"";
+ $("profileUsername").value=(me.username||("player_"+me.number)).toLowerCase();
+ $("profileTheme").value=me.theme||"aurora";
+ pendingAvatarData=me.avatarData||null;
+ $("profileSaveStatus").textContent="Your username is unique. Your WorldCall ID will stay the same.";
+ $("saveProfile").textContent="Save profile & enter WorldCall ↗";
+ applyProfileTheme(me.theme);
+ renderProfileAvatar();
+}
+function fileToAvatarData(file){
+ return new Promise((resolve,reject)=>{
+  if(!file||!["image/jpeg","image/png","image/webp"].includes(file.type))return reject(new Error("Choose a JPG, PNG or WebP image."));
+  if(file.size>8*1024*1024)return reject(new Error("Choose an image smaller than 8 MB."));
+  const url=URL.createObjectURL(file),image=new Image();
+  image.onload=()=>{
+   try{
+    const canvas=document.createElement("canvas"),size=256;
+    canvas.width=size;canvas.height=size;
+    const scale=Math.max(size/image.width,size/image.height);
+    const width=image.width*scale,height=image.height*scale;
+    const context=canvas.getContext("2d");
+    context.drawImage(image,(size-width)/2,(size-height)/2,width,height);
+    const data=canvas.toDataURL("image/jpeg",.82);
+    URL.revokeObjectURL(url);
+    if(data.length>380000)return reject(new Error("That photo is too detailed. Try a smaller image."));
+    resolve(data);
+   }catch(error){URL.revokeObjectURL(url);reject(error);}
+  };
+  image.onerror=()=>{URL.revokeObjectURL(url);reject(new Error("That image could not be opened."));};
+  image.src=url;
+ });
+}
+$("profileAvatarFile").addEventListener("change",async()=>{
+ const file=$("profileAvatarFile").files?.[0];if(!file)return;
+ $("profileSaveStatus").textContent="Preparing your profile photo…";
+ try{pendingAvatarData=await fileToAvatarData(file);renderProfileAvatar();$("profileSaveStatus").textContent="Photo ready. Save your profile to keep it.";}
+ catch(error){$("profileSaveStatus").textContent=error.message;$("profileAvatarFile").value="";}
+});
+$("clearProfileAvatar").onclick=()=>{pendingAvatarData=null;$("profileAvatarFile").value="";renderProfileAvatar();$("profileSaveStatus").textContent="Profile photo removed. Save your profile to confirm.";};
+$("profileDisplayName").addEventListener("input",renderProfileAvatar);
+$("profileUsername").addEventListener("input",()=>{$("profileUsername").value=$("profileUsername").value.toLowerCase().replace(/[^a-z0-9_]/g,"").slice(0,20);});
+$("profileTheme").addEventListener("change",()=>applyProfileTheme($("profileTheme").value));
+$("profileSettingsForm").onsubmit=event=>{
+ event.preventDefault();
+ const name=$("profileDisplayName").value.trim(),username=$("profileUsername").value.trim().toLowerCase(),theme=$("profileTheme").value;
+ if(name.length<2)return $("profileSaveStatus").textContent="Display name must have at least 2 characters.";
+ if(!/^[a-z0-9_]{3,20}$/.test(username))return $("profileSaveStatus").textContent="Username must be 3–20 characters using letters, numbers or underscores.";
+ $("saveProfile").disabled=true;$("saveProfile").textContent="Saving your profile…";$("profileSaveStatus").textContent="Saving securely to your WorldCall account…";
+ socket.timeout(15000).emit("save-profile",{name,username,avatarData:pendingAvatarData,theme},(error,result)=>{
+  $("saveProfile").disabled=false;$("saveProfile").textContent=profileSetupActive?"Save profile & enter WorldCall ↗":"Save profile changes";
+  if(error){$("profileSaveStatus").textContent="WorldCall did not respond. Try again.";return;}
+  if(!result?.ok){$("profileSaveStatus").textContent=result?.error||"Your profile could not be saved.";return;}
+  me=result.user;applyProfileTheme(me.theme);renderProfileAvatar();
+  if(profileSetupActive){enterAuthenticatedWorkspace();setState("Your WorldCall profile is ready.");}
+  else{$("profileSaveStatus").textContent="Profile saved successfully.";$("welcome").textContent=me.name;renderProfileAvatar();}
+ });
+};
+function enterAuthenticatedWorkspace(){
+ profileSetupActive=false;
+ $("profileSetup").classList.add("hidden");
+ $("auth").classList.add("hidden");
+ const profilePage=document.querySelector('.wc-category-page[data-category="profile"]');
+ const profileForm=$("profileSettingsForm");
+ if(profilePage&&profileForm&&profileForm.parentElement!==profilePage)profilePage.append(profileForm);
  $("app").classList.remove("hidden");
  loadContacts();
+ loadFriendNicknames();
  loadConversations();
  loadGroups();
  loadSpaces();
  loadPlayTogether();
- $("welcome").textContent="Welcome, "+me.name;
+ $("welcome").textContent=me.name;
  $("myNumber").textContent=me.number;
+ applyProfileTheme(me.theme);
+ renderProfileAvatar();
  applyRoomPreferences();
  const invited=new URLSearchParams(location.search).get("friend");
  if(/^\d{8}$/.test(invited||"")&&invited!==me.number){
   $("dial").value=invited;
   setState("Invite link opened. Start a meeting when ready.");
  }
+}
+function finishAuthentication(user,password){
+ me=user;
+ authPassword=password;
+ pendingSignupEmail="";
+ pendingSignupPassword="";
+ if(user.profileComplete!==true){showProfileSetup();return;}
+ enterAuthenticatedWorkspace();
 }
 
 $("signupForm").onsubmit=event=>{
@@ -273,8 +371,7 @@ $("verifyForm").onsubmit=event=>{
   if(error)return showAuthMessage("WorldCall did not respond. Try again.");
   if(!result?.ok)return showAuthMessage(result?.error||"Email verification failed.");
   finishAuthentication(result.user,pendingSignupPassword);
-  setState("Email verified. Your permanent WorldCall ID is ready.");
-  alert("Your WorldCall account is ready! Your new WorldCall ID is "+result.user.number+". Save this ID so friends can call you.");
+  if(result.user.profileComplete===true)setState("Email verified. Your permanent WorldCall ID is ready.");
  });
 };
 $("resendCode").onclick=()=>{
