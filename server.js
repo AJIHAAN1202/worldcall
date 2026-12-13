@@ -61,6 +61,8 @@ async function initialiseAccountTables() {
   await pool.query("CREATE INDEX IF NOT EXISTS worldcall_messages_pair_time_idx ON worldcall_messages (sender, recipient, created_at DESC)");
   await pool.query("CREATE INDEX IF NOT EXISTS worldcall_messages_recipient_time_idx ON worldcall_messages (recipient, sender, created_at DESC)");
   await pool.query("ALTER TABLE worldcall_messages ADD COLUMN IF NOT EXISTS reply_to_id BIGINT REFERENCES worldcall_messages(id) ON DELETE SET NULL");
+  await pool.query("ALTER TABLE worldcall_messages ADD COLUMN IF NOT EXISTS edited_at TIMESTAMPTZ");
+  await pool.query("ALTER TABLE worldcall_messages ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ");
   await pool.query("CREATE INDEX IF NOT EXISTS worldcall_messages_reply_idx ON worldcall_messages (reply_to_id)");
   await pool.query("CREATE TABLE IF NOT EXISTS worldcall_message_reactions (" +
     "message_id BIGINT NOT NULL REFERENCES worldcall_messages(id) ON DELETE CASCADE, " +
@@ -516,8 +518,8 @@ io.on("connection", socket => {
       if(!/^\d{8}$/.test(to)||to===from)return reply({ok:false,error:"Choose a valid conversation."});
       const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
       const result=await pool.query(
-        "SELECT m.id,m.sender,m.recipient,m.body,m.created_at,m.reply_to_id, " +
-        "quoted.sender AS reply_sender,quoted.body AS reply_body, " +
+        "SELECT m.id,m.sender,m.recipient,m.body,m.created_at,m.reply_to_id,m.edited_at,m.deleted_at, " +
+        "quoted.sender AS reply_sender,quoted.body AS reply_body,quoted.deleted_at AS reply_deleted_at, " +
         "COALESCE((SELECT json_agg(json_build_object('emoji',r.reaction,'count',r.total,'reactedByMe',r.mine) ORDER BY r.reaction) " +
         "FROM (SELECT reaction,COUNT(*)::int AS total,BOOL_OR(user_number=$1) AS mine " +
         "FROM worldcall_message_reactions WHERE message_id=m.id GROUP BY reaction) r),'[]'::json) AS reactions " +
@@ -528,10 +530,12 @@ io.on("connection", socket => {
         const sender=String(row.sender).trim();
         const quotedSender=row.reply_sender?String(row.reply_sender).trim():null;
         return {id:String(row.id),from:sender,name:publicUser(sender)?.name||"WorldCall user",
-          text:row.body,at:new Date(row.created_at).getTime(),
+          text:row.deleted_at?"":row.body,at:new Date(row.created_at).getTime(),
+          editedAt:row.edited_at?new Date(row.edited_at).getTime():null,deleted:Boolean(row.deleted_at),
           replyTo:row.reply_to_id?{id:String(row.reply_to_id),from:quotedSender,
-            name:publicUser(quotedSender)?.name||"WorldCall user",text:row.reply_body||""}:null,
-          reactions:row.reactions||[]};
+            name:publicUser(quotedSender)?.name||"WorldCall user",
+            text:row.reply_deleted_at?"This message was deleted.":(row.reply_body||"")}:null,
+          reactions:row.deleted_at?[]:(row.reactions||[])};
       });
       reply({ok:true,messages});
     } catch(error) {
@@ -573,6 +577,52 @@ io.on("connection", socket => {
     } catch(error) {
       console.error("WorldCall message send error:",error.message);
       reply({ok:false,error:"Message could not be saved. Please try again."});
+    }
+  });
+  socket.on("edit-message",async ({messageId,text}={},reply=()=>{})=>{
+    try{
+      const from=sessions.get(socket.id),id=String(messageId||""),clean=String(text||"").trim();
+      if(!from)return reply({ok:false,error:"Sign in first."});
+      if(!/^[1-9]\d{0,17}$/.test(id)||!clean||clean.length>1000)
+        return reply({ok:false,error:"Use a valid message and text of 1–1,000 characters."});
+      const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
+      const updated=await pool.query(
+        "UPDATE worldcall_messages SET body=$3,edited_at=NOW() " +
+        "WHERE id=$1 AND sender=$2 AND deleted_at IS NULL " +
+        "RETURNING id,sender,recipient,body,edited_at",
+        [id,from,clean]);
+      if(!updated.rowCount)return reply({ok:false,error:"Only your own active messages can be edited."});
+      const row=updated.rows[0],recipient=String(row.recipient).trim();
+      const update={id:String(row.id),text:row.body,editedAt:new Date(row.edited_at).getTime()};
+      const target=online.get(recipient);
+      if(target)io.to(target).emit("message-updated",update);
+      reply({ok:true,update});
+    }catch(error){
+      console.error("WorldCall message edit error:",error.message);
+      reply({ok:false,error:"The message could not be edited. Please try again."});
+    }
+  });
+  socket.on("delete-message",async ({messageId}={},reply=()=>{})=>{
+    try{
+      const from=sessions.get(socket.id),id=String(messageId||"");
+      if(!from)return reply({ok:false,error:"Sign in first."});
+      if(!/^[1-9]\d{0,17}$/.test(id))return reply({ok:false,error:"Choose a valid message."});
+      const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
+      const deleted=await pool.query(
+        "UPDATE worldcall_messages SET body='This message was deleted.',deleted_at=NOW(),edited_at=NULL " +
+        "WHERE id=$1 AND sender=$2 AND deleted_at IS NULL " +
+        "RETURNING id,recipient,deleted_at",
+        [id,from]);
+      if(!deleted.rowCount)return reply({ok:false,error:"Only your own active messages can be deleted."});
+      await pool.query("DELETE FROM worldcall_message_reactions WHERE message_id=$1",[id]);
+      const row=deleted.rows[0],recipient=String(row.recipient).trim();
+      const update={id:String(row.id),deleted:true,deletedAt:new Date(row.deleted_at).getTime()};
+      const target=online.get(recipient);
+      if(target)io.to(target).emit("message-deleted",update);
+      reply({ok:true,update});
+    }catch(error){
+      console.error("WorldCall message delete error:",error.message);
+      reply({ok:false,error:"The message could not be deleted. Please try again."});
     }
   });
   socket.on("message-reaction",async ({messageId,reaction}={},reply=()=>{})=>{

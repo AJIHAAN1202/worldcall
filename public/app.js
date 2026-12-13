@@ -1,6 +1,6 @@
 const socket=io();
 const $=id=>document.getElementById(id);
-let mode="register",me=null,authPassword=null,peer=null,peerName=null,selectedChatId=null,replyingToMessage=null,pc=null,localStream=null,cameraStream=null,screenStream=null,screenSender=null,incoming=null,muted=false,videoEnabled=false,pendingCandidates=[];
+let mode="register",me=null,authPassword=null,peer=null,peerName=null,selectedChatId=null,replyingToMessage=null,editingMessageId=null,pc=null,localStream=null,cameraStream=null,screenStream=null,screenSender=null,incoming=null,muted=false,videoEnabled=false,pendingCandidates=[];
 let accessPanelOpen=false;
 let pageControlGranted=false,pageControlRequested=false,pageControlRequestSent=false,pageControlEnabled=false,controlPointerTimer=0,controlRequestTimer=0,lastControlPointerAt=0,remoteShareState=null;
 let perfTimer=null,perfPrevious=new Map(),perfSeries={ping:[],bandwidth:[],fps:[]},uiFpsFrame=0,uiFpsCount=0,uiFpsLast=0,uiFpsValue=0;
@@ -605,7 +605,7 @@ function clearChatMessages(){
 }
 function loadChatHistory(other){
  if(!other||!me)return;
- setReplyingToMessage(null);
+ setReplyingToMessage(null);setEditingMessage(null);
  selectedChatId=other;
  socket.timeout(10000).emit("load-room-history",{with:other},(err,result)=>{
   if(err||!result?.ok){setState(result?.error||"Could not load saved messages.");return;}
@@ -621,7 +621,53 @@ function loadChatHistory(other){
   result.messages.forEach(appendChatMessage);
  });
 }
+function setEditingMessage(msg){
+ editingMessageId=msg?String(msg.id):null;
+ const panel=$("editComposer");
+ if(!editingMessageId){panel.classList.add("hidden");$("editComposerText").textContent="";$("sendChat").textContent="↑";return;}
+ setReplyingToMessage(null);
+ $("editComposerText").textContent="Edit your message";
+ panel.classList.remove("hidden");$("sendChat").textContent="✓";
+ $("chatInput").value=String(msg.text||"");$("chatInput").focus();
+}
+$("cancelEdit").onclick=()=>setEditingMessage(null);
+function editSavedMessage(id,text){
+ socket.timeout(10000).emit("edit-message",{messageId:id,text},(err,result)=>{
+  if(err||!result?.ok){setState(result?.error||"Message could not be edited.");return;}
+  applyMessageUpdate(result.update);setEditingMessage(null);$("chatInput").value="";loadConversations();
+ });
+}
+function deleteSavedMessage(id){
+ if(!window.confirm("Delete this message for everyone in this chat?"))return;
+ socket.timeout(10000).emit("delete-message",{messageId:id},(err,result)=>{
+  if(err||!result?.ok){setState(result?.error||"Message could not be deleted.");return;}
+  applyMessageDeletion(result.update);loadConversations();
+ });
+}
+function applyMessageUpdate(update){
+ const id=String(update?.id||"");
+ if(!/^[1-9]\d{0,17}$/.test(id))return;
+ const bubble=$("chatMessages").querySelector('[data-message-id="'+id+'"]');if(!bubble)return;
+ const body=bubble.querySelector(".message-body");if(body)body.textContent=String(update.text||"");
+ document.querySelectorAll('[data-reply-to-id="'+id+'"] span').forEach(node=>node.textContent=String(update.text||"").slice(0,180));
+ let edited=bubble.querySelector(".message-edited");
+ if(!edited){edited=document.createElement("small");edited.className="message-edited";bubble.append(edited);}
+ edited.textContent="edited";
+}
+function applyMessageDeletion(update){
+ const id=String(update?.id||"");
+ if(!/^[1-9]\d{0,17}$/.test(id))return;
+ const bubble=$("chatMessages").querySelector('[data-message-id="'+id+'"]');if(!bubble)return;
+ const body=bubble.querySelector(".message-body");if(body)body.textContent="This message was deleted.";
+ bubble.classList.add("message-deleted");
+ document.querySelectorAll('[data-reply-to-id="'+id+'"] span').forEach(node=>node.textContent="This message was deleted.");
+ bubble.querySelector(".message-actions")?.remove();
+ bubble.querySelector(".message-reaction-picker")?.remove();
+ bubble.querySelector(".message-reactions")?.remove();
+ bubble.querySelector(".message-edited")?.remove();
+}
 function setReplyingToMessage(msg){
+ if(msg&&editingMessageId)setEditingMessage(null);
  replyingToMessage=msg?{id:String(msg.id),from:msg.from,name:msg.name||"WorldCall user",text:String(msg.text||"").slice(0,240)}:null;
  const panel=$("replyComposer");
  if(!replyingToMessage){panel.classList.add("hidden");$("replyComposerText").textContent="";return;}
@@ -662,21 +708,22 @@ function appendChatMessage(msg){
  bubble.append(author);
  if(msg.id)bubble.dataset.messageId=String(msg.id);
  if(msg.replyTo){
-  const quote=document.createElement("div");quote.className="message-reply-quote";
+  const quote=document.createElement("div");quote.className="message-reply-quote";quote.dataset.replyToId=String(msg.replyTo.id||"");
   const quoteLabel=document.createElement("b");quoteLabel.textContent="↪ "+(msg.replyTo.from===me?.number?"You":(msg.replyTo.name||"Reply"));
   const quoteText=document.createElement("span");quoteText.textContent=String(msg.replyTo.text||"").slice(0,180);
   quote.append(quoteLabel,quoteText);bubble.append(quote);
  }
- const body=document.createElement("div");
+ const body=document.createElement("div");body.className="message-body";
  if(msg.audio){
   const blob=msg.audio instanceof Blob?msg.audio:new Blob([msg.audio],{type:msg.type||"audio/webm"});
   const player=document.createElement("audio");player.controls=true;player.preload="metadata";player.src=URL.createObjectURL(blob);player.className="voice-note-player";body.append(player);
   const note=document.createElement("small");note.textContent="Voice note · "+Math.round(msg.duration||0)+" sec";body.append(note);
- }else body.textContent=msg.text||"";
+ }else body.textContent=msg.deleted?"This message was deleted.":(msg.text||"");
  bubble.append(body);
  const time=document.createElement("time");time.textContent=new Date(msg.at||Date.now()).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});
  bubble.append(time);
- if(msg.id&&!msg.audio){
+ if(msg.editedAt&&!msg.deleted){const edited=document.createElement("small");edited.className="message-edited";edited.textContent="edited";bubble.append(edited);}
+ if(msg.id&&!msg.audio&&!msg.deleted){
   const actions=document.createElement("div");actions.className="message-actions";
   const replyButton=document.createElement("button");replyButton.type="button";replyButton.className="message-action-btn";replyButton.textContent="Reply";
   replyButton.onclick=()=>setReplyingToMessage(msg);
@@ -688,9 +735,18 @@ function appendChatMessage(msg){
    picker.append(choice);
   });
   reactButton.onclick=()=>picker.classList.toggle("hidden");
-  actions.append(replyButton,reactButton);bubble.append(actions,picker);
+  actions.append(replyButton,reactButton);
+  if(msg.from===me?.number){
+   const editButton=document.createElement("button");editButton.type="button";editButton.className="message-action-btn";editButton.textContent="Edit";
+   editButton.onclick=()=>setEditingMessage({...msg,text:bubble.querySelector(".message-body")?.textContent||""});
+   const deleteButton=document.createElement("button");deleteButton.type="button";deleteButton.className="message-action-btn destructive";deleteButton.textContent="Delete";
+   deleteButton.onclick=()=>deleteSavedMessage(msg.id);
+   actions.append(editButton,deleteButton);
+  }
+  bubble.append(actions,picker);
   renderMessageReactions(bubble,msg.id,msg.reactions||[]);
  }
+ if(msg.deleted)bubble.classList.add("message-deleted");
  root.append(bubble);root.scrollTop=root.scrollHeight;
 }
 let voiceRecorder=null,voiceChunks=[],voiceStart=0,voiceTimer=null;
@@ -724,6 +780,7 @@ function sendChat(){
  const recipient=selectedChatId;
  if(!recipient)return setState("Choose a person from Messages before sending a chat.");
  if(text.length>1000)return setState("Please keep messages under 1,000 characters.");
+ if(editingMessageId)return editSavedMessage(editingMessageId,text);
  const replyToId=replyingToMessage?.id||null;
  socket.timeout(10000).emit("room-chat",{to:recipient,text,replyToId},(err,result)=>{
   if(err||!result?.ok){setState(result?.error||"Message could not be saved. Try again.");return;}
@@ -736,6 +793,8 @@ socket.on("room-chat",msg=>{if(msg.from===selectedChatId){appendChatMessage(msg)
 socket.on("message-reaction-update",data=>{
  if(data?.messageId&&data.reactions&&selectedChatId)updateMessageReactions(data.messageId,data.reactions);
 });
+socket.on("message-updated",update=>{applyMessageUpdate(update);loadConversations();});
+socket.on("message-deleted",update=>{applyMessageDeletion(update);loadConversations();});
 $("react").onclick=()=>{$("reactionTray").classList.toggle("hidden");};
 document.querySelectorAll("[data-reaction]").forEach(btn=>btn.onclick=()=>{
  if(!peer)return setState("Join a call before reacting.");
