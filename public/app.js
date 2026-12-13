@@ -933,10 +933,10 @@ function prepareChatSwitch(nextId){
  $("typingIndicator").classList.add("hidden");
 }
 function startChatTyping(){
- if(!selectedChatId)return;
+ const target=selectedChatType==="group"?selectedGroupId:selectedChatId;
+ if(!target)return;
  const now=Date.now();
  if(now-lastTypingSentAt>750){
-  const target=selectedChatType==="group"?selectedGroupId:selectedChatId;
   sendTypingState(target,true);lastTypingSentAt=now;
  }
  clearTimeout(typingStopTimer);
