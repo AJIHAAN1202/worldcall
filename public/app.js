@@ -1,11 +1,13 @@
 const socket=io();
 const $=id=>document.getElementById(id);
-let mode="register",me=null,authPassword=null,peer=null,pc=null,localStream=null,cameraStream=null,screenStream=null,screenSender=null,incoming=null,muted=false,videoEnabled=false,pendingCandidates=[];
+let mode="register",me=null,authPassword=null,peer=null,peerName=null,pc=null,localStream=null,cameraStream=null,screenStream=null,screenSender=null,incoming=null,muted=false,videoEnabled=false,pendingCandidates=[];
+let accessPanelOpen=false;
 let pageControlGranted=false,pageControlRequested=false,pageControlRequestSent=false,pageControlEnabled=false,controlPointerTimer=0,controlRequestTimer=0,lastControlPointerAt=0,remoteShareState=null;
 let perfTimer=null,perfPrevious=new Map(),perfSeries={ping:[],bandwidth:[],fps:[]},uiFpsFrame=0,uiFpsCount=0,uiFpsLast=0,uiFpsValue=0;
 const rtcConfig={iceServers:[{urls:"stun:stun.l.google.com:19302"}]};
 socket.on("connect",()=>{
  $("net").textContent="Online";
+ updateControlUI();
  if(me&&authPassword){
   socket.timeout(8000).emit("login",{number:me.number,password:authPassword},(err,r)=>{
    if(err||!r?.ok){$("net").textContent="Session expired";setState("Please log out and sign in again.");return;}
@@ -13,8 +15,11 @@ socket.on("connect",()=>{
   });
  }
 });
-socket.on("disconnect",()=>{$("net").textContent="Reconnecting…";});
+socket.on("disconnect",()=>{$("net").textContent="Reconnecting…";updateControlUI();});
 function setState(t){$("callState").textContent=t;}
+function isCallConnected(){
+ return !!pc&&(pc.connectionState==="connected"||pc.iceConnectionState==="connected"||pc.iceConnectionState==="completed");
+}
 let soundContext=null;
 function playUISound(kind){
  if(!$("soundToggle")?.checked)return;
@@ -31,7 +36,7 @@ function playUISound(kind){
 }
 function showMessage(t){$("authMsg").textContent=t||"";}
 const isPhone=()=>/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
-function controls(active){$("hangup").disabled=!active;$("mute").disabled=!active;$("toggleVideo").disabled=!active;$("react").disabled=!active;$("toggleBoard").disabled=!active;$("raiseHand").disabled=!active;$("createPoll").disabled=!active;$("focusTimer").disabled=!active;$("shareScreen").disabled=!active||!screenSender;$("shareScreen").textContent=screenStream?"Stop sharing":(isPhone()&&!navigator.mediaDevices?.getDisplayMedia?"Share camera":"Share screen");}
+function controls(active){$("hangup").disabled=!active;$("mute").disabled=!active;$("toggleVideo").disabled=!active;$("react").disabled=!active;$("toggleBoard").disabled=!active;$("raiseHand").disabled=!active;$("createPoll").disabled=!active;$("focusTimer").disabled=!active;$("shareScreen").disabled=!active||!screenSender;$("toggleAccessPanel").classList.toggle("hidden",!active);$("shareScreen").textContent=screenStream?"Stop sharing":(isPhone()&&!navigator.mediaDevices?.getDisplayMedia?"Share camera":"Share screen");}
 function createPeer(stream){
  pc=new RTCPeerConnection(rtcConfig);
  stream.getAudioTracks().forEach(t=>pc.addTrack(t,stream));
@@ -40,32 +45,48 @@ function createPeer(stream){
  attachPeerHandlers();
 }
 function updateParticipantTiles(){
- const strip=$("participantStrip");if(!strip)return;
- strip.classList.toggle("hidden",!peer);
- $("participantLocalName").textContent=me?.name||"You";
- $("participantLocalStatus").textContent=videoEnabled?"Camera on":"You";
- $("participantRemoteName").textContent=peer?"Participant · "+peer:"Waiting for participant";
- $("participantRemoteStatus").textContent=peer?"Meeting participant":"Not connected";
+ const inCall=!!peer;
+ $("stageWelcome").classList.toggle("hidden",inCall);
+ $("meetingLiveLayout").classList.toggle("hidden",!inCall);
+ $("localVideoTile").classList.toggle("hidden",!inCall);
+ $("remoteVideoTile").classList.toggle("hidden",!inCall);
+ $("localTileName").textContent=me?.name||"You";
+ $("localTileCaption").textContent=(me?.name||"You")+(videoEnabled?" · Camera on":" · Camera off");
+ $("localVideo").classList.toggle("hidden",!videoEnabled);
+ $("localVideoPlaceholder").classList.toggle("hidden",videoEnabled);
+ $("remoteTileName").textContent=peerName||"Participant";
+ $("remoteTileCaption").textContent=(peerName||"Participant")+(remoteShareState?.kind==="camera"?" · Camera on":" · Camera off");
+ const hasRemoteCamera=remoteShareState?.kind==="camera"&&!!$("remoteCameraVideo").srcObject;
+ $("remoteCameraVideo").classList.toggle("hidden",!hasRemoteCamera);
+ $("remoteVideoPlaceholder").classList.toggle("hidden",hasRemoteCamera);
+ renderRemoteShareState();
 }
 function renderRemoteShareState(){
- const panel=$("screenSharePanel"),video=$("remoteVideo");
- if(!remoteShareState||!video.srcObject){panel.classList.add("hidden");return;}
- panel.querySelector(".screen-share-title").textContent=remoteShareState.kind==="camera"?"LIVE CAMERA SHARED WITH YOU":"SCREEN SHARED WITH YOU";
- panel.classList.remove("hidden");video.play().catch(()=>{});
+ const screenPanel=$("screenSharePanel"),screenVideo=$("remoteVideo"),cameraVideo=$("remoteCameraVideo");
+ const isScreen=remoteShareState?.kind==="screen"&&!!screenVideo.srcObject;
+ const isCamera=remoteShareState?.kind==="camera"&&!!cameraVideo.srcObject;
+ screenPanel.classList.toggle("hidden",!isScreen);
+ $("meetingLiveLayout").classList.toggle("presenting",isScreen);
+ cameraVideo.classList.toggle("hidden",!isCamera);
+ $("remoteVideoPlaceholder").classList.toggle("hidden",isCamera);
+ $("remoteTileCaption").textContent=(peerName||"Participant")+(isCamera?" · Camera on":" · Camera off");
+ if(isScreen){screenPanel.querySelector(".screen-share-title").textContent="SCREEN SHARED WITH YOU";screenVideo.play().catch(()=>{});}
+ if(isCamera)cameraVideo.play().catch(()=>{});
 }
 function attachPeerHandlers(){
  pc.ontrack=e=>{
   const stream=e.streams?.[0]||new MediaStream([e.track]);
   if(e.track.kind==="video"){
-   const video=$("remoteVideo");
-   video.srcObject=stream;
-   e.track.onunmute=()=>{if(remoteShareState)video.play().catch(()=>{});};
-   e.track.onended=()=>{video.srcObject=null;renderRemoteShareState();};
+   const video=$("remoteVideo"),cameraVideo=$("remoteCameraVideo");
+   video.srcObject=stream;cameraVideo.srcObject=stream;
+   e.track.onunmute=()=>{if(remoteShareState){video.play().catch(()=>{});cameraVideo.play().catch(()=>{});}renderRemoteShareState();};
+   e.track.onended=()=>{video.srcObject=null;cameraVideo.srcObject=null;renderRemoteShareState();};
    renderRemoteShareState();
   }else $("remoteAudio").srcObject=stream;
  };
  pc.onicecandidate=e=>{if(e.candidate&&peer)socket.emit("signal",{to:peer,data:{candidate:e.candidate}});};
- pc.onconnectionstatechange=()=>{if(!pc)return;if(pc.connectionState==="connected"){setState("Connected · you're in the room");controls(true);refreshMediaDevices();startPerfMonitoring();playUISound("connected");}else if(["failed","disconnected"].includes(pc.connectionState)){setState("Connection interrupted. Check both networks and try again.");}};
+ pc.onconnectionstatechange=()=>{if(!pc)return;updateControlUI();if(isCallConnected()){setState("Connected · you're in the room");controls(true);refreshMediaDevices();startPerfMonitoring();playUISound("connected");}else if(["failed","disconnected","closed"].includes(pc.connectionState)){setState("Connection interrupted. Check both networks and try again.");controls(false);}};
+ pc.oniceconnectionstatechange=()=>updateControlUI();
 }
 async function getMic(){
  const device=$("audioInput")?.value;
@@ -97,9 +118,9 @@ function cleanup(){
  $("liveTools").classList.add("hidden");$("worldBoard").classList.add("hidden");$("toggleBoard").classList.remove("active");$("raiseHand").classList.remove("active");
  pendingCandidates=[];if(pc){pc.close();pc=null;}
  if(localStream){localStream.getTracks().forEach(t=>t.stop());localStream=null;}
- if(cameraStream){cameraStream.getTracks().forEach(t=>t.stop());cameraStream=null;}videoEnabled=false;$("toggleVideo").textContent="Turn on video";$("toggleVideo").classList.remove("active");$("localVideoTile").classList.add("hidden");$("localVideo").srcObject=null;
+ if(cameraStream){cameraStream.getTracks().forEach(t=>t.stop());cameraStream=null;}videoEnabled=false;$("toggleVideo").textContent="Turn on video";$("toggleVideo").classList.remove("active");$("localVideo").classList.add("hidden");$("localVideoPlaceholder").classList.remove("hidden");$("localVideo").srcObject=null;
  if(screenStream){screenStream.getTracks().forEach(t=>t.stop());screenStream=null;}
- screenSender=null;remoteShareState=null;if(controlRequestTimer)clearTimeout(controlRequestTimer);controlRequestTimer=0;pageControlGranted=false;pageControlRequested=false;pageControlRequestSent=false;pageControlEnabled=false;$("remotePointer").classList.add("hidden");$("remoteAudio").srcObject=null;$("remoteVideo").srcObject=null;$("screenSharePanel").classList.add("hidden");
+ screenSender=null;remoteShareState=null;accessPanelOpen=false;peerName=null;if(controlRequestTimer)clearTimeout(controlRequestTimer);controlRequestTimer=0;pageControlGranted=false;pageControlRequested=false;pageControlRequestSent=false;pageControlEnabled=false;$("remotePointer").classList.add("hidden");$("remoteAudio").srcObject=null;$("remoteVideo").srcObject=null;$("remoteCameraVideo").srcObject=null;$("screenSharePanel").classList.add("hidden");$("localShareVideo").srcObject=null;$("localSharePreview").classList.add("hidden");
  $("shareScreen").textContent=isPhone()&&!navigator.mediaDevices?.getDisplayMedia?"Share camera":"Share screen";peer=null;incoming=null;updateParticipantTiles();updateControlUI();controls(false);
 }
 document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{
@@ -137,7 +158,7 @@ async function startCall(to){
   socket.timeout(10000).emit("call-user",{to},async(err,r)=>{
    if(err){$("call").disabled=false;return setState("WorldCall server did not respond. Refresh and try again.");}
    if(!r?.ok){$("call").disabled=false;return setState(r?.error||"Could not start the meeting.");}
-   peer=to;localStorage.setItem("worldcall_last_peer",to);updateParticipantTiles();
+   peer=to;peerName=r.to?.name||"Participant";localStorage.setItem("worldcall_last_peer",to);updateParticipantTiles();
    try{
     setState("Allow microphone access to start the meeting…");
     localStream=await getMic();createPeer(localStream);updateControlUI();
@@ -155,13 +176,13 @@ socket.on("incoming-call",async({from})=>{
  if(peer||incoming){socket.emit("hangup",{to:from.number});return;}
  incoming=from;
  if(!confirm("Incoming WorldCall from "+from.name+" ("+from.number+"). Accept?")){socket.emit("hangup",{to:from.number});incoming=null;setState("Call declined.");return;}
- peer=from.number;
+ peer=from.number;peerName=from.name||"Participant";updateParticipantTiles();
  try{localStream=await getMic();createPeer(localStream);updateControlUI();setState("Joining call…");}
  catch(e){setState("Microphone permission is needed: "+e.message);cleanup();}
  incoming=null;
 });
 socket.on("signal",async({from,data})=>{
- if(!peer){peer=from;updateParticipantTiles();}if(peer!==from)return;
+ if(!peer){peer=from;peerName="Participant";updateParticipantTiles();}if(peer!==from)return;
  try{
   if(data.description){
    if(!pc){localStream=await getMic();createPeer(localStream);updateControlUI();}
@@ -171,30 +192,47 @@ socket.on("signal",async({from,data})=>{
   }else if(data.candidate){if(pc?.remoteDescription){try{await pc.addIceCandidate(data.candidate);}catch(e){console.warn(e);}}else pendingCandidates.push(data.candidate);}
  }catch(e){setState("Connection error: "+e.message);}
 });
-socket.on("screen-share-state",({from,active,kind})=>{if(from!==peer)return;remoteShareState=active===true?{kind:kind==="camera"?"camera":"screen"}:null;renderRemoteShareState();});
+socket.on("screen-share-state",({from,active,kind})=>{if(from!==peer)return;remoteShareState=active===true?{kind:kind==="camera"?"camera":"screen"}:null;renderRemoteShareState();updateParticipantTiles();updateControlUI();});
 socket.on("peer-hangup",()=>{setState("The other person ended the call.");cleanup();});
 socket.on("session-ended",()=>{alert("This account was signed in on another device.");location.reload();});
 $("hangup").onclick=()=>{if(peer)socket.emit("hangup",{to:peer});cleanup();setState("Call ended.");};
 
 function updateControlUI(){
- const active=!!peer,connected=!!pc&&pc.connectionState==="connected";
- $("controlPanel").classList.toggle("hidden",!active);
+ const active=!!peer;
+ const connected=!!peer&&socket.connected&&(isCallConnected()||!!screenStream);
+ $("toggleAccessPanel").classList.toggle("hidden",!active);
+ $("toggleAccessPanel").classList.toggle("active",accessPanelOpen);
+ $("controlPanel").classList.toggle("hidden",!active||!accessPanelOpen);
  $("requestControl").classList.toggle("hidden",pageControlGranted||pageControlRequestSent||pageControlEnabled);
  $("requestControl").disabled=!connected||pageControlRequestSent;
- $("requestControl").textContent=pageControlRequestSent?"Request sent…":"Request page access";
+ $("requestControl").textContent=pageControlRequestSent?"Request sent…":"Request pointer permission";
  $("approveControl").classList.toggle("hidden",!pageControlRequested);
  $("approveControl").disabled=!connected;
  $("denyControl").classList.toggle("hidden",!pageControlRequested);
  $("revokeControl").classList.toggle("hidden",!pageControlEnabled);
  $("revokeControl").disabled=!connected;
- $("controlStatus").textContent=!connected?"Available once the meeting is connected.":pageControlEnabled?"Access is ON. The other person can point inside this meeting page. Revoke any time.":pageControlGranted?"Access granted. Move your pointer over the meeting stage.":pageControlRequested?"Incoming request: allow the other participant to point inside this meeting page?":pageControlRequestSent?"Request sent. Waiting for the other participant to approve…":"Off. Requests require your approval; this never controls your desktop or other apps.";
+ let status;
+ if(!connected)status=active?"Connecting to the meeting… pointer permissions become available when media connects.":"Join a meeting to enable pointer permissions.";
+ else if(pageControlEnabled)status="Pointer access is ON. The other participant can show a pointer inside this WorldCall meeting view. Revoke it any time.";
+ else if(pageControlGranted)status="You have permission to show a pointer inside the other participant's WorldCall meeting view.";
+ else if(pageControlRequested)status="Incoming request: allow the other participant to show a pointer inside this meeting view?";
+ else if(pageControlRequestSent)status="Request delivered. Waiting for the other participant to approve…";
+ else if(screenStream)status="Your screen is being shared. The other participant can request pointer permission here; approval only enables an on-stage pointer, not control of your PC.";
+ else if(remoteShareState?.kind==="screen")status="The other participant is sharing their screen. Pointer permission only shows an on-stage pointer; it does not control their computer.";
+ else status="Request permission to show a pointer inside the WorldCall meeting view. It never controls another person's desktop or apps.";
+ $("controlStatus").textContent=status;
 }
+$("toggleAccessPanel").onclick=()=>{
+ accessPanelOpen=!accessPanelOpen;
+ updateControlUI();
+ if(accessPanelOpen)$("controlPanel").scrollIntoView({behavior:"smooth",block:"nearest"});
+};
 function clearControlRequest(){
  if(controlRequestTimer)clearTimeout(controlRequestTimer);
  controlRequestTimer=0;pageControlRequestSent=false;
 }
 $("requestControl").onclick=()=>{
- if(!peer||!pc||pc.connectionState!=="connected"||!socket.connected)return setState("Connect the meeting first, then request page access.");
+ if(!peer||!socket.connected||!(isCallConnected()||screenStream))return setState("Connect the meeting first, then request pointer permission.");
  pageControlGranted=false;pageControlRequestSent=true;updateControlUI();
  socket.timeout(6000).emit("page-control-request",{to:peer},(err,result)=>{
   if(!pageControlRequestSent)return;
@@ -204,7 +242,7 @@ $("requestControl").onclick=()=>{
  controlRequestTimer=setTimeout(()=>{if(pageControlRequestSent){clearControlRequest();updateControlUI();setState("No response yet. You can send the request again.");}},30000);
 };
 $("approveControl").onclick=()=>{
- if(!peer||!pageControlRequested||!pc||pc.connectionState!=="connected")return;
+ if(!peer||!pageControlRequested||!socket.connected||!(isCallConnected()||screenStream))return;
  socket.timeout(6000).emit("page-control-response",{to:peer,approved:true},(err,result)=>{
   if(err||!result?.ok)return setState(result?.error||"Could not send approval. Try again.");
   pageControlEnabled=true;pageControlRequested=false;updateControlUI();setState("Page access approved. You can revoke it at any time.");
@@ -225,8 +263,8 @@ $("revokeControl").onclick=()=>{
  });
 };
 socket.on("page-control-request",({from})=>{
- if(from!==peer||!pc||pc.connectionState!=="connected")return;
- pageControlRequested=true;updateControlUI();
+ if(from!==peer||!socket.connected||!(isCallConnected()||screenStream))return;
+ pageControlRequested=true;accessPanelOpen=true;updateControlUI();
  $("controlPanel").scrollIntoView({behavior:"smooth",block:"center"});
  setState("Incoming page-access request. Approve or decline in the Screen Access panel.");
 });
@@ -271,7 +309,7 @@ async function toggleLocalVideo(){
  if(videoEnabled){
   try{await screenSender.replaceTrack(null);}catch(e){return setState("Could not turn off video: "+e.message);}
   socket.emit("screen-share-state",{to:peer,active:false,kind:null});cameraStream?.getTracks().forEach(t=>t.stop());cameraStream=null;videoEnabled=false;
-  $("localVideo").srcObject=null;$("localVideoTile").classList.add("hidden");$("toggleVideo").textContent="Turn on video";$("toggleVideo").classList.remove("active");
+  $("localVideo").srcObject=null;$("localVideo").classList.add("hidden");$("localVideoPlaceholder").classList.remove("hidden");$("localTileCaption").textContent=(me?.name||"You")+" · Camera off";$("toggleVideo").textContent="Turn on video";$("toggleVideo").classList.remove("active");
   return setState("Your camera is off.");
  }
  try{
@@ -281,7 +319,7 @@ async function toggleLocalVideo(){
    cameraStream=await navigator.mediaDevices.getUserMedia({audio:false,video:videoConstraints});
   const track=cameraStream.getVideoTracks()[0];
   await screenSender.replaceTrack(track);videoEnabled=true;socket.emit("screen-share-state",{to:peer,active:true,kind:"camera"});
-  $("localVideo").srcObject=cameraStream;$("localVideo").muted=true;$("localVideoTile").classList.remove("hidden");$("localVideo").play().catch(()=>{});updateParticipantTiles();
+  $("localVideo").srcObject=cameraStream;$("localVideo").muted=true;$("localVideo").classList.remove("hidden");$("localVideoPlaceholder").classList.add("hidden");$("localTileCaption").textContent=(me?.name||"You")+" · Camera on";$("localVideo").play().catch(()=>{});updateParticipantTiles();
   $("toggleVideo").textContent="Turn off video";$("toggleVideo").classList.add("active");
   setState("Your camera is on. Only meeting participants can see its live feed.");
  }catch(e){
@@ -296,6 +334,7 @@ async function startCameraShare(){
  const track=camera.getVideoTracks()[0];
  await screenSender.replaceTrack(track);
  screenStream=camera;
+ $("localShareVideo").srcObject=camera;$("localSharePreview").classList.remove("hidden");updateControlUI();
  track.onended=()=>{if(screenStream)stopScreenShare();};
  $("shareScreen").textContent="Stop sharing";
  socket.emit("screen-share-state",{to:peer,active:true,kind:"camera"});
@@ -314,6 +353,7 @@ $("shareScreen").onclick=async()=>{
     const track=chosen.getVideoTracks()[0];
     await screenSender.replaceTrack(track);
     screenStream=chosen;
+    $("localShareVideo").srcObject=chosen;$("localSharePreview").classList.remove("hidden");updateControlUI();
     socket.emit("screen-share-state",{to:peer,active:true,kind:"screen"});
     track.onended=()=>{if(screenStream)stopScreenShare();};
     $("shareScreen").textContent="Stop sharing";
@@ -333,6 +373,7 @@ async function stopScreenShare(){
  socket.emit("screen-share-state",{to:peer,active:videoEnabled,kind:videoEnabled?"camera":null});
  try{if(screenSender)await screenSender.replaceTrack(videoEnabled&&cameraStream?cameraStream.getVideoTracks()[0]:null);}catch(e){console.warn("Could not restore video track cleanly",e);}
  screenStream.getTracks().forEach(t=>t.stop());screenStream=null;
+ $("localShareVideo").srcObject=null;$("localSharePreview").classList.add("hidden");updateControlUI();
  $("shareScreen").textContent="Share screen";
  setState(videoEnabled?"Screen sharing stopped. Your camera is visible again.":"Screen sharing stopped.");
 }
