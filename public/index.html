@@ -3,7 +3,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#080909"><meta name="description" content="WorldCall — calls, collaboration and game nights in one place."><meta name="application-name" content="WorldCall"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="WorldCall"><meta name="mobile-web-app-capable" content="yes">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg" type="image/svg+xml">
-<title>WorldCall — Meet beyond borders</title><link rel="stylesheet" href="/style.css?v=47">
+<title>WorldCall — Meet beyond borders</title><link rel="stylesheet" href="/style.css?v=48">
 </head><body>
 <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
 <main class="shell">
@@ -48,6 +48,38 @@
   <div class="secure-note">✦ Personal accounts · Verified email · Your WorldCall ID stays yours</div>
  </div>
 </div>
+</section>
+<section id="profileSetup" class="profile-setup hidden" aria-label="Complete your WorldCall profile">
+ <div class="profile-setup-card panel">
+  <div class="eyebrow">WORLDCALL IDENTITY · STEP 2</div>
+  <h1>Make this space yours.</h1>
+  <p class="profile-setup-copy">Choose how friends will see you. You can change these details later in your profile settings.</p>
+  <p id="profileSetupAccount" class="profile-account-id"></p>
+  <form id="profileSettingsForm">
+   <div class="profile-avatar-row">
+    <div id="profileAvatarPreview" class="profile-avatar-preview" aria-label="Profile photo preview">W</div>
+    <div class="profile-photo-actions">
+     <label for="profileAvatarFile" class="profile-photo-label">Choose profile photo</label>
+     <input id="profileAvatarFile" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+     <button id="clearProfileAvatar" class="profile-clear-photo" type="button">Remove photo</button>
+     <small>JPG, PNG or WebP · automatically resized</small>
+    </div>
+   </div>
+   <div class="profile-form-grid">
+    <div><label for="profileDisplayName">Display name</label><input id="profileDisplayName" maxlength="30" autocomplete="name" placeholder="Your name" required></div>
+    <div><label for="profileUsername">Username</label><div class="profile-username-field"><span>@</span><input id="profileUsername" maxlength="20" minlength="3" pattern="[a-zA-Z0-9_]{3,20}" autocomplete="username" placeholder="your_username" required></div><small>3–20 characters · letters, numbers and underscores</small></div>
+   </div>
+   <label for="profileTheme">Your WorldCall theme</label>
+   <select id="profileTheme" class="profile-theme-select">
+    <option value="aurora">Aurora · cool mint and violet</option>
+    <option value="violet">Violet · purple glow</option>
+    <option value="cyber">Cyber · electric blue</option>
+    <option value="emerald">Emerald · green energy</option>
+   </select>
+   <p id="profileSaveStatus" class="profile-save-status" role="status" aria-live="polite"></p>
+   <button id="saveProfile" class="primary full" type="submit">Save profile & enter WorldCall ↗</button>
+  </form>
+ </div>
 </section>
 <section id="app" class="workspace hidden">
 <aside class="side-panel panel"><div class="profile-row"><div class="avatar avatar-me">✦</div><div class="profile-meta"><b id="welcome">Welcome</b><small>YOUR WORLDCALL ID</small></div></div>
@@ -140,6 +172,6 @@
 <footer class="page-footer">WorldCall prototype · Built for better conversations</footer>
 </main>
 <audio id="remoteAudio" autoplay></audio>
-<script src="/socket.io/socket.io.js"></script><script src="/app.js?v=47"></script>
+<script src="/socket.io/socket.io.js"></script><script src="/app.js?v=48"></script>
 <script>if("serviceWorker"in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/service-worker.js").catch(console.error));}</script>
 </body></html>
