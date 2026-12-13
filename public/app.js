@@ -186,6 +186,7 @@ $("audioOutput").addEventListener("change",applyAudioOutput);
 async function flushCandidates(){if(!pc?.remoteDescription)return;for(const c of pendingCandidates.splice(0)){try{await pc.addIceCandidate(c);}catch(e){console.warn(e);}}}
 function cleanup(){
   peerSetupGeneration++;peerSetupPromise=null;
+  pendingIncomingSignals=[];incoming=null;hideIncomingCallPrompt();
   stopPerfMonitoring();
  if(peer&&sharedTimerInterval)socket.emit("meeting-timer-stop",{to:peer});
  stopSharedTimer(false);activePoll=null;handRaised=false;
@@ -583,26 +584,98 @@ async function startCall(to){
   });
  });
 }
-socket.on("incoming-call",async({from})=>{
- if(peer||incoming||groupCallId){socket.emit("hangup",{to:from.number});return;}
- incoming=from;
- if(!confirm("Incoming WorldCall from "+from.name+" ("+from.number+"). Accept?")){socket.emit("hangup",{to:from.number});incoming=null;setState("Call declined.");return;}
- focusMeetingWorkspace();prepareChatSwitch(from.number);peer=from.number;updateMeetingWorkspaceLock(true);peerName=from.name||"Participant";selectedChatId=peer;$("chatTitle").textContent=friendDisplayName(peer,peerName);updateParticipantTiles();loadChatHistory(peer);
- try{await ensureLocalPeer();setState("Joining call…");}
- catch(e){setState("Microphone permission is needed: "+e.message);cleanup();}
+let pendingIncomingSignals=[];
+const ignoredIncomingCallSignals=new Set();
+function hideIncomingCallPrompt(){
+ $("incomingCallPrompt").classList.add("hidden");
+}
+async function acceptIncomingCall(){
+ const caller=incoming;
+ if(!caller)return;
  incoming=null;
+ ignoredIncomingCallSignals.delete(String(caller.number));
+ hideIncomingCallPrompt();
+ focusMeetingWorkspace();
+ prepareChatSwitch(caller.number);
+ peer=String(caller.number);
+ updateMeetingWorkspaceLock(true);
+ peerName=caller.name||"Participant";
+ selectedChatId=peer;
+ $("chatTitle").textContent=friendDisplayName(peer,peerName);
+ updateParticipantTiles();
+ loadChatHistory(peer);
+ try{
+  await ensureLocalPeer();
+  setState("Joining call…");
+  const queued=pendingIncomingSignals.filter(item=>item.from===peer);
+  pendingIncomingSignals=pendingIncomingSignals.filter(item=>item.from!==peer);
+  for(const item of queued)await handlePeerSignal(item);
+ }catch(error){
+  socket.emit("hangup",{to:peer});
+  setState(error.name==="NotAllowedError"?"Microphone permission was blocked. Allow microphone access in browser settings.":"Could not join meeting: "+error.message);
+  cleanup();
+ }
+}
+function declineIncomingCall(){
+ const caller=incoming;
+ if(!caller)return;
+ incoming=null;
+ ignoredIncomingCallSignals.add(String(caller.number));
+ pendingIncomingSignals=pendingIncomingSignals.filter(item=>item.from!==String(caller.number));
+ hideIncomingCallPrompt();
+ socket.emit("hangup",{to:caller.number});
+ setState("Incoming meeting declined.");
+}
+$("incomingCallAccept").addEventListener("click",acceptIncomingCall);
+$("incomingCallDecline").addEventListener("click",declineIncomingCall);
+socket.on("incoming-call",({from}={})=>{
+ if(!from?.number)return;
+ if(peer||incoming||groupCallId){socket.emit("hangup",{to:from.number});return;}
+ ignoredIncomingCallSignals.delete(String(from.number));
+ incoming=from;
+ $("incomingCallName").textContent=from.name||"WorldCall member";
+ $("incomingCallNumber").textContent="WorldCall ID · "+from.number;
+ $("incomingCallPrompt").classList.remove("hidden");
+ setState("Incoming meeting from "+(from.name||from.number)+". Accept or decline the call.");
 });
-socket.on("signal",async({from,data})=>{
- if(!peer){focusMeetingWorkspace();prepareChatSwitch(from);peer=from;updateMeetingWorkspaceLock(true);peerName="Participant";selectedChatId=peer;$("chatTitle").textContent=friendDisplayName(peer,peerName);updateParticipantTiles();loadChatHistory(peer);}if(peer!==from)return;
+async function handlePeerSignal({from,data}={}){
+ const sender=String(from||"");
+ if(!sender||!data)return;
+ if(!peer){
+  if(incoming&&String(incoming.number)===sender){
+   if(pendingIncomingSignals.length<80)pendingIncomingSignals.push({from:sender,data});
+   return;
+  }
+  if(ignoredIncomingCallSignals.has(sender)){socket.emit("hangup",{to:sender});return;}
+  focusMeetingWorkspace();
+  prepareChatSwitch(sender);
+  peer=sender;
+  updateMeetingWorkspaceLock(true);
+  peerName="Participant";
+  selectedChatId=peer;
+  $("chatTitle").textContent=friendDisplayName(peer,peerName);
+  updateParticipantTiles();
+  loadChatHistory(peer);
+ }
+ if(peer!==sender)return;
  try{
   if(data.description){
-   if(!pc){await ensureLocalPeer();}
-   await pc.setRemoteDescription(data.description);await flushCandidates();
-   if(data.description.type==="offer"){const answer=await pc.createAnswer();await pc.setLocalDescription(answer);socket.emit("signal",{to:peer,data:{description:pc.localDescription}});}
+   if(!pc)await ensureLocalPeer();
+   await pc.setRemoteDescription(data.description);
+   await flushCandidates();
+   if(data.description.type==="offer"){
+    const answer=await pc.createAnswer();
+    await pc.setLocalDescription(answer);
+    socket.emit("signal",{to:peer,data:{description:pc.localDescription}});
+   }
    if(pc.connectionState==="connected")controls(true);
-  }else if(data.candidate){if(pc?.remoteDescription){try{await pc.addIceCandidate(data.candidate);}catch(e){console.warn(e);}}else pendingCandidates.push(data.candidate);}
- }catch(e){setState("Connection error: "+e.message);}
-});
+  }else if(data.candidate){
+   if(pc?.remoteDescription){try{await pc.addIceCandidate(data.candidate);}catch(error){console.warn("ICE candidate rejected",error);}}
+   else pendingCandidates.push(data.candidate);
+  }
+ }catch(error){setState("Meeting connection error: "+error.message);}
+}
+socket.on("signal",handlePeerSignal);
 socket.on("screen-share-state",({from,active,kind})=>{if(from!==peer)return;remoteShareState=active===true?{kind:kind==="camera"?"camera":"screen"}:null;renderRemoteShareState();updateParticipantTiles();updateControlUI();});
 socket.on("peer-hangup",()=>{setState("The other person ended the call.");cleanup();});
 socket.on("session-ended",()=>{alert("This account was signed in on another device.");location.reload();});
