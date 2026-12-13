@@ -236,7 +236,7 @@ async function findUserByLoginIdentifier(identifier) {
   const value=String(identifier||"").trim();
   if(/^\d{8}$/.test(value))return loadUserByNumber(value);
   if(!pool||!databaseReady)return null;
-  const result=await pool.query("SELECT number,name,email,password_salt,password_hash,age_band,account_type,username,avatar_data,theme,profile_complete FROM worldcall_users WHERE email=$1",[normaliseEmail(value)]);
+  const result=await pool.query("SELECT number,name,email,password_salt,password_hash,age_band,account_type,username,avatar_data,theme,profile_complete FROM worldcall_users WHERE email=$1 OR LOWER(username)=LOWER($2)",[normaliseEmail(value),value]);
   if(!result.rowCount)return null;
   const row=result.rows[0];
   const id=String(row.number).trim();
@@ -465,7 +465,7 @@ io.on("connection", socket => {
         return reply({ok:false,error:"WorldCall ID or email, or password, is incorrect."});
       let number=identifier;
       if(!/^[0-9]{8}$/.test(identifier)) {
-        const found=await pool.query("SELECT number FROM worldcall_users WHERE email=$1",[normaliseEmail(identifier)]);
+        const found=await pool.query("SELECT number FROM worldcall_users WHERE email=$1 OR LOWER(username)=LOWER($2)",[normaliseEmail(identifier),identifier]);
         number=found.rows[0]?.number;
       }
       if(!number)return reply({ok:false,error:"This account could not be found. Please try again."});
