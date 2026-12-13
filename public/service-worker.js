@@ -1,5 +1,5 @@
-const CACHE_NAME = "worldcall-v63";
-const APP_SHELL = ["/", "/style.css?v=62", "/app.js?v=63", "/manifest.webmanifest", "/icon.svg", "/assets/worldcall-gaming-backdrop.jpg"];
+const CACHE_NAME = "worldcall-v64";
+const APP_SHELL = ["/", "/style.css?v=62", "/app.js?v=64", "/manifest.webmanifest", "/icon.svg", "/assets/worldcall-gaming-backdrop.jpg", "/socket.io/socket.io.js"];
 
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(APP_SHELL)));
@@ -19,9 +19,29 @@ self.addEventListener("fetch", event => {
   const request = event.request;
   const url = new URL(request.url);
 
-  // Never intercept API, Socket.IO, or third-party requests.
-  if (request.method !== "GET" || url.origin !== self.location.origin ||
-      url.pathname.startsWith("/api/") || url.pathname.startsWith("/socket.io/") ||
+  if (request.method !== "GET" || url.origin !== self.location.origin) return;
+
+  // Keep the Socket.IO browser client available to an installed PWA.
+  // The app shell can be served from cache while Render is waking; without
+  // this file, app.js stops at io() and even the welcome-card buttons fail.
+  if (url.pathname === "/socket.io/socket.io.js") {
+    event.respondWith(caches.open(CACHE_NAME).then(async cache => {
+      const cached = await cache.match(request);
+      if (cached) {
+        fetch(request).then(response => {
+          if (response.ok) cache.put(request, response.clone());
+        }).catch(() => {});
+        return cached;
+      }
+      const response = await fetch(request);
+      if (response.ok) await cache.put(request, response.clone());
+      return response;
+    }));
+    return;
+  }
+
+  // Never intercept API, the remaining Socket.IO traffic, or third-party requests.
+  if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/socket.io/") ||
       url.pathname.startsWith("/voice/")) return;
 
   if (request.mode === "navigate") {
