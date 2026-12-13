@@ -1,6 +1,6 @@
 const socket=io();
 const $=id=>document.getElementById(id);
-let mode="register",me=null,authPassword=null,peer=null,peerName=null,selectedChatId=null,replyingToMessage=null,editingMessageId=null,typingStopTimer=null,remoteTypingTimer=null,lastTypingSentAt=0,pc=null,localStream=null,cameraStream=null,screenStream=null,screenSender=null,incoming=null,muted=false,videoEnabled=false,pendingCandidates=[];
+let mode="register",me=null,authPassword=null,peer=null,peerName=null,selectedChatId=null,replyingToMessage=null,editingMessageId=null,typingStopTimer=null,remoteTypingTimer=null,lastTypingSentAt=0,pendingReadMessageIds=new Set(),pc=null,localStream=null,cameraStream=null,screenStream=null,screenSender=null,incoming=null,muted=false,videoEnabled=false,pendingCandidates=[];
 let accessPanelOpen=false;
 let pageControlGranted=false,pageControlRequested=false,pageControlRequestSent=false,pageControlEnabled=false,controlPointerTimer=0,controlRequestTimer=0,lastControlPointerAt=0,remoteShareState=null;
 let perfTimer=null,perfPrevious=new Map(),perfSeries={ping:[],bandwidth:[],fps:[]},uiFpsFrame=0,uiFpsCount=0,uiFpsLast=0,uiFpsValue=0;
@@ -292,7 +292,7 @@ async function startCall(to){
   socket.timeout(10000).emit("call-user",{to},async(err,r)=>{
    if(err){$("call").disabled=false;return setState("WorldCall server did not respond. Refresh and try again.");}
    if(!r?.ok){$("call").disabled=false;return setState(r?.error||"Could not start the meeting.");}
-   peer=to;peerName=r.to?.name||"Participant";selectedChatId=to;$("chatTitle").textContent=peerName;localStorage.setItem("worldcall_last_peer",to);updateParticipantTiles();loadChatHistory(peer);
+   prepareChatSwitch(to);peer=to;peerName=r.to?.name||"Participant";selectedChatId=to;$("chatTitle").textContent=peerName;localStorage.setItem("worldcall_last_peer",to);updateParticipantTiles();loadChatHistory(peer);
    try{
     setState("Allow microphone access to start the meeting…");
     localStream=await getMic();createPeer(localStream);updateControlUI();
@@ -310,13 +310,13 @@ socket.on("incoming-call",async({from})=>{
  if(peer||incoming){socket.emit("hangup",{to:from.number});return;}
  incoming=from;
  if(!confirm("Incoming WorldCall from "+from.name+" ("+from.number+"). Accept?")){socket.emit("hangup",{to:from.number});incoming=null;setState("Call declined.");return;}
- peer=from.number;peerName=from.name||"Participant";selectedChatId=peer;$("chatTitle").textContent=peerName;updateParticipantTiles();loadChatHistory(peer);
+ prepareChatSwitch(from.number);peer=from.number;peerName=from.name||"Participant";selectedChatId=peer;$("chatTitle").textContent=peerName;updateParticipantTiles();loadChatHistory(peer);
  try{localStream=await getMic();createPeer(localStream);updateControlUI();setState("Joining call…");}
  catch(e){setState("Microphone permission is needed: "+e.message);cleanup();}
  incoming=null;
 });
 socket.on("signal",async({from,data})=>{
- if(!peer){peer=from;peerName="Participant";selectedChatId=peer;$("chatTitle").textContent=peerName;updateParticipantTiles();loadChatHistory(peer);}if(peer!==from)return;
+ if(!peer){prepareChatSwitch(from);peer=from;peerName="Participant";selectedChatId=peer;$("chatTitle").textContent=peerName;updateParticipantTiles();loadChatHistory(peer);}if(peer!==from)return;
  try{
   if(data.description){
    if(!pc){localStream=await getMic();createPeer(localStream);updateControlUI();}
@@ -591,8 +591,10 @@ function loadConversations(){
  });
 }
 function openDirectChat(number,name){
- selectedChatId=String(number||"").trim();
- if(!/^\d{8}$/.test(selectedChatId)||selectedChatId===me?.number)return;
+ const nextId=String(number||"").trim();
+ if(!/^\d{8}$/.test(nextId)||nextId===me?.number)return;
+ prepareChatSwitch(nextId);
+ selectedChatId=nextId;
  $("chatTitle").textContent=name||selectedChatId;
  loadChatHistory(selectedChatId);
  renderConversationsWindowSelection();
@@ -605,7 +607,7 @@ function clearChatMessages(){
 }
 function loadChatHistory(other){
  if(!other||!me)return;
- stopChatTyping();clearTimeout(remoteTypingTimer);$("typingIndicator").classList.add("hidden");
+ clearTimeout(typingStopTimer);typingStopTimer=null;clearTimeout(remoteTypingTimer);$("typingIndicator").classList.add("hidden");
  setReplyingToMessage(null);setEditingMessage(null);
  selectedChatId=other;
  socket.timeout(10000).emit("load-room-history",{with:other},(err,result)=>{
@@ -726,8 +728,10 @@ function appendChatMessage(msg){
  bubble.append(time);
  if(msg.id&&msg.from===me?.number){
   const readStatus=document.createElement("small");readStatus.className="message-read-status";
-  readStatus.dataset.readStatus=String(msg.id);readStatus.textContent=msg.readAt?"Seen":"Sent";
-  readStatus.classList.toggle("is-read",Boolean(msg.readAt));bubble.append(readStatus);
+  const messageId=String(msg.id),pendingSeen=pendingReadMessageIds.has(messageId);
+  pendingReadMessageIds.delete(messageId);
+  readStatus.dataset.readStatus=messageId;readStatus.textContent=(msg.readAt||pendingSeen)?"Seen":"Sent";
+  readStatus.classList.toggle("is-read",Boolean(msg.readAt||pendingSeen));bubble.append(readStatus);
  }
  if(msg.editedAt&&!msg.deleted){const edited=document.createElement("small");edited.className="message-edited";edited.textContent="edited";bubble.append(edited);}
  if(msg.id&&!msg.audio&&!msg.deleted){
@@ -791,6 +795,11 @@ function stopChatTyping(){
  if(selectedChatId)sendTypingState(selectedChatId,false);
  lastTypingSentAt=0;
 }
+function prepareChatSwitch(nextId){
+ if(selectedChatId!==nextId)stopChatTyping();
+ clearTimeout(remoteTypingTimer);remoteTypingTimer=null;
+ $("typingIndicator").classList.add("hidden");
+}
 function startChatTyping(){
  if(!selectedChatId)return;
  const now=Date.now();
@@ -802,10 +811,15 @@ function startChatTyping(){
 }
 function applyMessagesRead(data){
  if(!data||data.with!==selectedChatId||!Array.isArray(data.messageIds))return;
- data.messageIds.forEach(id=>{
-  if(!/^[1-9]\\d{0,17}$/.test(String(id)))return;
+ data.messageIds.forEach(value=>{
+  const id=String(value);
+  if(!/^[0-9]{1,18}$/.test(id))return;
   const status=$("chatMessages").querySelector('[data-read-status="'+id+'"]');
   if(status){status.textContent="Seen";status.classList.add("is-read");}
+  else{
+   pendingReadMessageIds.add(id);
+   if(pendingReadMessageIds.size>500)pendingReadMessageIds.delete(pendingReadMessageIds.values().next().value);
+  }
  });
 }
 $("chatInput").addEventListener("input",()=>{
