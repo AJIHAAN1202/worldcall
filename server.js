@@ -25,8 +25,12 @@ function makeNumber() {
   return n;
 }
 function publicUser(number) {
-  const u = users.get(number);
-  return u ? { number, name: u.name } : null;
+  const id=String(number||"").trim(),u=users.get(id);
+  return u ? {
+    number:id,name:u.name,username:u.username||("player_"+id),
+    avatarData:u.avatarData||null,theme:u.theme||"aurora",
+    profileComplete:u.profileComplete===true
+  } : null;
 }
 function passwordHash(password, salt) {
   return crypto.scryptSync(password, salt, 64).toString("hex");
@@ -46,6 +50,14 @@ async function initialiseAccountTables() {
     "number CHAR(8) PRIMARY KEY, name VARCHAR(30) NOT NULL, email VARCHAR(254) NOT NULL UNIQUE, " +
     "password_salt VARCHAR(64) NOT NULL, password_hash VARCHAR(128) NOT NULL, age_band VARCHAR(12) NOT NULL, " +
     "account_type VARCHAR(20) NOT NULL DEFAULT 'personal', email_verified_at TIMESTAMPTZ NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
+  await pool.query("ALTER TABLE worldcall_users ADD COLUMN IF NOT EXISTS username VARCHAR(24)");
+  await pool.query("ALTER TABLE worldcall_users ADD COLUMN IF NOT EXISTS avatar_data TEXT");
+  await pool.query("ALTER TABLE worldcall_users ADD COLUMN IF NOT EXISTS theme VARCHAR(16) NOT NULL DEFAULT 'aurora'");
+  await pool.query("ALTER TABLE worldcall_users ADD COLUMN IF NOT EXISTS profile_complete BOOLEAN NOT NULL DEFAULT FALSE");
+  await pool.query("UPDATE worldcall_users SET username='player_' || BTRIM(number) WHERE username IS NULL OR BTRIM(username)=''");
+  await pool.query("CREATE UNIQUE INDEX IF NOT EXISTS worldcall_users_username_lower_unique_idx ON worldcall_users (LOWER(username))");
+  await pool.query("CREATE TABLE IF NOT EXISTS worldcall_contact_nicknames (owner_number CHAR(8) NOT NULL REFERENCES worldcall_users(number) ON DELETE CASCADE,friend_number CHAR(8) NOT NULL REFERENCES worldcall_users(number) ON DELETE CASCADE,nickname VARCHAR(30) NOT NULL,updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),PRIMARY KEY(owner_number,friend_number),CHECK(owner_number<>friend_number))");
+  await pool.query("CREATE INDEX IF NOT EXISTS worldcall_contact_nicknames_friend_idx ON worldcall_contact_nicknames(friend_number)");
   await pool.query("CREATE TABLE IF NOT EXISTS worldcall_pending_signups (" +
     "email VARCHAR(254) PRIMARY KEY, name VARCHAR(30) NOT NULL, password_salt VARCHAR(64) NOT NULL, " +
     "password_hash VARCHAR(128) NOT NULL, age_band VARCHAR(12) NOT NULL, verification_hash VARCHAR(64) NOT NULL, " +
@@ -214,21 +226,22 @@ async function loadUserByNumber(number) {
   if(!/^\d{8}$/.test(id))return null;
   if(users.has(id))return users.get(id);
   if(!pool||!databaseReady)return null;
-  const result=await pool.query("SELECT number,name,email,password_salt,password_hash,age_band,account_type FROM worldcall_users WHERE number=$1",[id]);
+  const result=await pool.query("SELECT number,name,email,password_salt,password_hash,age_band,account_type,username,avatar_data,theme,profile_complete FROM worldcall_users WHERE number=$1",[id]);
   if(!result.rowCount)return null;
   const row=result.rows[0];
-  const user={name:row.name,email:row.email,salt:row.password_salt,hash:row.password_hash,ageBand:row.age_band,accountType:row.account_type||"personal"};
+  const user={name:row.name,email:row.email,salt:row.password_salt,hash:row.password_hash,ageBand:row.age_band,accountType:row.account_type||"personal",username:row.username||("player_"+id),avatarData:row.avatar_data||null,theme:row.theme||"aurora",profileComplete:row.profile_complete===true};
   users.set(id,user);return user;
 }
 async function findUserByLoginIdentifier(identifier) {
   const value=String(identifier||"").trim();
   if(/^\d{8}$/.test(value))return loadUserByNumber(value);
   if(!pool||!databaseReady)return null;
-  const result=await pool.query("SELECT number,name,email,password_salt,password_hash,age_band,account_type FROM worldcall_users WHERE email=$1",[normaliseEmail(value)]);
+  const result=await pool.query("SELECT number,name,email,password_salt,password_hash,age_band,account_type,username,avatar_data,theme,profile_complete FROM worldcall_users WHERE email=$1",[normaliseEmail(value)]);
   if(!result.rowCount)return null;
   const row=result.rows[0];
-  const user={name:row.name,email:row.email,salt:row.password_salt,hash:row.password_hash,ageBand:row.age_band,accountType:row.account_type||"personal"};
-  users.set(String(row.number).trim(),user);return user;
+  const id=String(row.number).trim();
+  const user={name:row.name,email:row.email,salt:row.password_salt,hash:row.password_hash,ageBand:row.age_band,accountType:row.account_type||"personal",username:row.username||("player_"+id),avatarData:row.avatar_data||null,theme:row.theme||"aurora",profileComplete:row.profile_complete===true};
+  users.set(id,user);return user;
 }
 function sessionTokenHash(token) { return crypto.createHash("sha256").update(String(token||"")).digest("hex"); }
 async function createRememberSession(number) {
@@ -363,11 +376,11 @@ io.on("connection", socket => {
         const candidate=await generateUniqueWorldCallNumber();
         try {
           await pool.query(
-            "INSERT INTO worldcall_users (number,name,email,password_salt,password_hash,age_band,account_type,email_verified_at) VALUES ($1,$2,$3,$4,$5,$6,'personal',NOW())",
-            [candidate,pending.name,email,pending.password_salt,pending.password_hash,pending.age_band]
+            "INSERT INTO worldcall_users (number,name,email,password_salt,password_hash,age_band,account_type,email_verified_at,username,theme) VALUES ($1,$2,$3,$4,$5,$6,'personal',NOW(),$7,'aurora')",
+            [candidate,pending.name,email,pending.password_salt,pending.password_hash,pending.age_band,"player_"+candidate]
           );
           accountNumber=candidate;
-          insertedUser={name:pending.name,email,salt:pending.password_salt,hash:pending.password_hash,ageBand:pending.age_band,accountType:"personal"};
+          insertedUser={name:pending.name,email,salt:pending.password_salt,hash:pending.password_hash,ageBand:pending.age_band,accountType:"personal",username:"player_"+candidate,avatarData:null,theme:"aurora",profileComplete:false};
           break;
         } catch(insertError) {
           if(insertError.code==="23505"&&String(insertError.constraint||"").includes("number"))continue;
@@ -466,6 +479,69 @@ io.on("connection", socket => {
       reply({ok:false,error:"Login could not be completed. Please try again."});
     }
   });
+  socket.on("save-profile",async ({name,username,avatarData,theme}={},reply=()=>{})=>{
+    try{
+      const from=sessions.get(socket.id);
+      if(!from)return reply({ok:false,error:"Sign in first."});
+      const cleanName=String(name||"").trim().replace(/\\s+/g," ").slice(0,30);
+      const cleanUsername=String(username||"").trim().toLowerCase();
+      const cleanTheme=String(theme||"aurora");
+      const image=avatarData==null||avatarData===""?null:String(avatarData);
+      if(cleanName.length<2)return reply({ok:false,error:"Display name must have at least 2 characters."});
+      if(!/^[a-z0-9_]{3,20}$/.test(cleanUsername))return reply({ok:false,error:"Username must be 3–20 characters using lowercase letters, numbers or underscores."});
+      if(!["aurora","violet","cyber","emerald"].includes(cleanTheme))return reply({ok:false,error:"Choose one of the available themes."});
+      if(image&&(!/^data:image\\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(image)||image.length>380000))
+        return reply({ok:false,error:"Profile photo must be a small JPG, PNG or WebP image."});
+      const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
+      const updated=await pool.query(
+        "UPDATE worldcall_users SET name=$2,username=$3,avatar_data=$4,theme=$5,profile_complete=TRUE WHERE number=$1 RETURNING number,name,username,avatar_data,theme,profile_complete",
+        [from,cleanName,cleanUsername,image,cleanTheme]
+      );
+      if(!updated.rowCount)return reply({ok:false,error:"Your account could not be found."});
+      const row=updated.rows[0],cached=users.get(from);
+      if(cached){cached.name=row.name;cached.username=row.username;cached.avatarData=row.avatar_data||null;cached.theme=row.theme;cached.profileComplete=true;}
+      reply({ok:true,user:publicUser(from)});
+    }catch(error){
+      if(error.code==="23505")return reply({ok:false,error:"That username is already taken. Try another one."});
+      console.error("WorldCall profile update error:",error.message);
+      reply({ok:false,error:"Your profile could not be saved. Please try again."});
+    }
+  });
+
+  socket.on("load-friend-nicknames",async (_payload={},reply=()=>{})=>{
+    try{
+      const from=sessions.get(socket.id);
+      if(!from)return reply({ok:false,error:"Sign in first."});
+      const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
+      const result=await pool.query("SELECT friend_number,nickname FROM worldcall_contact_nicknames WHERE owner_number=$1 ORDER BY updated_at DESC",[from]);
+      reply({ok:true,nicknames:result.rows.map(row=>({number:String(row.friend_number).trim(),nickname:row.nickname}))});
+    }catch(error){
+      console.error("WorldCall nickname list error:",error.message);
+      reply({ok:false,error:"Friend nicknames could not be loaded."});
+    }
+  });
+
+  socket.on("set-friend-nickname",async ({number,nickname}={},reply=()=>{})=>{
+    try{
+      const from=sessions.get(socket.id),friend=String(number||"").trim(),name=String(nickname||"").trim().replace(/\\s+/g," ").slice(0,30);
+      if(!from)return reply({ok:false,error:"Sign in first."});
+      if(!/^[0-9]{8}$/.test(friend)||friend===from)return reply({ok:false,error:"Choose a valid friend."});
+      if(String(nickname||"").trim().length>30)return reply({ok:false,error:"Nicknames can be up to 30 characters."});
+      const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
+      const exists=await pool.query("SELECT 1 FROM worldcall_users WHERE number=$1",[friend]);
+      if(!exists.rowCount)return reply({ok:false,error:"That WorldCall account was not found."});
+      if(!name){
+        await pool.query("DELETE FROM worldcall_contact_nicknames WHERE owner_number=$1 AND friend_number=$2",[from,friend]);
+        return reply({ok:true,number:friend,nickname:null});
+      }
+      await pool.query("INSERT INTO worldcall_contact_nicknames(owner_number,friend_number,nickname) VALUES($1,$2,$3) ON CONFLICT(owner_number,friend_number) DO UPDATE SET nickname=EXCLUDED.nickname,updated_at=NOW()",[from,friend,name]);
+      reply({ok:true,number:friend,nickname:name});
+    }catch(error){
+      console.error("WorldCall nickname update error:",error.message);
+      reply({ok:false,error:"That nickname could not be saved."});
+    }
+  });
+
   socket.on("lookup-user",async ({number},reply=()=>{})=>{
     try {
       const from=sessions.get(socket.id),id=String(number||"").trim();
