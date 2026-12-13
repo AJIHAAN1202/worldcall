@@ -8,7 +8,13 @@ const rtcConfig={iceServers:[{urls:"stun:stun.l.google.com:19302"}]};
 socket.on("connect",()=>{
  $("net").textContent="Online";
  updateControlUI();
- if(me&&authPassword){
+ const savedToken=localStorage.getItem("worldcall_remember_token");
+ if(savedToken){
+  socket.timeout(8000).emit("restore-session",{token:savedToken},(err,r)=>{
+   if(err||!r?.ok){localStorage.removeItem("worldcall_remember_token");$("net").textContent="Sign in required";if(me){me=null;authPassword=null;$("app").classList.add("hidden");$("auth").classList.remove("hidden");}return;}
+   finishAuthentication(r.user,null);$("net").textContent="Online";
+  });
+ }else if(me&&authPassword){
   socket.timeout(8000).emit("login",{number:me.number,password:authPassword},(err,r)=>{
    if(err||!r?.ok){$("net").textContent="Session expired";setState("Please log out and sign in again.");return;}
    me=r.user;$("net").textContent="Online";
@@ -250,7 +256,9 @@ $("loginForm").onsubmit=event=>{
   $("loginSubmit").textContent="Log in";
   if(error)return showAuthMessage("WorldCall did not respond. Try again.");
   if(!result?.ok)return showAuthMessage(result?.error||"Could not sign in.");
-  finishAuthentication(result.user,password);
+  if($("rememberLogin").checked&&result.sessionToken)localStorage.setItem("worldcall_remember_token",result.sessionToken);
+  else localStorage.removeItem("worldcall_remember_token");
+  finishAuthentication(result.user,$("rememberLogin").checked?null:password);
  });
 };
 
@@ -265,14 +273,15 @@ if(dobInput){
 $("copy").onclick=()=>navigator.clipboard?.writeText(me.number);
 $("call").onclick=()=>startCall($("dial").value.trim());
 async function startCall(to){
- if(!me||!authPassword)return setState("Please sign in before starting a meeting.");
+ if(!me||(!authPassword&&!localStorage.getItem("worldcall_remember_token")))return setState("Please sign in before starting a meeting.");
  if(!socket.connected)return setState("Not connected to WorldCall server. Refresh and try again.");
  if(!/^\d{8}$/.test(to))return setState("Enter the other person's 8-digit WorldCall ID.");
  if(peer)return setState("End your current call before starting another.");
  if(!navigator.mediaDevices?.getUserMedia)return setState("Microphone access needs a secure browser connection. Open the https WorldCall website.");
  $("call").disabled=true;setState("Restoring your secure sign-in…");
  // Re-authenticate on this exact Socket.IO connection before asking the server to place the call.
- socket.timeout(8000).emit("login",{number:me.number,password:authPassword},(loginErr,session)=>{
+ const savedToken=localStorage.getItem("worldcall_remember_token");
+ socket.timeout(8000).emit(savedToken?"restore-session":"login",savedToken?{token:savedToken}:{number:me.number,password:authPassword},(loginErr,session)=>{
   if(loginErr||!session?.ok){
    $("call").disabled=false;
    return setState(session?.error||"Your sign-in could not be restored. Please log out and sign in again.");
@@ -546,7 +555,8 @@ function addFriend(){
   });
  };
  if(!socket.connected){$("saveContact").disabled=false;$("addContact").disabled=false;return setState("Reconnecting to WorldCall. Refresh and sign in again.");}
- socket.timeout(8000).emit("login",{number:me.number,password:authPassword},(err,session)=>{
+ const savedToken=localStorage.getItem("worldcall_remember_token");
+ socket.timeout(8000).emit(savedToken?"restore-session":"login",savedToken?{token:savedToken}:{number:me.number,password:authPassword},(err,session)=>{
   if(err||!session?.ok){$("saveContact").disabled=false;$("addContact").disabled=false;return setState("Your login session expired. Please log out and sign in again.");}
   lookup();
  });
@@ -780,7 +790,12 @@ socket.on("board-clear",({from})=>{
 });
 window.addEventListener("resize",()=>{if(!$("worldBoard").classList.contains("hidden"))resizeBoard();});
 
-$("logout").onclick=()=>location.reload();
+$("logout").onclick=()=>{
+ const token=localStorage.getItem("worldcall_remember_token");
+ localStorage.removeItem("worldcall_remember_token");
+ if(socket.connected)socket.timeout(3000).emit("logout",{token},()=>location.reload());
+ else location.reload();
+};
 
 
 // WorldCall room personalisation, invite links, focus and rejoin.
