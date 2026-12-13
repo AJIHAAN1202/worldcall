@@ -1021,3 +1021,10 @@ body[data-app-theme="emerald"] .wc-world-tab[aria-selected="true"],body[data-app
 .wc-incoming-actions button:last-child{border-color:#9dd7c0;background:linear-gradient(135deg,#2f806f,#3b6288);color:#fff}
 .wc-incoming-actions button:focus-visible{outline:3px solid #c8d2ff;outline-offset:3px}
 @media(max-width:480px){.wc-incoming-card{padding:27px 19px}.wc-incoming-actions{flex-direction:column}}
+
+
+.invite-row{display:flex;flex-wrap:wrap;gap:10px}
+.invite-row input{flex:1 1 220px;min-width:0}
+.invite-row #call,.invite-row #shareInvite{flex:0 1 auto;min-width:140px}
+.invite-help{display:block;margin-top:11px;color:#aeb8ca;font-size:11px;line-height:1.5}
+@media(max-width:560px){.invite-row #call,.invite-row #shareInvite{flex:1 1 100%;min-height:44px}}
