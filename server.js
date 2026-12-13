@@ -321,6 +321,19 @@ app.post("/voice/outbound", express.urlencoded({ extended: false }), (req, res) 
 });
 
 io.on("connection", socket => {
+  socket.on("rtc-config",(_payload={},reply=()=>{})=>{
+    const from=sessions.get(socket.id);
+    if(!from)return reply({ok:false,error:"Sign in first."});
+    const iceServers=[
+      {urls:"stun:stun.l.google.com:19302"},
+      {urls:"stun:stun.cloudflare.com:3478"}
+    ];
+    const turnUrls=String(env.WORLDCALL_TURN_URLS||"").split(",").map(value=>value.trim()).filter(Boolean);
+    const turnUsername=String(env.WORLDCALL_TURN_USERNAME||"").trim();
+    const turnCredential=String(env.WORLDCALL_TURN_CREDENTIAL||"");
+    if(turnUrls.length&&turnUsername&&turnCredential)iceServers.push({urls:turnUrls,username:turnUsername,credential:turnCredential});
+    reply({ok:true,iceServers});
+  });
   const presenceRoom = "worldcall-presence";
   const publishPresence = number => {
     const user = publicUser(number);
