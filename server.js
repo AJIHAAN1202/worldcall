@@ -16,6 +16,9 @@ const online = new Map();
 const presenceStates = new Map();
 const groupCallRooms = new Map();
 const sessions = new Map();
+let maintenanceMode = false;
+function isDeveloperNumber(number){const user=users.get(String(number||""));return Boolean(user&&normaliseEmail(user.email)===DEVELOPER_EMAIL);}
+function isDeveloperSocket(socket){return isDeveloperNumber(sessions.get(socket.id));}
 function isWorldCallDeveloperSocket(socket){
   const number=sessions.get(socket.id);
   const user=number?users.get(String(number)):null;
@@ -321,6 +324,12 @@ app.post("/voice/outbound", express.urlencoded({ extended: false }), (req, res) 
 });
 
 io.on("connection", socket => {
+  socket.emit("maintenance:status",{enabled:maintenanceMode});
+  socket.use(([event],next)=>{
+    if(!maintenanceMode||isDeveloperSocket(socket)||["login","logout","maintenance:status"].includes(event))return next();
+    socket.emit("maintenance:locked",{message:"WorldCall is temporarily unavailable while the developer performs maintenance."});
+    next(new Error("WorldCall is in maintenance mode."));
+  });
   const presenceRoom = "worldcall-presence";
   const publishPresence = number => {
     const user = publicUser(number);
@@ -349,6 +358,7 @@ io.on("connection", socket => {
 
   socket.on("register", async (payload = {}, reply = () => {}) => {
     try {
+      if(maintenanceMode)return reply({ok:false,error:"WorldCall is temporarily under maintenance. Please try again later."});
       const dbError=await databaseSetupError(); if(dbError)return reply({ok:false,error:dbError});
       const mailError=emailSetupError(); if(mailError)return reply({ok:false,error:mailError});
       const name=String(payload.name||"").trim().slice(0,30);
@@ -504,6 +514,9 @@ io.on("connection", socket => {
       const identifier=String(payload.identifier||payload.number||"").trim();
       const user=await findUserByLoginIdentifier(identifier);
       if(!user||!verifyPassword(payload.password,user))
+        return reply({ok:false,error:"WorldCall ID or email, or password, is incorrect."});
+      if(maintenanceMode&&normaliseEmail(user.email)!==DEVELOPER_EMAIL)return reply({ok:false,error:"WorldCall is temporarily under maintenance. Please try again later."});
+      if(false)
         return reply({ok:false,error:"WorldCall ID or email, or password, is incorrect."});
       let number=identifier;
       if(!/^[0-9]{8}$/.test(identifier)) {
@@ -1788,6 +1801,22 @@ io.on("connection", socket => {
   });
 
   // Owner-only controls: every request is authorized on the server, never by client UI flags.
+  socket.on("maintenance:status",(_payload={},reply=()=>{})=>{
+    if(!isDeveloperSocket(socket))return reply({ok:false,error:"Developer access required."});
+    reply({ok:true,enabled:maintenanceMode});
+  });
+  socket.on("owner:maintenance",({enabled}={},reply=()=>{})=>{
+    if(!isDeveloperSocket(socket))return reply({ok:false,error:"Developer access required."});
+    maintenanceMode=enabled===true;
+    io.emit("maintenance:status",{enabled:maintenanceMode});
+    if(maintenanceMode){
+      for(const [number,socketId] of online.entries()){
+        if(!isDeveloperNumber(number))io.to(socketId).emit("maintenance:locked",{message:"WorldCall is temporarily unavailable while the developer performs maintenance."});
+      }
+    }
+    reply({ok:true,enabled:maintenanceMode});
+  });
+
   socket.on("owner:overview",async (_payload={},reply=()=>{})=>{
     try{
       if(!isWorldCallDeveloperSocket(socket))return reply({ok:false,error:"Developer access required."});
