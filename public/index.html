@@ -3,19 +3,50 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#080909"><meta name="description" content="WorldCall — calls, collaboration and game nights in one place."><meta name="application-name" content="WorldCall"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="WorldCall"><meta name="mobile-web-app-capable" content="yes">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg" type="image/svg+xml">
-<title>WorldCall — Meet beyond borders</title><link rel="stylesheet" href="/style.css?v=25">
+<title>WorldCall — Meet beyond borders</title><link rel="stylesheet" href="/style.css?v=26">
 </head><body>
 <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
 <main class="shell">
 <header class="topbar"><div class="brand-mark">W<span>✦</span></div><div class="brand-copy"><b>WorldCall</b><small>MEET BEYOND BORDERS</small></div><div class="top-spacer"></div><button id="installApp" class="install-app-button" type="button" hidden><span>↓</span> Install app</button><span id="installStatus" class="install-status" role="status" aria-live="polite" tabindex="-1"></span><span class="live-pill"><i></i><span id="net">Connecting…</span></span></header>
 <section id="auth" class="auth-wrap">
 <div class="auth-visual"><div class="eyebrow">YOUR WORLD. ONE ROOM.</div><h1>Good conversations<br><em>start here.</em></h1><p>A calmer, brighter place for calls, collaboration and catching up.</p><div class="orbital"><div class="orbit orbit-a"></div><div class="orbit orbit-b"></div><div class="orbit-core">W</div><span class="orbit-dot dot-a">✦</span><span class="orbit-dot dot-b">●</span><span class="orbit-dot dot-c">✧</span></div></div>
-<div class="auth-card panel"><div class="eyebrow">WELCOME TO WORLDCALL</div><h2>Your space is waiting.</h2><p class="muted">Create an account or sign in to enter your meeting space.</p>
-<div class="tabs"><button class="tab active" data-mode="register">Create account</button><button class="tab" data-mode="login">Log in</button></div>
-<form id="authForm"><label id="nameLabel">Display name</label><input id="name" placeholder="What should people call you?" autocomplete="name">
-<label id="numberLabel" class="hidden">WorldCall ID</label><input id="number" class="hidden" placeholder="Your 8-digit ID" inputmode="numeric">
-<label>Password</label><input id="password" type="password" minlength="8" placeholder="At least 8 characters" required>
-<button class="primary full" type="submit" id="authSubmit">Create my space <span>↗</span></button></form><p id="authMsg" class="message"></p><div class="secure-note">✦ Private space · Only connect with people you trust</div></div>
+<div class="auth-card panel">
+ <div class="eyebrow">WELCOME TO WORLDCALL</div>
+ <h2>Your space is waiting.</h2>
+ <p class="muted">Choose how you want to use WorldCall.</p>
+ <div id="accountChoice" class="account-choice">
+  <button id="choosePersonal" class="account-option" type="button"><span class="account-icon">◉</span><b>Personal</b><small>Calls, screen sharing, chat, gaming lounge and every current WorldCall feature.</small><strong>Continue as Personal ↗</strong></button>
+  <button id="chooseOrganisation" class="account-option organisation-option" type="button"><span class="account-icon">▦</span><b>Organisation</b><small>Team spaces, administration and organisation tools.</small><strong>Coming soon</strong></button>
+ </div>
+ <div id="organisationComing" class="organisation-coming hidden">
+  <div class="account-icon">▦</div><h3>Organisation accounts</h3><p>Coming soon. We're preparing a separate space for teams and organisations.</p><button id="backFromOrganisation" class="secondary" type="button">← Back</button>
+ </div>
+ <div id="personalAuth" class="personal-auth hidden">
+  <button id="backToAccountChoices" class="auth-back" type="button">← Account types</button>
+  <div class="personal-heading"><span class="personal-pill">PERSONAL ACCOUNT</span><h3>Your personal space.</h3><p>Create an account or log in with your WorldCall ID or email.</p></div>
+  <div class="tabs"><button class="tab active" data-mode="register" type="button">Create account</button><button class="tab" data-mode="login" type="button">Log in</button></div>
+  <form id="signupForm">
+   <label for="signupName">Display name</label><input id="signupName" maxlength="30" autocomplete="name" placeholder="What should people call you?" required>
+   <label for="signupEmail">Email address</label><input id="signupEmail" type="email" autocomplete="email" maxlength="254" placeholder="you@example.com" required>
+   <label for="signupDob">Date of birth</label><input id="signupDob" type="date" autocomplete="bday" required>
+   <small class="privacy-hint">Used only to check age eligibility. WorldCall does not save your full date of birth.</small>
+   <label for="signupPassword">Create password</label><input id="signupPassword" type="password" minlength="8" maxlength="128" autocomplete="new-password" placeholder="At least 8 characters" required>
+   <button id="signupSubmit" class="primary full" type="submit">Send verification code <span>↗</span></button>
+  </form>
+  <div id="verifyStep" class="verification-step hidden">
+   <div class="verification-icon">✉</div><h3>Check your inbox</h3><p>We sent a 6-digit verification code to <b id="verifyEmailLabel"></b>.</p>
+   <form id="verifyForm"><label for="verificationCode">Email verification code</label><input id="verificationCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="000000" required><button id="verifySubmit" class="primary full" type="submit">Verify email & create account</button></form>
+   <div class="verification-actions"><button id="resendCode" class="secondary" type="button">Resend code</button><button id="changeSignupEmail" class="auth-text-button" type="button">Change details</button></div>
+  </div>
+  <form id="loginForm" class="hidden">
+   <label for="loginIdentifier">WorldCall ID or email</label><input id="loginIdentifier" autocomplete="username" placeholder="8-digit ID or email address" required>
+   <label for="loginPassword">Password</label><input id="loginPassword" type="password" autocomplete="current-password" placeholder="Your password" required>
+   <button id="loginSubmit" class="primary full" type="submit">Log in <span>↗</span></button>
+  </form>
+  <p id="authMsg" class="message" role="status" aria-live="polite"></p>
+  <div class="secure-note">✦ Personal accounts · Verified email · Your WorldCall ID stays yours</div>
+ </div>
+</div>
 </section>
 <section id="app" class="workspace hidden">
 <aside class="side-panel panel"><div class="profile-row"><div class="avatar avatar-me">✦</div><div class="profile-meta"><b id="welcome">Welcome</b><small>YOUR WORLDCALL ID</small></div></div>
@@ -94,6 +125,6 @@
 <footer class="page-footer">WorldCall prototype · Built for better conversations</footer>
 </main>
 <audio id="remoteAudio" autoplay></audio>
-<script src="/socket.io/socket.io.js"></script><script src="/app.js?v=25"></script>
+<script src="/socket.io/socket.io.js"></script><script src="/app.js?v=26"></script>
 <script>if("serviceWorker"in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/service-worker.js").catch(console.error));}</script>
 </body></html>
