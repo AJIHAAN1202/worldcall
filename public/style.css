@@ -790,3 +790,97 @@ body[data-app-theme="emerald"] .wc-world-tab[aria-selected="true"],body[data-app
  .wc-game-content .wc-conversation-rail .conversation-list{max-height:180px}
  .wc-game-content .chat-panel{height:650px;min-height:520px}
 }
+
+
+/* Cinematic workspace switcher: neon wipe, mode title, and entrance motion. */
+.wc-world-tabs{align-items:center}
+.wc-world-tab{min-width:0}
+.wc-voice-toggle{
+ flex:0 0 104px;min-height:42px;display:flex;align-items:center;justify-content:center;gap:7px;
+ border:1px solid #4c4c6d;border-radius:10px;background:linear-gradient(145deg,#19182b,#101827);
+ color:#c6b9ed;font:800 8px 'DM Sans';letter-spacing:1px;cursor:pointer;
+ box-shadow:inset 0 1px #ffffff0a,0 4px 14px #0004;transition:border-color .2s,background .2s,box-shadow .2s,transform .2s;
+}
+.wc-voice-toggle:hover{transform:translateY(-1px);border-color:#a784dc;box-shadow:0 0 18px #9165d52b}
+.wc-voice-toggle[aria-pressed="true"]{border-color:#6e78a8;color:#e6e4ff;background:linear-gradient(140deg,#292544,#152a35)}
+.wc-voice-toggle.is-muted{color:#8990a7;border-color:#36394d;background:#111522}
+.wc-voice-icon{font-size:15px;letter-spacing:-3px;color:#83efdf}
+.wc-voice-toggle.is-muted .wc-voice-icon{color:#7e8498;opacity:.65}
+.wc-mode-transition{
+ --wc-mode-a:#9d8cff;--wc-mode-b:#55e5d2;position:fixed;z-index:10000;inset:0;display:grid;place-items:center;
+ overflow:hidden;pointer-events:none;opacity:0;visibility:hidden;
+ background:radial-gradient(ellipse at 50% 48%,#20213dde 0%,#0a0c17ed 48%,#03050bed 100%);
+ -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);
+ transition:opacity .2s ease,visibility .2s ease;
+}
+.wc-mode-transition[data-mode="gaming"]{--wc-mode-a:#c08cff;--wc-mode-b:#3df2d2;background:radial-gradient(ellipse at 50% 48%,#211534ed 0%,#0a0b18f2 54%,#03040bf5 100%)}
+.wc-mode-transition[data-mode="personal"]{--wc-mode-a:#79e8d0;--wc-mode-b:#8e9dff}
+.wc-mode-transition[data-mode="organisation"]{--wc-mode-a:#f4d18a;--wc-mode-b:#7eaaff}
+.wc-mode-transition.is-active{opacity:1;visibility:visible}
+.wc-mode-transition-grid{
+ position:absolute;inset:-30%;opacity:.25;
+ background-image:linear-gradient(#a9b4ff16 1px,transparent 1px),linear-gradient(90deg,#a9b4ff16 1px,transparent 1px);
+ background-size:42px 42px;transform:perspective(550px) rotateX(62deg) scale(1.25);
+ mask-image:linear-gradient(transparent 4%,#000 45%,transparent 92%);
+}
+.wc-mode-transition::before{
+ content:"";position:absolute;left:-25%;top:48%;width:150%;height:2px;
+ background:linear-gradient(90deg,transparent,var(--wc-mode-a),#fff,var(--wc-mode-b),transparent);
+ box-shadow:0 0 12px var(--wc-mode-a),0 0 36px var(--wc-mode-b);
+ opacity:0;transform:translateX(-65%) rotate(-12deg) scaleX(.55);
+}
+.wc-mode-transition.is-active::before{animation:wcModeLaser .86s cubic-bezier(.2,.72,.2,1) both}
+.wc-mode-transition-card{
+ position:relative;width:min(760px,calc(100% - 34px));padding:clamp(24px,5vw,52px) 20px;
+ display:flex;flex-direction:column;align-items:center;text-align:center;
+ border:1px solid color-mix(in srgb,var(--wc-mode-a) 44%,transparent);border-radius:24px;
+ background:linear-gradient(145deg,#151a2be8,#0a0f1ce8);
+ box-shadow:0 22px 90px #0009,0 0 55px color-mix(in srgb,var(--wc-mode-a) 17%,transparent),inset 0 1px #ffffff18;
+ opacity:0;transform:translateY(18px) scale(.94);
+}
+.wc-mode-transition.is-active .wc-mode-transition-card{animation:wcModeCard .88s cubic-bezier(.16,1,.3,1) both}
+.wc-mode-transition-kicker{color:#a9afc7;font-size:9px;font-weight:900;letter-spacing:3px}
+.wc-mode-transition-kicker i{padding:0 7px;color:var(--wc-mode-b);font-style:normal}
+.wc-mode-transition-title{
+ display:block;margin:18px 0 10px;
+ color:#fff;font:950 clamp(30px,7vw,66px)/.98 Manrope,'DM Sans',sans-serif;
+ letter-spacing:clamp(-2.5px,-.3vw,-1px);
+ text-shadow:0 0 22px color-mix(in srgb,var(--wc-mode-a) 42%,transparent),0 8px 35px #000c;
+ background:linear-gradient(95deg,#fff 12%,var(--wc-mode-a) 52%,var(--wc-mode-b) 92%);
+ -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
+}
+.wc-mode-transition-subtitle{color:#c0c5d8;font-size:clamp(10px,1.8vw,13px);letter-spacing:.7px;line-height:1.7}
+.wc-mode-transition-progress{position:relative;display:block;width:min(260px,70%);height:3px;margin-top:27px;overflow:hidden;border-radius:99px;background:#ffffff18}
+.wc-mode-transition-progress i{display:block;width:100%;height:100%;transform:scaleX(0);transform-origin:left;background:linear-gradient(90deg,var(--wc-mode-a),#fff,var(--wc-mode-b));box-shadow:0 0 15px var(--wc-mode-b)}
+.wc-mode-transition.is-active .wc-mode-transition-progress i{animation:wcModeProgress .82s cubic-bezier(.16,1,.3,1) both}
+.wc-world-view.wc-view-enter{animation:wcWorkspaceEnter .56s cubic-bezier(.2,.78,.2,1) both}
+@keyframes wcModeLaser{
+ 0%{opacity:0;transform:translateX(-65%) rotate(-12deg) scaleX(.55)}
+ 22%{opacity:1}
+ 100%{opacity:.08;transform:translateX(65%) rotate(-12deg) scaleX(1.2)}
+}
+@keyframes wcModeCard{
+ 0%{opacity:0;transform:translateY(18px) scale(.94);filter:blur(8px)}
+ 28%{opacity:1}
+ 100%{opacity:1;transform:translateY(0) scale(1);filter:blur(0)}
+}
+@keyframes wcModeProgress{0%{transform:scaleX(0)}100%{transform:scaleX(1)}}
+@keyframes wcWorkspaceEnter{
+ 0%{opacity:.65;transform:translateY(12px) scale(.995);filter:blur(2px)}
+ 100%{opacity:1;transform:translateY(0) scale(1);filter:blur(0)}
+}
+@media(max-width:760px){
+ .wc-world-tabs{gap:5px;padding:5px}
+ .wc-world-tab{font-size:9px;padding:0 3px}
+ .wc-world-tab span{margin-right:3px}
+ .wc-voice-toggle{flex-basis:76px;min-height:39px;gap:4px;font-size:7px;letter-spacing:.5px}
+ .wc-voice-icon{font-size:13px}
+ .wc-mode-transition-card{border-radius:17px}
+ .wc-mode-transition-kicker{font-size:7px;letter-spacing:2px}
+}
+@media(prefers-reduced-motion:reduce){
+ .wc-mode-transition{transition:opacity .12s ease,visibility .12s ease;-webkit-backdrop-filter:none;backdrop-filter:none}
+ .wc-mode-transition-grid,.wc-mode-transition::before{display:none}
+ .wc-mode-transition.is-active .wc-mode-transition-card,.wc-mode-transition.is-active .wc-mode-transition-progress i,.wc-world-view.wc-view-enter{animation:none;opacity:1;transform:none;filter:none}
+ .wc-voice-toggle{transition:none}
+}
