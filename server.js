@@ -480,6 +480,7 @@ io.on("connection", socket => {
       if(!found.rowCount)return reply({ok:false,error:"Saved login expired. Please sign in again."});
       const number=String(found.rows[0].user_number).trim(), user=await loadUserByNumber(number);
       if(!user)return reply({ok:false,error:"This account could not be restored. Please sign in again."});
+      if(maintenanceMode&&normaliseEmail(user.email)!==DEVELOPER_EMAIL)return reply({ok:false,error:"WorldCall is temporarily under maintenance. Please try again later."});
       const old=online.get(number); if(old&&old!==socket.id)io.to(old).emit("session-ended");
       users.set(number,user);online.set(number,socket.id);sessions.set(socket.id,number);joinPresence(number);
       reply({ok:true,user:publicUser(number)});
@@ -516,8 +517,6 @@ io.on("connection", socket => {
       if(!user||!verifyPassword(payload.password,user))
         return reply({ok:false,error:"WorldCall ID or email, or password, is incorrect."});
       if(maintenanceMode&&normaliseEmail(user.email)!==DEVELOPER_EMAIL)return reply({ok:false,error:"WorldCall is temporarily under maintenance. Please try again later."});
-      if(false)
-        return reply({ok:false,error:"WorldCall ID or email, or password, is incorrect."});
       let number=identifier;
       if(!/^[0-9]{8}$/.test(identifier)) {
         const found=await pool.query("SELECT number FROM worldcall_users WHERE email=$1 OR LOWER(username)=LOWER($2)",[normaliseEmail(identifier),identifier]);
