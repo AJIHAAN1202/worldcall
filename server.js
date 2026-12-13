@@ -87,6 +87,19 @@ async function initialiseAccountTables() {
     "sender CHAR(8) NOT NULL REFERENCES worldcall_users(number) ON DELETE CASCADE, " +
     "body VARCHAR(1000) NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), edited_at TIMESTAMPTZ, deleted_at TIMESTAMPTZ)");
   await pool.query("CREATE INDEX IF NOT EXISTS worldcall_group_messages_recent_idx ON worldcall_group_messages (group_id,created_at DESC,id DESC)");
+  await pool.query("ALTER TABLE worldcall_group_messages ADD COLUMN IF NOT EXISTS reply_to_id BIGINT REFERENCES worldcall_group_messages(id) ON DELETE SET NULL");
+  await pool.query("CREATE INDEX IF NOT EXISTS worldcall_group_messages_reply_idx ON worldcall_group_messages (reply_to_id)");
+  await pool.query("CREATE TABLE IF NOT EXISTS worldcall_group_message_reactions (" +
+    "message_id BIGINT NOT NULL REFERENCES worldcall_group_messages(id) ON DELETE CASCADE, " +
+    "user_number CHAR(8) NOT NULL REFERENCES worldcall_users(number) ON DELETE CASCADE, " +
+    "reaction VARCHAR(8) NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), " +
+    "PRIMARY KEY (message_id,user_number,reaction))");
+  await pool.query("CREATE INDEX IF NOT EXISTS worldcall_group_message_reactions_message_idx ON worldcall_group_message_reactions (message_id)");
+  await pool.query("CREATE TABLE IF NOT EXISTS worldcall_group_message_reads (" +
+    "message_id BIGINT NOT NULL REFERENCES worldcall_group_messages(id) ON DELETE CASCADE, " +
+    "user_number CHAR(8) NOT NULL REFERENCES worldcall_users(number) ON DELETE CASCADE, " +
+    "read_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (message_id,user_number))");
+  await pool.query("CREATE INDEX IF NOT EXISTS worldcall_group_message_reads_user_idx ON worldcall_group_message_reads (user_number,message_id)");
   databaseReady = true;
   console.log("WorldCall account database is ready.");
 }
@@ -201,6 +214,31 @@ function verifyPassword(password,user) {
     const expected=Buffer.from(user.hash,"hex");
     return actual.length===expected.length&&actual.length>0&&crypto.timingSafeEqual(actual,expected);
   } catch (_) { return false; }
+}
+async function markGroupMessagesRead(groupId,reader) {
+  const inserted=await pool.query(
+    "INSERT INTO worldcall_group_message_reads (message_id,user_number) " +
+    "SELECT m.id,$2 FROM worldcall_group_messages m " +
+    "WHERE m.group_id=$1 AND m.sender<>$2 AND m.deleted_at IS NULL " +
+    "ON CONFLICT (message_id,user_number) DO NOTHING RETURNING message_id",
+    [groupId,reader]);
+  if(!inserted.rowCount)return [];
+  const ids=inserted.rows.map(row=>String(row.message_id));
+  const counts=await pool.query(
+    "SELECT r.message_id,COUNT(*)::int AS count FROM worldcall_group_message_reads r " +
+    "JOIN worldcall_group_messages m ON m.id=r.message_id " +
+    "WHERE m.group_id=$1 AND r.message_id=ANY($2::bigint[]) GROUP BY r.message_id",
+    [groupId,ids]);
+  const reads=counts.rows.map(row=>({messageId:String(row.message_id),count:Number(row.count)||0}));
+  const recipients=await pool.query(
+    "SELECT user_number FROM worldcall_group_members WHERE group_id=$1 AND user_number<>$2",
+    [groupId,reader]);
+  const payload={groupId:String(groupId),reader,name:publicUser(reader)?.name||"Group member",reads};
+  for(const member of recipients.rows){
+    const target=online.get(String(member.user_number).trim());
+    if(target)io.to(target).emit("group-messages-read",payload);
+  }
+  return reads;
 }
 
 app.get("/api/config", (_req, res) => res.json({ pstnReady }));
@@ -634,35 +672,81 @@ io.on("connection", socket => {
         "SELECT g.id,g.name,g.owner,gm.role FROM worldcall_groups g JOIN worldcall_group_members gm ON gm.group_id=g.id " +
         "WHERE g.id=$1 AND gm.user_number=$2",[id,from]);
       if(!access.rowCount)return reply({ok:false,error:"You are not a member of this group."});
+      await markGroupMessagesRead(id,from);
       const [members,messages]=await Promise.all([
         pool.query(
           "SELECT gm.user_number,u.name,gm.role FROM worldcall_group_members gm JOIN worldcall_users u ON u.number=gm.user_number " +
           "WHERE gm.group_id=$1 ORDER BY CASE WHEN gm.role='admin' THEN 0 ELSE 1 END,gm.joined_at ASC",[id]),
         pool.query(
-          "SELECT m.id,m.sender,u.name,m.body,m.created_at,m.edited_at,m.deleted_at FROM worldcall_group_messages m " +
-          "JOIN worldcall_users u ON u.number=m.sender WHERE m.group_id=$1 ORDER BY m.created_at DESC,m.id DESC LIMIT 50",[id])
+          "SELECT m.id,m.sender,u.name,m.body,m.created_at,m.edited_at,m.deleted_at,m.reply_to_id, " +
+          "quoted.sender AS reply_sender,quoted.deleted_at AS reply_deleted_at,quoted.body AS reply_body, " +
+          "(SELECT COUNT(*)::int FROM worldcall_group_message_reads gr WHERE gr.message_id=m.id AND gr.user_number<>m.sender) AS read_count, " +
+          "COALESCE((SELECT json_agg(json_build_object('emoji',r.reaction,'count',r.total,'reactedByMe',r.mine) ORDER BY r.reaction) " +
+          "FROM (SELECT reaction,COUNT(*)::int AS total,BOOL_OR(user_number=$2) AS mine " +
+          "FROM worldcall_group_message_reactions WHERE message_id=m.id GROUP BY reaction) r),'[]'::json) AS reactions " +
+          "FROM worldcall_group_messages m JOIN worldcall_users u ON u.number=m.sender " +
+          "LEFT JOIN worldcall_group_messages quoted ON quoted.id=m.reply_to_id " +
+          "WHERE m.group_id=$1 ORDER BY m.created_at DESC,m.id DESC LIMIT 50",[id,from])
       ]);
       reply({ok:true,group:{id,name:access.rows[0].name,owner:String(access.rows[0].owner).trim(),role:access.rows[0].role,
         members:members.rows.map(row=>({number:String(row.user_number).trim(),name:row.name,role:row.role}))},
-        messages:messages.rows.reverse().map(row=>({id:String(row.id),from:String(row.sender).trim(),name:row.name,
-          text:row.deleted_at?"This message was deleted.":row.body,at:new Date(row.created_at).getTime(),
-          editedAt:row.edited_at?new Date(row.edited_at).getTime():null,deleted:Boolean(row.deleted_at)}))});
+        messages:messages.rows.reverse().map(row=>{
+          const sender=String(row.sender).trim(),quotedSender=row.reply_sender?String(row.reply_sender).trim():null;
+          return {id:String(row.id),from:sender,name:row.name,
+            text:row.deleted_at?"This message was deleted.":row.body,at:new Date(row.created_at).getTime(),
+            editedAt:row.edited_at?new Date(row.edited_at).getTime():null,deleted:Boolean(row.deleted_at),
+            readCount:Number(row.read_count)||0,
+            replyTo:row.reply_to_id?{id:String(row.reply_to_id),from:quotedSender,
+              name:quotedSender?(publicUser(quotedSender)?.name||"Group member"):"Group member",
+              text:row.reply_deleted_at?"This message was deleted.":(row.reply_body||"")}:null,
+            reactions:row.deleted_at?[]:(row.reactions||[])};
+        })});
     }catch(error){
       console.error("WorldCall group history error:",error.message);
       reply({ok:false,error:"Group history could not be loaded."});
     }
   });
-  socket.on("group-chat",async ({groupId,text}={},reply=()=>{})=>{
+  socket.on("mark-group-read",async ({groupId}={},reply=()=>{})=>{
     try{
-      const from=sessions.get(socket.id),id=String(groupId||""),clean=String(text||"").trim();
+      const from=sessions.get(socket.id),id=String(groupId||"");
       if(!from)return reply({ok:false,error:"Sign in first."});
-      if(!/^[1-9]\d{0,17}$/.test(id)||!clean||clean.length>1000)return reply({ok:false,error:"Enter a message of 1–1,000 characters."});
+      if(!/^[1-9]\d{0,17}$/.test(id))return reply({ok:false,error:"Choose a valid group."});
       const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
       const access=await pool.query("SELECT 1 FROM worldcall_group_members WHERE group_id=$1 AND user_number=$2",[id,from]);
       if(!access.rowCount)return reply({ok:false,error:"You are not a member of this group."});
-      const saved=await pool.query("INSERT INTO worldcall_group_messages (group_id,sender,body) VALUES ($1,$2,$3) RETURNING id,created_at",[id,from,clean]);
+      const reads=await markGroupMessagesRead(id,from);
+      reply({ok:true,reads});
+    }catch(error){
+      console.error("WorldCall group read receipt error:",error.message);
+      reply({ok:false,error:"Group read status could not be updated."});
+    }
+  });
+  socket.on("group-chat",async ({groupId,text,replyToId}={},reply=()=>{})=>{
+    try{
+      const from=sessions.get(socket.id),id=String(groupId||""),clean=String(text||"").trim();
+      const quotedId=replyToId==null?"":String(replyToId);
+      if(!from)return reply({ok:false,error:"Sign in first."});
+      if(!/^[1-9]\d{0,17}$/.test(id)||!clean||clean.length>1000)return reply({ok:false,error:"Enter a message of 1–1,000 characters."});
+      if(quotedId&&!/^[1-9]\d{0,17}$/.test(quotedId))return reply({ok:false,error:"That reply reference is invalid."});
+      const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
+      const access=await pool.query("SELECT 1 FROM worldcall_group_members WHERE group_id=$1 AND user_number=$2",[id,from]);
+      if(!access.rowCount)return reply({ok:false,error:"You are not a member of this group."});
+      let quoted=null;
+      if(quotedId){
+        const original=await pool.query(
+          "SELECT m.id,m.sender,m.body,m.deleted_at FROM worldcall_group_messages m WHERE m.id=$1 AND m.group_id=$2",
+          [quotedId,id]);
+        if(!original.rowCount)return reply({ok:false,error:"The message you are replying to is not in this group."});
+        quoted=original.rows[0];
+      }
+      const saved=await pool.query(
+        "INSERT INTO worldcall_group_messages (group_id,sender,body,reply_to_id) VALUES ($1,$2,$3,$4) RETURNING id,created_at",
+        [id,from,clean,quoted?quoted.id:null]);
+      const quoteSender=quoted?String(quoted.sender).trim():null;
       const message={id:String(saved.rows[0].id),groupId:id,from,name:publicUser(from)?.name||"WorldCall user",
-        text:clean,at:new Date(saved.rows[0].created_at).getTime()};
+        text:clean,at:new Date(saved.rows[0].created_at).getTime(),readCount:0,reactions:[],
+        replyTo:quoted?{id:String(quoted.id),from:quoteSender,name:publicUser(quoteSender)?.name||"Group member",
+          text:quoted.deleted_at?"This message was deleted.":quoted.body}:null};
       const recipients=await pool.query("SELECT user_number FROM worldcall_group_members WHERE group_id=$1 AND user_number<>$2",[id,from]);
       for(const member of recipients.rows){
         const target=online.get(String(member.user_number).trim());
@@ -672,6 +756,92 @@ io.on("connection", socket => {
     }catch(error){
       console.error("WorldCall group message error:",error.message);
       reply({ok:false,error:"The group message could not be saved."});
+    }
+  });
+  socket.on("edit-group-message",async ({groupId,messageId,text}={},reply=()=>{})=>{
+    try{
+      const from=sessions.get(socket.id),group=String(groupId||""),id=String(messageId||""),clean=String(text||"").trim();
+      if(!from)return reply({ok:false,error:"Sign in first."});
+      if(!/^[1-9]\d{0,17}$/.test(group)||!/^[1-9]\d{0,17}$/.test(id)||!clean||clean.length>1000)
+        return reply({ok:false,error:"Use a valid group message and text of 1–1,000 characters."});
+      const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
+      const updated=await pool.query(
+        "UPDATE worldcall_group_messages m SET body=$3,edited_at=NOW() " +
+        "WHERE m.id=$1 AND m.group_id=$2 AND m.sender=$4 AND m.deleted_at IS NULL " +
+        "AND EXISTS (SELECT 1 FROM worldcall_group_members gm WHERE gm.group_id=$2 AND gm.user_number=$4) " +
+        "RETURNING m.id,m.group_id,m.body,m.edited_at",
+        [id,group,clean,from]);
+      if(!updated.rowCount)return reply({ok:false,error:"Only your own active messages in this group can be edited."});
+      const row=updated.rows[0],update={id:String(row.id),groupId:String(row.group_id),text:row.body,editedAt:new Date(row.edited_at).getTime()};
+      const recipients=await pool.query("SELECT user_number FROM worldcall_group_members WHERE group_id=$1 AND user_number<>$2",[group,from]);
+      for(const member of recipients.rows){const target=online.get(String(member.user_number).trim());if(target)io.to(target).emit("group-message-updated",update);}
+      reply({ok:true,update});
+    }catch(error){
+      console.error("WorldCall group message edit error:",error.message);
+      reply({ok:false,error:"The group message could not be edited. Please try again."});
+    }
+  });
+  socket.on("delete-group-message",async ({groupId,messageId}={},reply=()=>{})=>{
+    try{
+      const from=sessions.get(socket.id),group=String(groupId||""),id=String(messageId||"");
+      if(!from)return reply({ok:false,error:"Sign in first."});
+      if(!/^[1-9]\d{0,17}$/.test(group)||!/^[1-9]\d{0,17}$/.test(id))return reply({ok:false,error:"Choose a valid group message."});
+      const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
+      const deleted=await pool.query(
+        "UPDATE worldcall_group_messages m SET body='This message was deleted.',deleted_at=NOW(),edited_at=NULL " +
+        "WHERE m.id=$1 AND m.group_id=$2 AND m.sender=$3 AND m.deleted_at IS NULL " +
+        "AND EXISTS (SELECT 1 FROM worldcall_group_members gm WHERE gm.group_id=$2 AND gm.user_number=$3) " +
+        "RETURNING m.id,m.group_id,m.deleted_at",
+        [id,group,from]);
+      if(!deleted.rowCount)return reply({ok:false,error:"Only your own active messages in this group can be deleted."});
+      await pool.query("DELETE FROM worldcall_group_message_reactions WHERE message_id=$1",[id]);
+      const row=deleted.rows[0],update={id:String(row.id),groupId:String(row.group_id),deleted:true,deletedAt:new Date(row.deleted_at).getTime()};
+      const recipients=await pool.query("SELECT user_number FROM worldcall_group_members WHERE group_id=$1 AND user_number<>$2",[group,from]);
+      for(const member of recipients.rows){const target=online.get(String(member.user_number).trim());if(target)io.to(target).emit("group-message-deleted",update);}
+      reply({ok:true,update});
+    }catch(error){
+      console.error("WorldCall group message delete error:",error.message);
+      reply({ok:false,error:"The group message could not be deleted. Please try again."});
+    }
+  });
+  socket.on("group-message-reaction",async ({groupId,messageId,reaction}={},reply=()=>{})=>{
+    try{
+      const from=sessions.get(socket.id),group=String(groupId||""),id=String(messageId||"");
+      const allowed=["👏","❤️","😂","👍","🎉","✨"];
+      if(!from)return reply({ok:false,error:"Sign in first."});
+      if(!/^[1-9]\d{0,17}$/.test(group)||!/^[1-9]\d{0,17}$/.test(id)||!allowed.includes(reaction))
+        return reply({ok:false,error:"Choose a valid group message reaction."});
+      const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
+      const found=await pool.query(
+        "SELECT m.id FROM worldcall_group_messages m JOIN worldcall_group_members gm ON gm.group_id=m.group_id " +
+        "WHERE m.id=$1 AND m.group_id=$2 AND gm.user_number=$3 AND m.deleted_at IS NULL",
+        [id,group,from]);
+      if(!found.rowCount)return reply({ok:false,error:"That message is not available in this group."});
+      const existing=await pool.query(
+        "DELETE FROM worldcall_group_message_reactions WHERE message_id=$1 AND user_number=$2 AND reaction=$3 RETURNING message_id",
+        [id,from,reaction]);
+      if(!existing.rowCount)await pool.query(
+        "INSERT INTO worldcall_group_message_reactions (message_id,user_number,reaction) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING",
+        [id,from,reaction]);
+      async function reactionsFor(viewer){
+        const result=await pool.query(
+          "SELECT reaction,COUNT(*)::int AS total,BOOL_OR(user_number=$2) AS mine " +
+          "FROM worldcall_group_message_reactions WHERE message_id=$1 GROUP BY reaction ORDER BY reaction",
+          [id,viewer]);
+        return result.rows.map(item=>({emoji:item.reaction,count:item.total,reactedByMe:item.mine===true}));
+      }
+      const mine=await reactionsFor(from);
+      const recipients=await pool.query("SELECT user_number FROM worldcall_group_members WHERE group_id=$1 AND user_number<>$2",[group,from]);
+      for(const member of recipients.rows){
+        const viewer=String(member.user_number).trim(),target=online.get(viewer);
+        if(target)io.to(target).emit("group-message-reaction-update",{
+          groupId:group,messageId:id,reactions:await reactionsFor(viewer)
+        });
+      }
+      reply({ok:true,groupId:group,messageId:id,reactions:mine});
+    }catch(error){
+      console.error("WorldCall group message reaction error:",error.message);
+      reply({ok:false,error:"The group reaction could not be saved. Please try again."});
     }
   });
   socket.on("group-typing",async ({groupId,typing}={})=>{

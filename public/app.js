@@ -686,27 +686,152 @@ function loadGroupHistory(groupId){
   result.messages.forEach(appendGroupChatMessage);
  });
 }
+function renderGroupMessageReactions(bubble,messageId,reactions){
+ let bar=bubble.querySelector(".message-reactions");
+ if(!bar){bar=document.createElement("div");bar.className="message-reactions";bubble.append(bar);}
+ bar.replaceChildren();
+ (Array.isArray(reactions)?reactions:[]).forEach(item=>{
+  if(!["👏","❤️","😂","👍","🎉","✨"].includes(item.emoji)||!Number.isFinite(Number(item.count))||Number(item.count)<1)return;
+  const chip=document.createElement("button");chip.type="button";
+  chip.className="message-reaction-chip"+(item.reactedByMe?" active":"");
+  chip.textContent=item.emoji+" "+item.count;
+  chip.setAttribute("aria-label",item.emoji+" reaction, "+item.count+" total");
+  chip.onclick=()=>sendGroupMessageReaction(messageId,item.emoji);bar.append(chip);
+ });
+ if(!bar.childElementCount)bar.remove();
+}
+function sendGroupMessageReaction(messageId,reaction){
+ const groupId=selectedGroupId;if(!groupId)return;
+ socket.timeout(8000).emit("group-message-reaction",{groupId,messageId,reaction},(err,result)=>{
+  if(err||!result?.ok){setState(result?.error||"Group reaction could not be saved.");return;}
+  updateGroupMessageReactions(messageId,result.reactions||[]);
+ });
+}
+function updateGroupMessageReactions(messageId,reactions){
+ const id=String(messageId||"");
+ if(!/^[1-9]\d{0,17}$/.test(id))return;
+ const bubble=$("chatMessages").querySelector('[data-group-message-id="'+id+'"]');
+ if(bubble)renderGroupMessageReactions(bubble,id,reactions);
+}
+function updateGroupReadReceipts(reads){
+ (Array.isArray(reads)?reads:[]).forEach(item=>{
+  const id=String(item.messageId||""),count=Number(item.count)||0;
+  if(!/^[1-9]\d{0,17}$/.test(id))return;
+  const bubble=$("chatMessages").querySelector('[data-group-message-id="'+id+'"]');
+  if(!bubble)return;
+  const status=bubble.querySelector(".message-read-status");
+  if(!status)return;
+  status.textContent=count>0?"Seen by "+count:"Sent";
+  status.classList.toggle("is-read",count>0);
+ });
+}
+function applyGroupMessageUpdate(update){
+ const id=String(update?.id||"");
+ if(!/^[1-9]\d{0,17}$/.test(id))return;
+ const bubble=$("chatMessages").querySelector('[data-group-message-id="'+id+'"]');if(!bubble)return;
+ const body=bubble.querySelector(".message-body");if(body)body.textContent=String(update.text||"");
+ document.querySelectorAll('[data-reply-to-id="'+id+'"] span').forEach(node=>node.textContent=String(update.text||"").slice(0,180));
+ let edited=bubble.querySelector(".message-edited");
+ if(!edited){edited=document.createElement("small");edited.className="message-edited";bubble.append(edited);}
+ edited.textContent="edited";
+}
+function applyGroupMessageDeletion(update){
+ const id=String(update?.id||"");
+ if(!/^[1-9]\d{0,17}$/.test(id))return;
+ const bubble=$("chatMessages").querySelector('[data-group-message-id="'+id+'"]');if(!bubble)return;
+ const body=bubble.querySelector(".message-body");if(body)body.textContent="This message was deleted.";
+ bubble.classList.add("message-deleted");
+ document.querySelectorAll('[data-reply-to-id="'+id+'"] span').forEach(node=>node.textContent="This message was deleted.");
+ bubble.querySelector(".message-actions")?.remove();bubble.querySelector(".message-reaction-picker")?.remove();
+ bubble.querySelector(".message-reactions")?.remove();bubble.querySelector(".message-edited")?.remove();
+}
 function appendGroupChatMessage(msg){
  const root=$("chatMessages"),empty=root.querySelector(".chat-empty");if(empty)empty.remove();
  const bubble=document.createElement("div");bubble.className="chat-bubble group-chat-bubble"+(msg.from===me?.number?" mine":"");
  if(msg.id)bubble.dataset.groupMessageId=String(msg.id);
  const author=document.createElement("b");author.textContent=msg.from===me?.number?"You":(msg.name||"Group member");
+ bubble.append(author);
+ if(msg.replyTo){
+  const quote=document.createElement("div");quote.className="message-reply-quote";quote.dataset.replyToId=String(msg.replyTo.id||"");
+  const quoteLabel=document.createElement("b");quoteLabel.textContent="↪ "+(msg.replyTo.from===me?.number?"You":(msg.replyTo.name||"Reply"));
+  const quoteText=document.createElement("span");quoteText.textContent=String(msg.replyTo.text||"").slice(0,180);
+  quote.append(quoteLabel,quoteText);bubble.append(quote);
+ }
  const body=document.createElement("div");body.className="message-body";body.textContent=msg.deleted?"This message was deleted.":(msg.text||"");
  const time=document.createElement("time");time.textContent=new Date(msg.at||Date.now()).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});
- bubble.append(author,body,time);
+ bubble.append(body,time);
+ if(msg.from===me?.number){
+  const readStatus=document.createElement("small");readStatus.className="message-read-status";
+  const readCount=Number(msg.readCount)||0;readStatus.textContent=readCount>0?"Seen by "+readCount:"Sent";
+  readStatus.classList.toggle("is-read",readCount>0);bubble.append(readStatus);
+ }
  if(msg.editedAt&&!msg.deleted){const edited=document.createElement("small");edited.className="message-edited";edited.textContent="edited";bubble.append(edited);}
+ if(msg.id&&!msg.deleted){
+  const actions=document.createElement("div");actions.className="message-actions";
+  const replyButton=document.createElement("button");replyButton.type="button";replyButton.className="message-action-btn";replyButton.textContent="Reply";
+  replyButton.onclick=()=>setReplyingToMessage(msg);
+  const reactButton=document.createElement("button");reactButton.type="button";reactButton.className="message-action-btn";reactButton.textContent="React";
+  const picker=document.createElement("div");picker.className="message-reaction-picker hidden";
+  ["👏","❤️","😂","👍","🎉","✨"].forEach(emoji=>{
+   const choice=document.createElement("button");choice.type="button";choice.textContent=emoji;choice.setAttribute("aria-label","React with "+emoji);
+   choice.onclick=()=>{sendGroupMessageReaction(msg.id,emoji);picker.classList.add("hidden");};
+   picker.append(choice);
+  });
+  reactButton.onclick=()=>picker.classList.toggle("hidden");actions.append(replyButton,reactButton);
+  if(msg.from===me?.number){
+   const editButton=document.createElement("button");editButton.type="button";editButton.className="message-action-btn";editButton.textContent="Edit";
+   editButton.onclick=()=>setEditingMessage({...msg,text:bubble.querySelector(".message-body")?.textContent||""});
+   const deleteButton=document.createElement("button");deleteButton.type="button";deleteButton.className="message-action-btn destructive";deleteButton.textContent="Delete";
+   deleteButton.onclick=()=>deleteGroupMessage(msg.id);actions.append(editButton,deleteButton);
+  }
+  bubble.append(actions,picker);renderGroupMessageReactions(bubble,msg.id,msg.reactions||[]);
+ }
+ if(msg.deleted)bubble.classList.add("message-deleted");
  root.append(bubble);root.scrollTop=root.scrollHeight;
+}
+function deleteGroupMessage(messageId){
+ if(!selectedGroupId||!window.confirm("Delete this message for everyone in this group?"))return;
+ const groupId=selectedGroupId;
+ socket.timeout(10000).emit("delete-group-message",{groupId,messageId},(err,result)=>{
+  if(err||!result?.ok){setState(result?.error||"Group message could not be deleted.");return;}
+  applyGroupMessageDeletion(result.update);loadGroups();
+ });
 }
 function sendGroupChatText(text){
  const groupId=selectedGroupId;if(!groupId)return setState("Choose a group before sending a message.");
- socket.timeout(10000).emit("group-chat",{groupId,text},(err,result)=>{
+ if(editingMessageId){
+  socket.timeout(10000).emit("edit-group-message",{groupId,messageId:editingMessageId,text},(err,result)=>{
+   if(err||!result?.ok){setState(result?.error||"Group message could not be edited.");return;}
+   applyGroupMessageUpdate(result.update);setEditingMessage(null);$("chatInput").value="";loadGroups();
+  });
+  return;
+ }
+ const replyToId=replyingToMessage?.id||null;
+ socket.timeout(10000).emit("group-chat",{groupId,text,replyToId},(err,result)=>{
   if(err||!result?.ok){setState(result?.error||"The group message could not be saved.");return;}
   if(selectedChatType==="group"&&selectedGroupId===groupId)appendGroupChatMessage(result.message);
-  $("chatInput").value="";loadGroups();playUISound("message");
+  $("chatInput").value="";setReplyingToMessage(null);loadGroups();playUISound("message");
  });
 }
 socket.on("group-room-chat",msg=>{
- if(selectedChatType==="group"&&msg.groupId===selectedGroupId){appendGroupChatMessage(msg);playUISound("message");}
+ if(selectedChatType==="group"&&msg.groupId===selectedGroupId){
+  appendGroupChatMessage(msg);playUISound("message");
+  socket.timeout(8000).emit("mark-group-read",{groupId:selectedGroupId},()=>{});
+ }
+ loadGroups();
+});
+socket.on("group-messages-read",data=>{
+ if(selectedChatType==="group"&&data?.groupId===selectedGroupId)updateGroupReadReceipts(data.reads||[]);
+});
+socket.on("group-message-reaction-update",data=>{
+ if(selectedChatType==="group"&&data?.groupId===selectedGroupId)updateGroupMessageReactions(data.messageId,data.reactions||[]);
+});
+socket.on("group-message-updated",update=>{
+ if(selectedChatType==="group"&&update?.groupId===selectedGroupId)applyGroupMessageUpdate(update);
+ loadGroups();
+});
+socket.on("group-message-deleted",update=>{
+ if(selectedChatType==="group"&&update?.groupId===selectedGroupId)applyGroupMessageDeletion(update);
  loadGroups();
 });
 socket.on("group-added",()=>loadGroups());
