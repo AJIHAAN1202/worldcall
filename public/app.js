@@ -530,7 +530,7 @@ async function startCall(to){
  if(!me||(!authPassword&&!localStorage.getItem("worldcall_remember_token")))return setState("Please sign in before starting a meeting.");
  if(!socket.connected)return setState("Not connected to WorldCall server. Refresh and try again.");
  if(!/^\d{8}$/.test(to))return setState("Enter the other person's 8-digit WorldCall ID.");
- if(peer)return setState("End your current call before starting another.");
+ if(peer||groupCallId)return setState("End your current call before starting another.");
  if(!navigator.mediaDevices?.getUserMedia)return setState("Microphone access needs a secure browser connection. Open the https WorldCall website.");
  $("call").disabled=true;setState("Restoring your secure sign-in…");
  // Re-authenticate on this exact Socket.IO connection before asking the server to place the call.
@@ -560,7 +560,7 @@ async function startCall(to){
  });
 }
 socket.on("incoming-call",async({from})=>{
- if(peer||incoming){socket.emit("hangup",{to:from.number});return;}
+ if(peer||incoming||groupCallId){socket.emit("hangup",{to:from.number});return;}
  incoming=from;
  if(!confirm("Incoming WorldCall from "+from.name+" ("+from.number+"). Accept?")){socket.emit("hangup",{to:from.number});incoming=null;setState("Call declined.");return;}
  focusMeetingWorkspace();prepareChatSwitch(from.number);peer=from.number;updateMeetingWorkspaceLock(true);peerName=from.name||"Participant";selectedChatId=peer;$("chatTitle").textContent=friendDisplayName(peer,peerName);updateParticipantTiles();loadChatHistory(peer);
@@ -582,7 +582,163 @@ socket.on("signal",async({from,data})=>{
 socket.on("screen-share-state",({from,active,kind})=>{if(from!==peer)return;remoteShareState=active===true?{kind:kind==="camera"?"camera":"screen"}:null;renderRemoteShareState();updateParticipantTiles();updateControlUI();});
 socket.on("peer-hangup",()=>{setState("The other person ended the call.");cleanup();});
 socket.on("session-ended",()=>{alert("This account was signed in on another device.");location.reload();});
-$("hangup").onclick=()=>{if(peer)socket.emit("hangup",{to:peer});cleanup();setState("Call ended.");};
+$("hangup").onclick=()=>{if(groupCallId){leaveWorldCallGroupCall();return;}if(peer)socket.emit("hangup",{to:peer});cleanup();setState("Call ended.");};
+
+
+// WorldCall group calls: four-person peer mesh with membership-checked signalling.
+let groupCallId=null,groupCallName="",groupCallLocalStream=null,groupCallCameraStream=null,groupCallPeers=new Map(),groupCallMuted=false,groupCallCameraOn=false;
+function ensureGroupCallPanel(){
+ const card=document.querySelector(".room-card");
+ if(!card||$("groupCallPanel"))return;
+ const panel=document.createElement("section");panel.id="groupCallPanel";panel.className="wc-group-call-panel";
+ panel.innerHTML='<div class="wc-group-call-head"><div><small>WORLDCALL GROUP VOICE</small><h3>Bring your group into the room</h3><p>Start a live audio/video call from one of your existing group chats.</p></div><span id="groupCallBadge">READY · 4 MAX</span></div><div class="wc-group-call-join"><label for="groupCallId">GROUP ID</label><input id="groupCallId" inputmode="numeric" maxlength="18" placeholder="Enter group ID"><button id="groupCallUseSelected" type="button" class="wc-group-call-primary">Use open group</button><button id="groupCallJoin" type="button" class="wc-group-call-primary">Join group call ↗</button></div><div id="groupCallActivePanel" class="hidden"><div class="wc-group-call-live"><span><i></i> LIVE GROUP CALL</span><b id="groupCallTitle"></b></div><div id="groupCallTiles" class="wc-group-call-tiles"></div><div class="wc-group-call-controls"><button id="groupCallMute" type="button">Mute microphone</button><button id="groupCallCamera" type="button">Turn camera on</button><button id="groupCallLeave" type="button" class="wc-group-call-end">Leave group call</button></div></div><p id="groupCallStatus" class="wc-group-call-status" role="status">Choose a group chat ID to start or join its call.</p>';
+ card.insertBefore(panel,card.querySelector(".stage"));
+ $("groupCallUseSelected").onclick=()=>{if(!selectedGroupId){groupCallStatus("Open a group chat first, then use its group ID here.");return;} $("groupCallId").value=String(selectedGroupId);groupCallStatus("Ready to join "+(selectedGroupName||"your open group")+".");};
+ $("groupCallJoin").onclick=()=>startWorldCallGroupCall($("groupCallId").value.trim());
+ $("groupCallMute").onclick=toggleWorldCallGroupMute;
+ $("groupCallCamera").onclick=toggleWorldCallGroupCamera;
+ $("groupCallLeave").onclick=leaveWorldCallGroupCall;
+}
+function groupCallStatus(message){const node=$("groupCallStatus");if(node)node.textContent=message;}
+function groupCallTile(number,name,local=false){
+ const root=$("groupCallTiles");if(!root)return null;
+ let tile=root.querySelector('[data-group-call-user="'+number+'"]');
+ if(tile)return tile;
+ tile=document.createElement("article");tile.className="wc-group-call-tile";tile.dataset.groupCallUser=number;
+ const video=document.createElement("video");video.autoplay=true;video.playsInline=true;video.muted=true;
+ const audio=document.createElement("audio");audio.autoplay=true;
+ const placeholder=document.createElement("div");placeholder.className="wc-group-call-avatar";placeholder.textContent=String(name||"WC").slice(0,1).toUpperCase();
+ const caption=document.createElement("b");caption.textContent=(local?"You · ":"")+String(name||"Participant");
+ tile.append(video,audio,placeholder,caption);root.append(tile);
+ return tile;
+}
+function createWorldCallGroupPeer(number,name,initiator){
+ if(groupCallPeers.has(number))return groupCallPeers.get(number);
+ const connection=new RTCPeerConnection(rtcConfig);
+ groupCallLocalStream?.getAudioTracks().forEach(track=>connection.addTrack(track,groupCallLocalStream));
+ const videoTransceiver=connection.addTransceiver("video",{direction:"sendrecv"});
+ const state={pc:connection,name,videoSender:videoTransceiver.sender,remoteStream:new MediaStream(),candidateQueue:[]};
+ groupCallPeers.set(number,state);
+ connection.ontrack=event=>{
+  const tile=groupCallTile(number,name,false),video=tile?.querySelector("video"),audio=tile?.querySelector("audio");
+  const stream=event.streams?.[0]||state.remoteStream;
+  if(!event.streams?.[0]&&!state.remoteStream.getTracks().some(track=>track.id===event.track.id))state.remoteStream.addTrack(event.track);
+  if(event.track.kind==="audio"&&audio){audio.srcObject=stream;audio.play().catch(()=>{});}
+  if(event.track.kind==="video"&&video){video.srcObject=stream;video.play().catch(()=>{});tile.querySelector(".wc-group-call-avatar").classList.add("hidden");}
+ };
+ connection.onicecandidate=event=>{
+  if(event.candidate&&groupCallId)socket.emit("group-call-signal",{groupId:groupCallId,to:number,data:{candidate:event.candidate}});
+ };
+ connection.onconnectionstatechange=()=>{
+  if(["failed","closed"].includes(connection.connectionState))removeWorldCallGroupPeer(number);
+ };
+ if(initiator){
+  connection.createOffer().then(offer=>connection.setLocalDescription(offer)).then(()=>socket.emit("group-call-signal",{groupId:groupCallId,to:number,data:{description:connection.localDescription}})).catch(error=>groupCallStatus("Could not connect to "+name+": "+error.message));
+ }
+ return state;
+}
+async function startWorldCallGroupCall(groupId){
+ if(!me||!socket.connected)return groupCallStatus("Sign in and reconnect before joining a group call.");
+ if(peer||groupCallId)return groupCallStatus("End your current call before joining another.");
+ if(!navigator.mediaDevices?.getUserMedia)return groupCallStatus("Microphone access requires a secure HTTPS connection.");
+ if(!/^[1-9]\\d{0,17}$/.test(String(groupId||"")))return groupCallStatus("Enter a valid group ID.");
+ $("groupCallJoin").disabled=true;groupCallStatus("Checking group membership and microphone access…");
+ try{
+  groupCallLocalStream=await navigator.mediaDevices.getUserMedia({audio:true,video:false});
+  socket.timeout(10000).emit("group-call-join",{groupId},async(error,result)=>{
+   if(error||!result?.ok){
+    groupCallLocalStream?.getTracks().forEach(track=>track.stop());groupCallLocalStream=null;
+    $("groupCallJoin").disabled=false;return groupCallStatus(result?.error||"WorldCall did not respond. Try again.");
+   }
+   groupCallId=String(result.group.id);groupCallName=result.group.name;groupCallMuted=false;groupCallCameraOn=false;
+   updateMeetingWorkspaceLock(true);
+   $("groupCallId").value=groupCallId;$("groupCallJoin").classList.add("hidden");
+   $("groupCallActivePanel").classList.remove("hidden");$("groupCallTitle").textContent=groupCallName;
+   $("groupCallBadge").textContent="LIVE · "+result.participants.length+"/4";
+   groupCallTile(me.number,me.name,true);
+   for(const item of result.peers||[])createWorldCallGroupPeer(String(item.number),item.name,true);
+   groupCallStatus("Connected to the group room. Share the group ID only with members.");
+   $("groupCallMute").textContent="Mute microphone";$("groupCallCamera").textContent="Turn camera on";
+   setState("Group call active · "+groupCallName);
+  });
+ }catch(error){
+  groupCallLocalStream?.getTracks().forEach(track=>track.stop());groupCallLocalStream=null;
+  $("groupCallJoin").disabled=false;
+  groupCallStatus(error.name==="NotAllowedError"?"Microphone permission was blocked. Allow it in browser settings.":"Could not start group call: "+error.message);
+ }
+}
+function toggleWorldCallGroupMute(){
+ if(!groupCallId||!groupCallLocalStream)return;
+ groupCallMuted=!groupCallMuted;groupCallLocalStream.getAudioTracks().forEach(track=>track.enabled=!groupCallMuted);
+ $("groupCallMute").textContent=groupCallMuted?"Unmute microphone":"Mute microphone";
+ $("groupCallMute").classList.toggle("active",groupCallMuted);
+}
+async function toggleWorldCallGroupCamera(){
+ if(!groupCallId)return;
+ if(groupCallCameraOn){
+  groupCallCameraStream?.getTracks().forEach(track=>track.stop());groupCallCameraStream=null;groupCallCameraOn=false;
+  for(const state of groupCallPeers.values())await state.videoSender.replaceTrack(null);
+  const tile=$("groupCallTiles")?.querySelector('[data-group-call-user="'+me.number+'"]');
+  if(tile){tile.querySelector("video").srcObject=null;tile.querySelector(".wc-group-call-avatar").classList.remove("hidden");}
+  $("groupCallCamera").textContent="Turn camera on";$("groupCallCamera").classList.remove("active");return;
+ }
+ try{
+  groupCallCameraStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"user"},audio:false});
+  const track=groupCallCameraStream.getVideoTracks()[0];if(!track)throw new Error("No camera was found.");
+  for(const state of groupCallPeers.values())await state.videoSender.replaceTrack(track);
+  groupCallCameraOn=true;
+  const tile=groupCallTile(me.number,me.name,true),video=tile.querySelector("video");
+  video.srcObject=groupCallCameraStream;video.play().catch(()=>{});tile.querySelector(".wc-group-call-avatar").classList.add("hidden");
+  $("groupCallCamera").textContent="Turn camera off";$("groupCallCamera").classList.add("active");
+ }catch(error){groupCallStatus(error.name==="NotAllowedError"?"Camera permission was blocked. Allow camera access in browser settings.":"Camera could not be started: "+error.message);}
+}
+function removeWorldCallGroupPeer(number){
+ const state=groupCallPeers.get(number);if(state){state.pc.close();groupCallPeers.delete(number);}
+ const tile=$("groupCallTiles")?.querySelector('[data-group-call-user="'+number+'"]');tile?.remove();
+ if($("groupCallBadge")&&groupCallId)$("groupCallBadge").textContent="LIVE · "+(groupCallPeers.size+1)+"/4";
+}
+function leaveWorldCallGroupCall(){
+ if(!groupCallId)return;
+ const id=groupCallId;socket.emit("group-call-leave",{groupId:id});
+ for(const number of [...groupCallPeers.keys()])removeWorldCallGroupPeer(number);
+ groupCallLocalStream?.getTracks().forEach(track=>track.stop());groupCallCameraStream?.getTracks().forEach(track=>track.stop());
+ groupCallLocalStream=null;groupCallCameraStream=null;groupCallId=null;groupCallName="";groupCallMuted=false;groupCallCameraOn=false;
+ $("groupCallTiles")?.replaceChildren();$("groupCallActivePanel")?.classList.add("hidden");$("groupCallJoin")?.classList.remove("hidden");
+ $("groupCallJoin").disabled=false;$("groupCallMute")?.classList.remove("active");$("groupCallCamera")?.classList.remove("active");
+ updateMeetingWorkspaceLock(false);groupCallStatus("You left the group call.");setState("Group call ended.");
+}
+socket.on("group-call-peer-joined",data=>{
+ if(!groupCallId||String(data?.groupId)!==groupCallId||!data.participant)return;
+ groupCallTile(String(data.participant.number),data.participant.name,false);
+ if($("groupCallBadge"))$("groupCallBadge").textContent="LIVE · "+(groupCallPeers.size+2)+"/4";
+ groupCallStatus((data.participant.name||"A member")+" joined the group call.");
+});
+socket.on("group-call-peer-left",data=>{
+ if(!groupCallId||String(data?.groupId)!==groupCallId)return;
+ removeWorldCallGroupPeer(String(data.number));groupCallStatus("A participant left the group call.");
+});
+socket.on("group-call-signal",async({groupId,from,data}={})=>{
+ if(!groupCallId||String(groupId)!==groupCallId||!from||!data)return;
+ try{
+  let state=groupCallPeers.get(String(from));
+  if(!state)state=createWorldCallGroupPeer(String(from),"Group member",false);
+  const connection=state.pc;
+  if(data.description){
+   await connection.setRemoteDescription(data.description);
+   for(const candidate of state.candidateQueue.splice(0)){try{await connection.addIceCandidate(candidate);}catch(error){}}
+   if(data.description.type==="offer"){
+    const answer=await connection.createAnswer();await connection.setLocalDescription(answer);
+    socket.emit("group-call-signal",{groupId:groupCallId,to:String(from),data:{description:connection.localDescription}});
+   }
+  }else if(data.candidate){
+   if(connection.remoteDescription)await connection.addIceCandidate(data.candidate);
+   else state.candidateQueue.push(data.candidate);
+  }
+ }catch(error){groupCallStatus("A participant connection needs to be retried: "+error.message);}
+});
+ensureGroupCallPanel();
+
+
 
 function updateControlUI(){
  const active=!!peer;
