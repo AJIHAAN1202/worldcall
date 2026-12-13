@@ -112,6 +112,11 @@ async function initialiseAccountTables() {
   await pool.query("CREATE TABLE IF NOT EXISTS worldcall_game_parties (id BIGSERIAL PRIMARY KEY,name VARCHAR(50) NOT NULL,game VARCHAR(60) NOT NULL,platform VARCHAR(20) NOT NULL,invite_code CHAR(8) NOT NULL UNIQUE,owner CHAR(8) NOT NULL REFERENCES worldcall_users(number) ON DELETE CASCADE,status VARCHAR(12) NOT NULL DEFAULT 'open',created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
   await pool.query("CREATE TABLE IF NOT EXISTS worldcall_game_party_members (party_id BIGINT NOT NULL REFERENCES worldcall_game_parties(id) ON DELETE CASCADE,user_number CHAR(8) NOT NULL REFERENCES worldcall_users(number) ON DELETE CASCADE,role VARCHAR(12) NOT NULL DEFAULT 'member',joined_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),PRIMARY KEY(party_id,user_number))");
   await pool.query("CREATE INDEX IF NOT EXISTS worldcall_game_party_members_user_idx ON worldcall_game_party_members(user_number,party_id)");
+
+  await pool.query("CREATE TABLE IF NOT EXISTS worldcall_game_party_invites (id BIGSERIAL PRIMARY KEY,party_id BIGINT NOT NULL REFERENCES worldcall_game_parties(id) ON DELETE CASCADE,invitee CHAR(8) NOT NULL REFERENCES worldcall_users(number) ON DELETE CASCADE,inviter CHAR(8) NOT NULL REFERENCES worldcall_users(number) ON DELETE CASCADE,status VARCHAR(12) NOT NULL DEFAULT 'pending',created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),UNIQUE(party_id,invitee))");
+  await pool.query("CREATE INDEX IF NOT EXISTS worldcall_game_party_invites_inbox_idx ON worldcall_game_party_invites(invitee,status,created_at DESC)");
+  await pool.query("CREATE TABLE IF NOT EXISTS worldcall_game_party_messages (id BIGSERIAL PRIMARY KEY,party_id BIGINT NOT NULL REFERENCES worldcall_game_parties(id) ON DELETE CASCADE,sender CHAR(8) NOT NULL REFERENCES worldcall_users(number) ON DELETE CASCADE,body VARCHAR(500) NOT NULL,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
+  await pool.query("CREATE INDEX IF NOT EXISTS worldcall_game_party_messages_recent_idx ON worldcall_game_party_messages(party_id,created_at DESC,id DESC)");
   databaseReady = true;
   console.log("WorldCall account database is ready.");
 }
@@ -1300,9 +1305,15 @@ io.on("connection", socket => {
       const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
       const profile=await pool.query("SELECT gamer_tag,preferred_game,platform,status FROM worldcall_game_profiles WHERE user_number=$1",[from]);
       const parties=await pool.query("SELECT p.id,p.name,p.game,p.platform,p.invite_code,p.owner,(SELECT COUNT(*)::int FROM worldcall_game_party_members x WHERE x.party_id=p.id) AS member_count FROM worldcall_game_parties p JOIN worldcall_game_party_members m ON m.party_id=p.id WHERE m.user_number=$1 AND p.status='open' ORDER BY p.created_at DESC LIMIT 30",[from]);
-      const members=await pool.query("SELECT m.party_id,m.user_number,u.name,m.role FROM worldcall_game_party_members m JOIN worldcall_users u ON u.number=m.user_number WHERE m.party_id=ANY($1::bigint[]) ORDER BY m.joined_at",[parties.rows.map(p=>p.id)]);
-      const map={};for(const m of members.rows){const id=String(m.party_id);(map[id]||(map[id]=[])).push({number:String(m.user_number).trim(),name:m.name,role:m.role});}
-      reply({ok:true,profile:profile.rows[0]||{gamer_tag:"",preferred_game:"",platform:"PC",status:"Online"},parties:parties.rows.map(p=>({id:String(p.id),name:p.name,game:p.game,platform:p.platform,inviteCode:p.invite_code,owner:String(p.owner).trim(),memberCount:Number(p.member_count)||1,members:map[String(p.id)]||[]}))});
+      const ids=parties.rows.map(p=>p.id);
+      const members=await pool.query("SELECT m.party_id,m.user_number,u.name,m.role FROM worldcall_game_party_members m JOIN worldcall_users u ON u.number=m.user_number WHERE m.party_id=ANY($1::bigint[]) ORDER BY m.joined_at",[ids]);
+      const chats=await pool.query("SELECT q.id,q.party_id,q.sender,u.name,q.body,q.created_at FROM (SELECT id,party_id,sender,body,created_at,ROW_NUMBER() OVER(PARTITION BY party_id ORDER BY created_at DESC,id DESC) AS rn FROM worldcall_game_party_messages WHERE party_id=ANY($1::bigint[])) q JOIN worldcall_users u ON u.number=q.sender WHERE q.rn<=30 ORDER BY q.party_id,q.created_at",[ids]);
+      const invites=await pool.query("SELECT i.id,i.party_id,p.name AS party_name,p.game,p.platform,u.name AS inviter_name,i.inviter FROM worldcall_game_party_invites i JOIN worldcall_game_parties p ON p.id=i.party_id JOIN worldcall_users u ON u.number=i.inviter WHERE i.invitee=$1 AND i.status='pending' AND p.status='open' ORDER BY i.created_at DESC LIMIT 20",[from]);
+      const map={},chatMap={};for(const m of members.rows){const id=String(m.party_id);(map[id]||(map[id]=[])).push({number:String(m.user_number).trim(),name:m.name,role:m.role});}
+      for(const m of chats.rows){const id=String(m.party_id);(chatMap[id]||(chatMap[id]=[])).push({id:String(m.id),sender:String(m.sender).trim(),name:m.name,body:m.body,createdAt:m.created_at});}
+      reply({ok:true,profile:profile.rows[0]||{gamer_tag:"",preferred_game:"",platform:"PC",status:"Online"},
+        parties:parties.rows.map(p=>({id:String(p.id),name:p.name,game:p.game,platform:p.platform,inviteCode:p.invite_code,owner:String(p.owner).trim(),memberCount:Number(p.member_count)||1,members:map[String(p.id)]||[],messages:chatMap[String(p.id)]||[]})),
+        invitations:invites.rows.map(i=>({id:String(i.id),partyId:String(i.party_id),partyName:i.party_name,game:i.game,platform:i.platform,inviter:i.inviter,inviterName:i.inviter_name}))});
     }catch(e){console.error("PlayTogether load error:",e.message);reply({ok:false,error:"PlayTogether could not be loaded."});}
   });
   socket.on("save-game-profile",async ({gamerTag="",game="",platform="PC",status="Online"}={},reply=()=>{})=>{
@@ -1354,11 +1365,13 @@ io.on("connection", socket => {
       const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
       const p=await pool.query("SELECT id FROM worldcall_game_parties WHERE id=$1 AND owner=$2 AND status='open'",[id,from]);if(!p.rowCount)return reply({ok:false,error:"Only the party owner can invite players."});
       const user=await pool.query("SELECT 1 FROM worldcall_users WHERE number=$1",[target]);if(!user.rowCount)return reply({ok:false,error:"No WorldCall account has that ID."});
-      const count=await pool.query("SELECT COUNT(*)::int AS count FROM worldcall_game_party_members WHERE party_id=$1",[id]),exists=await pool.query("SELECT 1 FROM worldcall_game_party_members WHERE party_id=$1 AND user_number=$2",[id,target]);
-      if(!exists.rowCount&&Number(count.rows[0].count)>=8)return reply({ok:false,error:"This party is full (maximum 8 players)."});
-      await pool.query("INSERT INTO worldcall_game_party_members(party_id,user_number,role) VALUES($1,$2,'member') ON CONFLICT(party_id,user_number) DO NOTHING",[id,target]);
+      const exists=await pool.query("SELECT 1 FROM worldcall_game_party_members WHERE party_id=$1 AND user_number=$2",[id,target]);
+      if(exists.rowCount)return reply({ok:false,error:"That player is already in the party."});
+      const count=await pool.query("SELECT COUNT(*)::int AS count FROM worldcall_game_party_members WHERE party_id=$1",[id]);
+      if(Number(count.rows[0].count)>=8)return reply({ok:false,error:"This party is full (maximum 8 players)."});
+      await pool.query("INSERT INTO worldcall_game_party_invites(party_id,invitee,inviter,status) VALUES($1,$2,$3,'pending') ON CONFLICT(party_id,invitee) DO UPDATE SET inviter=EXCLUDED.inviter,status='pending',created_at=NOW()",[id,target,from]);
       const sid=online.get(target);if(sid)io.to(sid).emit("play-party-invited",{partyId:id});
-      reply({ok:true,message:exists.rowCount?"That player is already in the party.":"Player added to your party."});
+      reply({ok:true,message:"Invitation sent. They must accept before joining."});
     }catch(e){console.error("PlayTogether invite player error:",e.message);reply({ok:false,error:"Could not invite that player."});}
   });
   socket.on("leave-game-party",async ({partyId}={},reply=()=>{})=>{
@@ -1372,6 +1385,47 @@ io.on("connection", socket => {
       const others=await pool.query("SELECT user_number FROM worldcall_game_party_members WHERE party_id=$1 AND user_number<>$2",[id,from]);for(const row of others.rows){const sid=online.get(String(row.user_number).trim());if(sid)io.to(sid).emit("play-party-updated",{partyId:id,closed:owner});}
       reply({ok:true,closed:owner});
     }catch(e){console.error("PlayTogether leave party error:",e.message);reply({ok:false,error:"Could not update this party."});}
+  });
+
+
+  socket.on("respond-game-party-invite",async ({inviteId,accept=false}={},reply=()=>{})=>{
+    let client;
+    try{
+      const from=sessions.get(socket.id),id=String(inviteId||"");if(!from)return reply({ok:false,error:"Sign in first."});
+      if(!/^[1-9]\d{0,17}$/.test(id))return reply({ok:false,error:"Invalid invitation."});
+      const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
+      client=await pool.connect();await client.query("BEGIN");
+      const found=await client.query("SELECT i.party_id,p.status FROM worldcall_game_party_invites i JOIN worldcall_game_parties p ON p.id=i.party_id WHERE i.id=$1 AND i.invitee=$2 AND i.status='pending' FOR UPDATE",[id,from]);
+      if(!found.rowCount){await client.query("ROLLBACK");return reply({ok:false,error:"This invitation is no longer available."});}
+      const partyId=found.rows[0].party_id;
+      if(found.rows[0].status!=="open"){await client.query("UPDATE worldcall_game_party_invites SET status='declined' WHERE id=$1",[id]);await client.query("COMMIT");return reply({ok:false,error:"This party has closed."});}
+      if(accept){
+        const count=await client.query("SELECT COUNT(*)::int AS count FROM worldcall_game_party_members WHERE party_id=$1",[partyId]);
+        if(Number(count.rows[0].count)>=8){await client.query("ROLLBACK");return reply({ok:false,error:"This party is full."});}
+        await client.query("INSERT INTO worldcall_game_party_members(party_id,user_number,role) VALUES($1,$2,'member') ON CONFLICT(party_id,user_number) DO NOTHING",[partyId,from]);
+        await client.query("UPDATE worldcall_game_party_invites SET status='accepted' WHERE id=$1",[id]);
+      }else await client.query("UPDATE worldcall_game_party_invites SET status='declined' WHERE id=$1",[id]);
+      await client.query("COMMIT");
+      const partyMembers=await pool.query("SELECT user_number FROM worldcall_game_party_members WHERE party_id=$1",[partyId]);
+      for(const row of partyMembers.rows){const sid=online.get(String(row.user_number).trim());if(sid)io.to(sid).emit("play-party-updated",{partyId:String(partyId)});}
+      reply({ok:true,accepted:!!accept});
+    }catch(e){if(client)try{await client.query("ROLLBACK");}catch(_){};console.error("PlayTogether invite response error:",e.message);reply({ok:false,error:"Could not respond to this invitation."});}
+    finally{client?.release();}
+  });
+  socket.on("send-game-party-message",async ({partyId,body}={},reply=()=>{})=>{
+    try{
+      const from=sessions.get(socket.id),id=String(partyId||""),message=String(body||"").trim();
+      if(!from)return reply({ok:false,error:"Sign in first."});
+      if(!/^[1-9]\d{0,17}$/.test(id)||!message||message.length>500)return reply({ok:false,error:"Messages must be 1–500 characters."});
+      const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
+      const member=await pool.query("SELECT 1 FROM worldcall_game_party_members m JOIN worldcall_game_parties p ON p.id=m.party_id WHERE m.party_id=$1 AND m.user_number=$2 AND p.status='open'",[id,from]);
+      if(!member.rowCount)return reply({ok:false,error:"Only current party members can chat."});
+      const inserted=await pool.query("INSERT INTO worldcall_game_party_messages(party_id,sender,body) VALUES($1,$2,$3) RETURNING id,created_at",[id,from,message]);
+      const user=publicUser(from),payload={id:String(inserted.rows[0].id),partyId:id,sender:from,name:user?.name||"Player",body:message,createdAt:inserted.rows[0].created_at};
+      const recipients=await pool.query("SELECT user_number FROM worldcall_game_party_members WHERE party_id=$1",[id]);
+      for(const row of recipients.rows){const sid=online.get(String(row.user_number).trim());if(sid)io.to(sid).emit("play-party-message",payload);}
+      reply({ok:true,message:payload});
+    }catch(e){console.error("PlayTogether party message error:",e.message);reply({ok:false,error:"Could not send party message."});}
   });
 
   socket.on("disconnect",()=>{
