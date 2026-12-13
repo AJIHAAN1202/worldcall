@@ -3,6 +3,14 @@ const maintenanceScreen=document.getElementById("wcMaintenanceScreen");
 socket.on("maintenance:locked",()=>{maintenanceScreen?.classList.remove("hidden");document.body.style.overflow="hidden";});
 socket.on("maintenance:status",data=>{if(data?.enabled===false){maintenanceScreen?.classList.add("hidden");document.body.style.overflow="";}});
 const $=id=>document.getElementById(id);
+// WORLDCall_PERSONAL_ENTRY_GUARD: capture the welcome-card click before later UI setup can fail.
+document.addEventListener("click",event=>{
+ const button=event.target.closest("#choosePersonal");
+ if(!button)return;
+ event.preventDefault();
+ event.stopPropagation();
+ enterPersonal();
+},true);
 let mode="register",me=null,authPassword=null,peer=null,peerName=null,selectedChatId=null,selectedChatType="direct",selectedGroupId=null,selectedGroupName="",selectedSpaceId=null,selectedChannelId=null,selectedChannelName="",currentSpaceRole="member",replyingToMessage=null,editingMessageId=null,typingStopTimer=null,remoteTypingTimer=null,lastTypingSentAt=0,pendingReadMessageIds=new Set(),pc=null,localStream=null,cameraStream=null,screenStream=null,screenSender=null,incoming=null,muted=false,videoEnabled=false,pendingCandidates=[];
 let accessPanelOpen=false;
 let pendingAvatarData=null,profileSetupActive=false,friendNicknames={};
