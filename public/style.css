@@ -962,3 +962,21 @@ body[data-app-theme="emerald"] .wc-world-tab[aria-selected="true"],body[data-app
 .play-party-member.ready{border-color:#398b7d;background:#123b3a;color:#b8fff0}
 .play-party-launch-status{min-height:14px;margin:9px 0 0;color:#a9b6d0;font-size:9px;font-weight:800;letter-spacing:.5px}
 @media(prefers-reduced-motion:reduce){.play-party-ready-track>span{transition:none}}
+
+
+/* Universal WorldCall install experience */
+.install-app-button{min-height:38px;padding:9px 13px;font-size:10px;box-shadow:0 5px 18px #c6ed6920;transition:transform .18s ease,box-shadow .18s ease,filter .18s ease}
+.install-app-button:hover{transform:translateY(-1px);filter:brightness(1.06);box-shadow:0 8px 24px #c6ed6930}
+.wc-install-dialog{width:min(460px,calc(100% - 28px));max-width:460px;padding:22px;border:1px solid #48543a;border-radius:20px;background:radial-gradient(ellipse at 100% 0%,#c6ed691c,transparent 48%),linear-gradient(145deg,#151b16,#0b100d);color:#f2f5ec;box-shadow:0 28px 100px #000b}
+.wc-install-dialog::backdrop{background:#030603bd;backdrop-filter:blur(7px)}
+.wc-install-dialog-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}
+.wc-install-kicker{color:#c6ed69;font-size:8px;font-weight:900;letter-spacing:2px}
+.wc-install-dialog h2{margin:8px 0 0;font:850 23px Manrope,sans-serif;letter-spacing:-.6px}
+.wc-install-close{width:34px;height:34px;border:1px solid #394536;border-radius:10px;background:#182019;color:#e9f0df;font-size:22px;line-height:1;cursor:pointer}
+.wc-install-intro{margin:15px 0;color:#b8c2b0;font-size:11px;line-height:1.7}
+.wc-install-steps{display:grid;gap:10px;margin:0;padding-left:23px;color:#edf2e8;font-size:11px;line-height:1.65}
+.wc-install-steps li{padding-left:3px}
+.wc-install-steps li::marker{color:#c6ed69;font-weight:900}
+.wc-install-note{margin:17px 0 0;padding-top:13px;border-top:1px solid #303b2e;color:#8f9c89;font-size:9px;line-height:1.6}
+@media(max-width:600px){.install-app-button{padding:8px 10px;font-size:9px}.install-status{display:none}.wc-install-dialog{padding:18px}}
+@media(prefers-reduced-motion:reduce){.install-app-button{transition:none}}
