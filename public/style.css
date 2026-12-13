@@ -443,3 +443,21 @@ button:focus-visible,a:focus-visible{outline:2px solid #c6ed69;outline-offset:3p
 .play-party-chat-history b{font-size:8px;color:#b8d98a}.play-party-chat-history span{font-size:9px;color:#e1e6db;overflow-wrap:anywhere}
 .play-party-chat-form{display:flex;gap:5px}.play-party-chat-form input{flex:1;min-width:0;padding:8px;border:1px solid #394333;border-radius:7px;background:#090d08;color:#f1f3ed;font-size:9px}
 .play-party-chat-form button{padding:7px 9px;border:0;border-radius:7px;background:#c6ed69;color:#151a11;font-size:9px}
+
+
+/* PlayTogether scheduled sessions */
+.play-party-events{display:flex;flex-direction:column;gap:7px;margin-top:11px;padding-top:9px;border-top:1px solid #303a2c}
+.play-events-heading,.play-event-top{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.play-events-heading b{font-size:8px;letter-spacing:1px;color:#c6ed69}
+.play-events-heading small,.play-event-top small{font-size:8px;color:#9ba691;text-align:right}
+.play-event-card{display:flex;flex-direction:column;gap:6px;padding:8px;border:1px solid #35422f;border-radius:9px;background:#11170f}
+.play-event-top b{font-size:10px;color:#f0f2eb}
+.play-event-attendance{font-size:8px;color:#aab69f}
+.play-event-responses{display:flex;gap:5px}
+.play-event-responses button{flex:1;padding:6px 4px;font-size:8px}
+.play-event-cancel{align-self:flex-end;border:0;background:transparent;color:#d69b91;font-size:8px;cursor:pointer}
+.play-schedule-button{width:100%;padding:7px;border:1px dashed #566746;border-radius:8px;background:transparent;color:#c6ed69;font-size:9px;cursor:pointer}
+.play-event-form{display:flex;flex-direction:column;gap:6px;padding:8px;border:1px solid #35422f;border-radius:9px;background:#0d120c}
+.play-event-form input{width:100%;min-width:0;padding:8px;border:1px solid #394333;border-radius:7px;background:#090d08;color:#edf0e8;font-size:10px;color-scheme:dark}
+.play-event-form button{padding:7px;font-size:9px}
+@media(max-width:760px){.play-event-top{flex-direction:column}.play-event-top small{text-align:left}.play-event-responses button{font-size:7px}}
