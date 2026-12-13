@@ -530,7 +530,7 @@ async function startCall(to){
  if(!me||(!authPassword&&!localStorage.getItem("worldcall_remember_token")))return setState("Please sign in before starting a meeting.");
  if(!socket.connected)return setState("Not connected to WorldCall server. Refresh and try again.");
  if(!/^\d{8}$/.test(to))return setState("Enter the other person's 8-digit WorldCall ID.");
- if(peer)return setState("End your current call before starting another.");
+ if(peer||groupCallId)return setState("End your current call before starting another.");
  if(!navigator.mediaDevices?.getUserMedia)return setState("Microphone access needs a secure browser connection. Open the https WorldCall website.");
  $("call").disabled=true;setState("Restoring your secure sign-in…");
  // Re-authenticate on this exact Socket.IO connection before asking the server to place the call.
@@ -591,8 +591,9 @@ function ensureGroupCallPanel(){
  const card=document.querySelector(".room-card");
  if(!card||$("groupCallPanel"))return;
  const panel=document.createElement("section");panel.id="groupCallPanel";panel.className="wc-group-call-panel";
- panel.innerHTML='<div class="wc-group-call-head"><div><small>WORLDCALL GROUP VOICE</small><h3>Bring your group into the room</h3><p>Start a live audio/video call from one of your existing group chats.</p></div><span id="groupCallBadge">READY · 4 MAX</span></div><div class="wc-group-call-join"><label for="groupCallId">GROUP ID</label><input id="groupCallId" inputmode="numeric" maxlength="18" placeholder="Enter group ID"><button id="groupCallJoin" type="button" class="wc-group-call-primary">Join group call ↗</button></div><div id="groupCallActivePanel" class="hidden"><div class="wc-group-call-live"><span><i></i> LIVE GROUP CALL</span><b id="groupCallTitle"></b></div><div id="groupCallTiles" class="wc-group-call-tiles"></div><div class="wc-group-call-controls"><button id="groupCallMute" type="button">Mute microphone</button><button id="groupCallCamera" type="button">Turn camera on</button><button id="groupCallLeave" type="button" class="wc-group-call-end">Leave group call</button></div></div><p id="groupCallStatus" class="wc-group-call-status" role="status">Choose a group chat ID to start or join its call.</p>';
+ panel.innerHTML='<div class="wc-group-call-head"><div><small>WORLDCALL GROUP VOICE</small><h3>Bring your group into the room</h3><p>Start a live audio/video call from one of your existing group chats.</p></div><span id="groupCallBadge">READY · 4 MAX</span></div><div class="wc-group-call-join"><label for="groupCallId">GROUP ID</label><input id="groupCallId" inputmode="numeric" maxlength="18" placeholder="Enter group ID"><button id="groupCallUseSelected" type="button" class="wc-group-call-primary">Use open group</button><button id="groupCallJoin" type="button" class="wc-group-call-primary">Join group call ↗</button></div><div id="groupCallActivePanel" class="hidden"><div class="wc-group-call-live"><span><i></i> LIVE GROUP CALL</span><b id="groupCallTitle"></b></div><div id="groupCallTiles" class="wc-group-call-tiles"></div><div class="wc-group-call-controls"><button id="groupCallMute" type="button">Mute microphone</button><button id="groupCallCamera" type="button">Turn camera on</button><button id="groupCallLeave" type="button" class="wc-group-call-end">Leave group call</button></div></div><p id="groupCallStatus" class="wc-group-call-status" role="status">Choose a group chat ID to start or join its call.</p>';
  card.insertBefore(panel,card.querySelector(".stage"));
+ $("groupCallUseSelected").onclick=()=>{if(!selectedGroupId){groupCallStatus("Open a group chat first, then use its group ID here.");return;} $("groupCallId").value=String(selectedGroupId);groupCallStatus("Ready to join "+(selectedGroupName||"your open group")+".");};
  $("groupCallJoin").onclick=()=>startWorldCallGroupCall($("groupCallId").value.trim());
  $("groupCallMute").onclick=toggleWorldCallGroupMute;
  $("groupCallCamera").onclick=toggleWorldCallGroupCamera;
@@ -604,10 +605,11 @@ function groupCallTile(number,name,local=false){
  let tile=root.querySelector('[data-group-call-user="'+number+'"]');
  if(tile)return tile;
  tile=document.createElement("article");tile.className="wc-group-call-tile";tile.dataset.groupCallUser=number;
- const video=document.createElement("video");video.autoplay=true;video.playsInline=true;video.muted=local;
+ const video=document.createElement("video");video.autoplay=true;video.playsInline=true;video.muted=true;
+ const audio=document.createElement("audio");audio.autoplay=true;
  const placeholder=document.createElement("div");placeholder.className="wc-group-call-avatar";placeholder.textContent=String(name||"WC").slice(0,1).toUpperCase();
  const caption=document.createElement("b");caption.textContent=(local?"You · ":"")+String(name||"Participant");
- tile.append(video,placeholder,caption);root.append(tile);
+ tile.append(video,audio,placeholder,caption);root.append(tile);
  return tile;
 }
 function createWorldCallGroupPeer(number,name,initiator){
@@ -618,10 +620,11 @@ function createWorldCallGroupPeer(number,name,initiator){
  const state={pc:connection,name,videoSender:videoTransceiver.sender,remoteStream:new MediaStream(),candidateQueue:[]};
  groupCallPeers.set(number,state);
  connection.ontrack=event=>{
-  const tile=groupCallTile(number,name,false),video=tile?.querySelector("video");
+  const tile=groupCallTile(number,name,false),video=tile?.querySelector("video"),audio=tile?.querySelector("audio");
   const stream=event.streams?.[0]||state.remoteStream;
   if(!event.streams?.[0]&&!state.remoteStream.getTracks().some(track=>track.id===event.track.id))state.remoteStream.addTrack(event.track);
-  if(video){video.srcObject=stream;video.play().catch(()=>{});tile.querySelector(".wc-group-call-avatar").classList.add("hidden");}
+  if(event.track.kind==="audio"&&audio){audio.srcObject=stream;audio.play().catch(()=>{});}
+  if(event.track.kind==="video"&&video){video.srcObject=stream;video.play().catch(()=>{});tile.querySelector(".wc-group-call-avatar").classList.add("hidden");}
  };
  connection.onicecandidate=event=>{
   if(event.candidate&&groupCallId)socket.emit("group-call-signal",{groupId:groupCallId,to:number,data:{candidate:event.candidate}});
