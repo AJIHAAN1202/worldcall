@@ -2,6 +2,7 @@ const socket=io();
 const $=id=>document.getElementById(id);
 let mode="register",me=null,authPassword=null,peer=null,pc=null,localStream=null,cameraStream=null,screenStream=null,screenSender=null,incoming=null,muted=false,videoEnabled=false,pendingCandidates=[];
 let pageControlGranted=false,pageControlRequested=false,pageControlRequestSent=false,pageControlEnabled=false,controlPointerTimer=0,controlRequestTimer=0,lastControlPointerAt=0,remoteShareState=null;
+let perfTimer=null,perfPrevious=new Map(),perfSeries={ping:[],bandwidth:[],fps:[]},uiFpsFrame=0,uiFpsCount=0,uiFpsLast=0,uiFpsValue=0;
 const rtcConfig={iceServers:[{urls:"stun:stun.l.google.com:19302"}]};
 socket.on("connect",()=>{
  $("net").textContent="Online";
@@ -64,7 +65,7 @@ function attachPeerHandlers(){
   }else $("remoteAudio").srcObject=stream;
  };
  pc.onicecandidate=e=>{if(e.candidate&&peer)socket.emit("signal",{to:peer,data:{candidate:e.candidate}});};
- pc.onconnectionstatechange=()=>{if(!pc)return;if(pc.connectionState==="connected"){setState("Connected · you're in the room");controls(true);refreshMediaDevices();playUISound("connected");}else if(["failed","disconnected"].includes(pc.connectionState)){setState("Connection interrupted. Check both networks and try again.");}};
+ pc.onconnectionstatechange=()=>{if(!pc)return;if(pc.connectionState==="connected"){setState("Connected · you're in the room");controls(true);refreshMediaDevices();startPerfMonitoring();playUISound("connected");}else if(["failed","disconnected"].includes(pc.connectionState)){setState("Connection interrupted. Check both networks and try again.");}};
 }
 async function getMic(){
  const device=$("audioInput")?.value;
@@ -74,7 +75,7 @@ async function refreshMediaDevices(){
  if(!navigator.mediaDevices?.enumerateDevices)return;
  try{
   const devices=await navigator.mediaDevices.enumerateDevices();
-  for(const [id,kind,label] of [["cameraInput","videoinput","Camera"],["audioInput","audioinput","Microphone"]]){
+  for(const [id,kind,label] of [["cameraInput","videoinput","Camera"],["audioInput","audioinput","Microphone"],["audioOutput","audiooutput","Speaker"]]){
    const select=$(id),previous=select.value;select.replaceChildren();
    devices.filter(d=>d.kind===kind).forEach((d,i)=>{const option=document.createElement("option");option.value=d.deviceId;option.textContent=d.label||label+" "+(i+1);select.append(option);});
    if([...select.options].some(o=>o.value===previous))select.value=previous;
@@ -82,9 +83,13 @@ async function refreshMediaDevices(){
  }catch(e){console.warn("Device list unavailable",e);}
 }
 $("refreshDevices").onclick=refreshMediaDevices;
+$("cameraInput").addEventListener("change",switchCameraDevice);
+$("audioInput").addEventListener("change",switchMicrophoneDevice);
+$("audioOutput").addEventListener("change",applyAudioOutput);
 
 async function flushCandidates(){if(!pc?.remoteDescription)return;for(const c of pendingCandidates.splice(0)){try{await pc.addIceCandidate(c);}catch(e){console.warn(e);}}}
 function cleanup(){
+  stopPerfMonitoring();
  if(peer&&sharedTimerInterval)socket.emit("meeting-timer-stop",{to:peer});
  stopSharedTimer(false);activePoll=null;handRaised=false;
  $("raiseHand").classList.remove("active");$("raiseHand").querySelector("small").textContent="Raise hand";
@@ -629,3 +634,211 @@ $("copyInvite").onclick=async()=>{
  catch(e){$("personaliseMessage").textContent="Browser blocked copying. Share your WorldCall ID: "+me.number;}
 };
 $("rejoinLast").onclick=()=>{const last=localStorage.getItem("worldcall_last_peer");if(/^\d{8}$/.test(last||"")){$("dial").value=last;startCall(last);}};
+
+
+/* Live diagnostics: connection stats come from RTCPeerConnection.getStats().
+   CPU/GPU utilisation is intentionally not guessed; browsers do not expose it to ordinary sites. */
+function readGraphicsAdapter(){
+ try{
+  const canvas=document.createElement("canvas");
+  const gl=canvas.getContext("webgl")||canvas.getContext("experimental-webgl");
+  if(!gl)return "WebGL unavailable";
+  const ext=gl.getExtension("WEBGL_debug_renderer_info");
+  const renderer=ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER);
+  const result=String(renderer||"Browser-managed graphics").replace(/\\s+/g," ").trim();
+  gl.getExtension("WEBGL_lose_context")?.loseContext();
+  return result.length>52?result.slice(0,49)+"…":result;
+ }catch(e){return "Hidden by browser";}
+}
+function initialiseHardwareReadings(){
+ const cores=Number(navigator.hardwareConcurrency)||0;
+ $("cpuInfo").textContent=cores?cores+" logical threads":"Not exposed";
+ $("ramInfo").textContent=navigator.deviceMemory?"≈ "+navigator.deviceMemory+" GB reported":"Not exposed";
+ $("gpuInfo").textContent=readGraphicsAdapter();
+ $("cpuLoadInfo").textContent="CPU utilisation: not available to websites";
+ $("gpuLoadInfo").textContent="GPU utilisation: not available to websites";
+}
+function runUiFpsMonitor(now){
+ uiFpsFrame=requestAnimationFrame(runUiFpsMonitor);
+ if(!uiFpsLast)uiFpsLast=now;
+ uiFpsCount++;
+ const elapsed=now-uiFpsLast;
+ if(elapsed>=1000){
+  uiFpsValue=Math.round(uiFpsCount*1000/elapsed);
+  $("uiFpsMetric").textContent=uiFpsValue+" FPS";
+  uiFpsCount=0;uiFpsLast=now;
+ }
+}
+function addPerfPoint(key,value){
+ const list=perfSeries[key];
+ list.push(Number.isFinite(value)?value:null);
+ if(list.length>48)list.shift();
+}
+function drawPerfChart(id,series,suffix){
+ const canvas=$(id);if(!canvas)return;
+ const width=Math.max(240,canvas.clientWidth||420),height=Math.max(90,canvas.clientHeight||112);
+ const ratio=Math.min(window.devicePixelRatio||1,2);
+ if(canvas.width!==Math.round(width*ratio)||canvas.height!==Math.round(height*ratio)){
+  canvas.width=Math.round(width*ratio);canvas.height=Math.round(height*ratio);
+ }
+ const ctx=canvas.getContext("2d");ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,width,height);
+ const left=8,right=8,top=9,bottom=16,plotW=width-left-right,plotH=height-top-bottom;
+ ctx.strokeStyle="#343b32";ctx.lineWidth=1;
+ for(let i=0;i<3;i++){const y=top+(plotH*i/2);ctx.beginPath();ctx.moveTo(left,y);ctx.lineTo(width-right,y);ctx.stroke();}
+ const values=series.filter(Number.isFinite);
+ if(!values.length){ctx.fillStyle="#858d80";ctx.font="11px system-ui";ctx.fillText("Waiting for live samples",left+5,top+plotH/2);return;}
+ const max=Math.max(1,...values)*1.18;
+ ctx.strokeStyle="#c6ed69";ctx.lineWidth=2;ctx.lineJoin="round";ctx.lineCap="round";ctx.beginPath();
+ let started=false;
+ series.forEach((value,index)=>{
+  if(!Number.isFinite(value)){started=false;return;}
+  const x=left+(series.length<=1?plotW:plotW*index/(series.length-1));
+  const y=top+plotH-(Math.max(0,value)/max)*plotH;
+  if(!started){ctx.moveTo(x,y);started=true;}else ctx.lineTo(x,y);
+ });
+ ctx.stroke();
+ ctx.fillStyle="#aeb6a8";ctx.font="9px system-ui";ctx.fillText(max.toFixed(max<10?1:0)+" "+suffix,left, height-3);
+}
+function redrawPerfCharts(){
+ drawPerfChart("pingChart",perfSeries.ping,"ms");
+ drawPerfChart("bandwidthChart",perfSeries.bandwidth,"Mbps");
+ drawPerfChart("fpsChart",perfSeries.fps,"FPS");
+}
+function setPerfIdle(){
+ $("perfConnection").innerHTML="<i></i> Waiting for call";
+ $("pingMetric").textContent="— ms";$("pingQuality").textContent="Waiting for connection";
+ $("jitterMetric").textContent="— ms";$("lossMetric").textContent="— %";
+ $("downloadMetric").textContent="— Mbps";$("uploadMetric").textContent="— Mbps";
+ $("videoFpsMetric").textContent="— / —";$("resolutionMetric").textContent="—";
+ $("perfNote").textContent="Connection statistics appear when a meeting is connected. CPU/GPU utilisation is not exposed by standard browser APIs.";
+ perfSeries={ping:[],bandwidth:[],fps:[]};perfPrevious.clear();redrawPerfCharts();
+}
+function startPerfMonitoring(){
+ if(perfTimer)clearInterval(perfTimer);
+ perfPrevious.clear();
+ $("perfConnection").innerHTML="<i></i> Collecting live stats";
+ $("perfNote").textContent="Sampling the current WebRTC connection. Values update about once per second.";
+ samplePeerStats();
+ perfTimer=setInterval(samplePeerStats,1000);
+}
+function stopPerfMonitoring(){
+ if(perfTimer){clearInterval(perfTimer);perfTimer=null;}
+ setPerfIdle();
+}
+async function samplePeerStats(){
+ const connection=pc;
+ if(!connection||connection.connectionState!=="connected"){return;}
+ try{
+  const report=await connection.getStats();
+  let selectedPair=null,transportPairId=null;
+  const inboundVideo=[],outboundVideo=[],inboundMedia=[];
+  let bytesDown=0,bytesUp=0,loss=0,received=0,jitterMax=0;
+  for(const stat of report.values()){
+   if(stat.type==="transport"&&stat.selectedCandidatePairId)transportPairId=stat.selectedCandidatePairId;
+  }
+  if(transportPairId)selectedPair=report.get(transportPairId)||null;
+  if(!selectedPair){
+   for(const stat of report.values()){
+    if(stat.type==="candidate-pair"&&(stat.selected===true||(stat.nominated===true&&stat.state==="succeeded"))){
+     selectedPair=stat;if(stat.selected===true)break;
+    }
+   }
+  }
+  for(const stat of report.values()){
+   const kind=stat.kind||stat.mediaType||"";
+   const prev=perfPrevious.get(stat.id);
+   const dt=prev&&stat.timestamp>prev.timestamp?(stat.timestamp-prev.timestamp)/1000:0;
+   if(stat.type==="inbound-rtp"){
+    inboundMedia.push(stat);
+    if(Number.isFinite(stat.bytesReceived)&&dt>0&&Number.isFinite(prev.bytesReceived))bytesDown+=Math.max(0,(stat.bytesReceived-prev.bytesReceived)*8/dt);
+    if(kind==="video")inboundVideo.push({stat,prev,dt});
+    const lost=Number(stat.packetsLost)||0,got=Number(stat.packetsReceived)||0;
+    loss+=Math.max(0,lost);received+=Math.max(0,got);
+    if(Number.isFinite(stat.jitter))jitterMax=Math.max(jitterMax,stat.jitter*1000);
+   }else if(stat.type==="outbound-rtp"&&!stat.isRemote){
+    if(Number.isFinite(stat.bytesSent)&&dt>0&&Number.isFinite(prev.bytesSent))bytesUp+=Math.max(0,(stat.bytesSent-prev.bytesSent)*8/dt);
+    if(kind==="video")outboundVideo.push({stat,prev,dt});
+   }
+   if(["inbound-rtp","outbound-rtp"].includes(stat.type)){
+    perfPrevious.set(stat.id,{
+     timestamp:stat.timestamp,bytesReceived:stat.bytesReceived,bytesSent:stat.bytesSent,
+     framesDecoded:stat.framesDecoded,framesEncoded:stat.framesEncoded
+    });
+   }
+  }
+  const fpsFor=(items,field)=>{
+   if(!items.length)return null;
+   return Math.max(0,...items.map(({stat,prev,dt})=>{
+    if(Number.isFinite(stat.framesPerSecond)&&stat.framesPerSecond>0)return stat.framesPerSecond;
+    const current=Number(stat[field]),before=Number(prev?.[field]);
+    return dt>0&&Number.isFinite(current)&&Number.isFinite(before)?Math.max(0,(current-before)/dt):0;
+   }));
+  };
+  const rxFps=fpsFor(inboundVideo,"framesDecoded"),txFps=fpsFor(outboundVideo,"framesEncoded");
+  const ping=Number.isFinite(selectedPair?.currentRoundTripTime)?selectedPair.currentRoundTripTime*1000:null;
+  const jitter=inboundMedia.length?jitterMax:null;
+  const lossPct=received+loss>0?loss/(received+loss)*100:null;
+  const down=bytesDown/1000000,up=bytesUp/1000000;
+  $("perfConnection").innerHTML="<i></i> Connected · live";
+  $("pingMetric").textContent=ping===null?"— ms":Math.round(ping)+" ms";
+  $("pingQuality").textContent=ping===null?"ICE route not reported":ping<70?"Very good":ping<130?"Good":ping<220?"Fair":"High latency";
+  $("jitterMetric").textContent=jitter===null?"— ms":jitter.toFixed(1)+" ms";
+  $("lossMetric").textContent=lossPct===null?"— %":lossPct.toFixed(2)+" %";
+  $("downloadMetric").textContent=down.toFixed(2)+" Mbps";
+  $("uploadMetric").textContent=up.toFixed(2)+" Mbps";
+  $("videoFpsMetric").textContent=(rxFps===null?"—":Math.round(rxFps))+" / "+(txFps===null?"—":Math.round(txFps));
+  const rx=inboundVideo[0]?.stat,tx=outboundVideo[0]?.stat;
+  const rxSize=rx?.frameWidth&&rx?.frameHeight?rx.frameWidth+"×"+rx.frameHeight:"—";
+  const txSize=tx?.frameWidth&&tx?.frameHeight?tx.frameWidth+"×"+tx.frameHeight:"—";
+  $("resolutionMetric").textContent=rxSize+" / "+txSize;
+  if(ping!==null)addPerfPoint("ping",ping);
+  addPerfPoint("bandwidth",down+up);
+  if(rxFps!==null||txFps!==null)addPerfPoint("fps",Math.max(rxFps||0,txFps||0));
+  redrawPerfCharts();
+  $("perfNote").textContent="Live WebRTC statistics · Ping is connection round-trip time; bandwidth is media traffic, not your full internet speed. CPU/GPU load percentages are restricted by the browser.";
+ }catch(e){
+  $("perfConnection").innerHTML="<i></i> Stats unavailable";
+  $("perfNote").textContent="The browser could not read live connection statistics: "+(e.message||"unknown error");
+ }
+}
+
+/* Camera, microphone and speaker choices */
+async function switchCameraDevice(){
+ if(!videoEnabled||!pc||!screenSender||screenStream)return;
+ let fresh=null;
+ try{
+  const constraints={width:{ideal:1280},height:{ideal:720},facingMode:"user"};
+  const id=$("cameraInput").value;if(id)constraints.deviceId={exact:id};
+  fresh=await navigator.mediaDevices.getUserMedia({audio:false,video:constraints});
+  const track=fresh.getVideoTracks()[0];await screenSender.replaceTrack(track);
+  const old=cameraStream;cameraStream=fresh;$("localVideo").srcObject=fresh;$("localVideo").play().catch(()=>{});
+  old?.getTracks().forEach(t=>t.stop());setState("Camera changed.");
+ }catch(e){fresh?.getTracks().forEach(t=>t.stop());setState("Could not switch camera: "+e.message);}
+}
+async function switchMicrophoneDevice(){
+ if(!pc||!localStream)return;
+ let fresh=null;
+ try{
+  const id=$("audioInput").value;
+  fresh=await navigator.mediaDevices.getUserMedia({audio:id?{deviceId:{exact:id}}:true,video:false});
+  const track=fresh.getAudioTracks()[0],sender=pc.getSenders().find(item=>item.track?.kind==="audio");
+  if(!track||!sender)throw new Error("Microphone sender is not ready. Rejoin the meeting and try again.");
+  await sender.replaceTrack(track);track.enabled=!muted;
+  localStream.getAudioTracks().forEach(old=>{localStream.removeTrack(old);old.stop();});
+  localStream.addTrack(track);setState("Microphone changed.");
+ }catch(e){fresh?.getTracks().forEach(t=>t.stop());setState("Could not switch microphone: "+e.message);}
+}
+async function applyAudioOutput(){
+ const id=$("audioOutput")?.value;
+ const elements=[$("remoteAudio"),$("remoteVideo")].filter(Boolean);
+ if(!id)return;
+ if(elements.some(el=>typeof el.setSinkId!=="function")){
+  $("personaliseMessage").textContent="This browser does not support speaker selection. Audio will use its default output.";
+  return;
+ }
+ try{await Promise.all(elements.map(el=>el.setSinkId(id)));$("personaliseMessage").textContent="Speaker output changed.";}
+ catch(e){$("personaliseMessage").textContent="Could not change speaker: "+e.message;}
+}
+initialiseHardwareReadings();
+if(!uiFpsFrame)uiFpsFrame=requestAnimationFrame(runUiFpsMonitor);
+window.addEventListener("resize",redrawPerfCharts);
