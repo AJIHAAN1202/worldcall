@@ -480,6 +480,27 @@ io.on("connection", socket => {
     const from=sessions.get(socket.id), target=online.get(String(to||""));
     if(from && target) io.to(target).emit("peer-hangup",{from});
   });
+  socket.on("load-conversations",async (_payload={},reply=()=>{})=>{
+    try {
+      const from=sessions.get(socket.id);
+      if(!from)return reply({ok:false,error:"Sign in first."});
+      const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
+      const result=await pool.query(
+        "SELECT DISTINCT ON (m.other_number) m.other_number,u.name,m.body,m.created_at " +
+        "FROM (SELECT CASE WHEN sender=$1 THEN recipient ELSE sender END AS other_number,body,created_at,id " +
+        "FROM worldcall_messages WHERE sender=$1 OR recipient=$1) m " +
+        "JOIN worldcall_users u ON u.number=m.other_number " +
+        "ORDER BY m.other_number,m.created_at DESC,m.id DESC",[from]);
+      const conversations=result.rows
+        .sort((a,b)=>new Date(b.created_at)-new Date(a.created_at))
+        .map(row=>({number:String(row.other_number).trim(),name:row.name,lastMessage:row.body,
+          at:new Date(row.created_at).getTime()}));
+      reply({ok:true,conversations});
+    } catch(error) {
+      console.error("WorldCall conversation list error:",error.message);
+      reply({ok:false,error:"Your conversations could not be loaded."});
+    }
+  });
   socket.on("load-room-history",async ({with:other},reply=()=>{})=>{
     try {
       const from=sessions.get(socket.id), to=String(other||"").trim();
