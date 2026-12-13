@@ -560,7 +560,7 @@ async function startCall(to){
  });
 }
 socket.on("incoming-call",async({from})=>{
- if(peer||incoming){socket.emit("hangup",{to:from.number});return;}
+ if(peer||incoming||groupCallId){socket.emit("hangup",{to:from.number});return;}
  incoming=from;
  if(!confirm("Incoming WorldCall from "+from.name+" ("+from.number+"). Accept?")){socket.emit("hangup",{to:from.number});incoming=null;setState("Call declined.");return;}
  focusMeetingWorkspace();prepareChatSwitch(from.number);peer=from.number;updateMeetingWorkspaceLock(true);peerName=from.name||"Participant";selectedChatId=peer;$("chatTitle").textContent=friendDisplayName(peer,peerName);updateParticipantTiles();loadChatHistory(peer);
