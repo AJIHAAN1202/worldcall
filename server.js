@@ -4,7 +4,6 @@ const crypto = require("crypto");
 const { Server } = require("socket.io");
 const twilio = require("twilio");
 const { Pool } = require("pg");
-const nodemailer = require("nodemailer");
 
 const app = express();
 const server = http.createServer(app);
@@ -58,13 +57,6 @@ const databaseInit = pool ? initialiseAccountTables().catch(error => {
   databaseReady = false;
   console.error("WorldCall account database is unavailable:", error.message);
 }) : Promise.resolve();
-const smtpPort = Number(env.SMTP_PORT || 587);
-const mailer = env.SMTP_HOST && smtpPort && env.SMTP_USER && env.SMTP_PASS && env.EMAIL_FROM
-  ? nodemailer.createTransport({
-      host: env.SMTP_HOST, port: smtpPort,
-      secure: env.SMTP_SECURE === "true" || smtpPort === 465,
-      auth: { user: env.SMTP_USER, pass: env.SMTP_PASS }
-    }) : null;
 async function databaseSetupError() {
   await databaseInit;
   if (!pool) return "Permanent accounts are not configured yet. The WorldCall database must be connected in Render.";
@@ -72,7 +64,7 @@ async function databaseSetupError() {
   return null;
 }
 function emailSetupError() {
-  if (!mailer) return "Email verification is not configured yet. The WorldCall mail settings must be added in Render.";
+  if (!env.BREVO_API_KEY || !env.EMAIL_FROM) return "Email verification is not configured yet. Add BREVO_API_KEY and EMAIL_FROM in Render.";
   if (!env.EMAIL_OTP_SECRET || env.EMAIL_OTP_SECRET.length < 32) return "Email verification needs a private EMAIL_OTP_SECRET of at least 32 characters in Render.";
   return null;
 }
@@ -106,14 +98,30 @@ function escapeEmailHtml(value) {
 }
 async function sendVerificationCode(email,name,code) {
   const safeName = escapeEmailHtml(name);
-  await mailer.sendMail({
-    from:env.EMAIL_FROM,to:email,subject:"Your WorldCall email verification code",
-    text:"Hi "+name+", your WorldCall verification code is "+code+". It expires in 10 minutes.",
-    html:"<div style='font-family:Arial,sans-serif;background:#0b0d0b;color:#f1f3eb;padding:28px'>" +
-      "<h2 style='color:#c6ed69'>Verify your WorldCall email</h2><p>Hi "+safeName+", enter this code:</p>" +
-      "<div style='font-size:32px;font-weight:700;letter-spacing:8px;padding:18px;background:#191d17;border-radius:12px;color:#c6ed69'>"+code+"</div>" +
-      "<p>This code expires in 10 minutes. If you did not request it, ignore this email.</p></div>"
+  const response = await fetch("https://api.brevo.com/v3/smtp/email", {
+    method: "POST",
+    headers: {
+      "accept": "application/json",
+      "api-key": env.BREVO_API_KEY,
+      "content-type": "application/json"
+    },
+    body: JSON.stringify({
+      sender: { name: "WorldCall", email: env.EMAIL_FROM },
+      to: [{ email }],
+      subject: "Your WorldCall email verification code",
+      textContent: "Hi " + name + ", your WorldCall verification code is " + code + ". It expires in 10 minutes.",
+      htmlContent: "<div style='font-family:Arial,sans-serif;background:#0b0d0b;color:#f1f3eb;padding:28px'>" +
+        "<h2 style='color:#c6ed69'>Verify your WorldCall email</h2><p>Hi " + safeName + ", enter this code:</p>" +
+        "<div style='font-size:32px;font-weight:700;letter-spacing:8px;padding:18px;background:#191d17;border-radius:12px;color:#c6ed69'>" + code + "</div>" +
+        "<p>This code expires in 10 minutes. If you did not request it, ignore this email.</p></div>"
+    })
   });
+
+  if (!response.ok) {
+    const details = await response.text();
+    console.error("Brevo email API error:", response.status, details.slice(0, 1000));
+    throw new Error("Brevo email API request failed with status " + response.status);
+  }
 }
 async function generateUniqueWorldCallNumber() {
   for (let i=0;i<25;i++) {
