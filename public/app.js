@@ -1801,6 +1801,33 @@ function renderPlayParties(parties){
    events.append(schedule,form);
   }
   card.append(events);
+
+  const polls=document.createElement("div");polls.className="play-party-polls";
+  const pollsHead=document.createElement("div");pollsHead.className="play-events-heading";const pollsLabel=document.createElement("b");pollsLabel.textContent="PARTY POLLS";const pollsCount=document.createElement("small");pollsCount.textContent=String((p.polls||[]).length);pollsHead.append(pollsLabel,pollsCount);polls.append(pollsHead);
+  (p.polls||[]).forEach(poll=>{
+   const pollCard=document.createElement("div");pollCard.className="play-poll-card";
+   const question=document.createElement("b");question.className="play-poll-question";question.textContent=poll.question;
+   const meta=document.createElement("small");meta.className="play-poll-meta";meta.textContent=poll.totalVotes+" vote"+(poll.totalVotes===1?"":"s")+" · "+(poll.myOption?"You can change your vote":"Choose an option");
+   pollCard.append(question,meta);
+   (poll.options||[]).forEach(option=>{
+    const button=document.createElement("button");button.type="button";button.className="play-poll-option"+(poll.myOption===option.id?" selected":"");
+    const label=document.createElement("span");label.textContent=option.label;
+    const percent=poll.totalVotes?Math.round(option.votes/poll.totalVotes*100):0;
+    const count=document.createElement("small");count.textContent=option.votes+" · "+percent+"%";
+    const bar=document.createElement("span");bar.className="play-poll-bar";const fill=document.createElement("span");fill.style.width=percent+"%";bar.append(fill);
+    button.append(label,count,bar);
+    button.onclick=()=>{button.disabled=true;socket.timeout(10000).emit("vote-game-party-poll",{pollId:poll.id,optionId:option.id},(err,result)=>{button.disabled=false;if(err||!result?.ok)return setState(result?.error||"Vote could not be saved.");loadPlayTogether();});};
+    pollCard.append(button);
+   });
+   polls.append(pollCard);
+  });
+  const pollForm=document.createElement("form");pollForm.className="play-poll-form";
+  const questionInput=document.createElement("input");questionInput.maxLength=120;questionInput.placeholder="Ask your party (e.g. Which map next?)";questionInput.setAttribute("aria-label","Poll question");
+  const optionsInput=document.createElement("textarea");optionsInput.rows=3;optionsInput.maxLength=260;optionsInput.placeholder="One option per line (2–6 options)";optionsInput.setAttribute("aria-label","Poll options");
+  const createPoll=document.createElement("button");createPoll.type="submit";createPoll.className="secondary";createPoll.textContent="＋ Create poll";
+  pollForm.append(questionInput,optionsInput,createPoll);
+  pollForm.onsubmit=e=>{e.preventDefault();const options=optionsInput.value.split(String.fromCharCode(10)).map(v=>v.trim()).filter(Boolean);if(questionInput.value.trim().length<5||options.length<2||options.length>6)return setState("Enter a question and 2–6 options, one per line.");createPoll.disabled=true;socket.timeout(10000).emit("create-game-party-poll",{partyId:p.id,question:questionInput.value,options},(err,result)=>{createPoll.disabled=false;if(err||!result?.ok)return setState(result?.error||"Poll could not be created.");questionInput.value="";optionsInput.value="";loadPlayTogether();setState("Party poll created.");});};
+  polls.append(pollForm);card.append(polls);
   const chat=document.createElement("div");chat.className="play-party-chat";const chatTitle=document.createElement("b");chatTitle.textContent="PARTY CHAT";const history=document.createElement("div");history.className="play-party-chat-history";
   (p.messages||[]).forEach(m=>{const line=document.createElement("p");const who=document.createElement("b");who.textContent=m.sender===me?.number?"You":m.name;const body=document.createElement("span");body.textContent=m.body;line.append(who,body);history.append(line);});
   const form=document.createElement("form");form.className="play-party-chat-form";const input=document.createElement("input");input.maxLength=500;input.placeholder="Message your party…";input.setAttribute("aria-label","Party chat message");const send=document.createElement("button");send.type="submit";send.textContent="Send";form.append(input,send);form.onsubmit=e=>{e.preventDefault();const body=input.value.trim();if(!body)return;send.disabled=true;socket.timeout(10000).emit("send-game-party-message",{partyId:p.id,body},(err,r)=>{send.disabled=false;if(err||!r?.ok)return setState(r?.error||"Could not send party message.");input.value="";});};chat.append(chatTitle,history,form);card.append(chat);
@@ -1821,3 +1848,4 @@ socket.on("play-party-updated",()=>loadPlayTogether());
 socket.on("play-party-invited",()=>{setState("You received a WorldCall gaming party invitation.");loadPlayTogether();});
 socket.on("play-party-message",m=>{if(m?.partyId)loadPlayTogether();});
 socket.on("play-party-event-updated",m=>{if(m?.partyId)loadPlayTogether();});
+socket.on("play-party-poll-updated",m=>{if(m?.partyId)loadPlayTogether();});

@@ -482,3 +482,17 @@ button:focus-visible,a:focus-visible{outline:2px solid #c6ed69;outline-offset:3p
 .play-player-actions{display:flex;gap:6px}
 .play-player-actions select{flex:1;min-width:0;padding:7px;border:1px solid #394333;border-radius:7px;background:#0c110b;color:#edf0e8;font-size:9px}
 .play-player-actions button{padding:7px 10px;font-size:9px}
+
+/* PlayTogether party polls */
+.play-party-polls{display:flex;flex-direction:column;gap:8px;margin:10px 0;padding-top:9px;border-top:1px solid #30392b}
+.play-poll-card{display:flex;flex-direction:column;gap:7px;padding:10px;border:1px solid #384333;border-radius:10px;background:#12170f}
+.play-poll-question{font-size:11px;color:#edf2e7;line-height:1.4}
+.play-poll-meta{font-size:8px;color:#a4af99}
+.play-poll-option{position:relative;display:grid;grid-template-columns:1fr auto;gap:5px 10px;overflow:hidden;padding:8px 9px;border:1px solid #3b4635;border-radius:8px;background:#1a2116;color:#eaf0e4;text-align:left;font-size:9px}
+.play-poll-option.selected{border-color:#9ab77d;background:#222d1b}
+.play-poll-option small{color:#b4c0a8;font-size:8px}
+.play-poll-bar{grid-column:1/-1;height:4px;overflow:hidden;border-radius:5px;background:#303a2a}
+.play-poll-bar span{display:block;height:100%;border-radius:5px;background:#8da873}
+.play-poll-form{display:flex;flex-direction:column;gap:6px;padding:9px;border:1px dashed #46523e;border-radius:9px}
+.play-poll-form input,.play-poll-form textarea{width:100%;box-sizing:border-box;padding:9px;border:1px solid #394333;border-radius:8px;background:#0c110b;color:#edf0e8;font:inherit;font-size:9px;resize:vertical}
+.play-poll-form button{align-self:flex-start;padding:7px 10px;font-size:9px}
