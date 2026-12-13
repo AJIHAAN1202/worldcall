@@ -2090,6 +2090,72 @@ socket.on("play-party-poll-updated",m=>{if(m?.partyId)loadPlayTogether();});
  const tabData=[["personal","◉","Personal"],["organisation","▦","Organisation"],["gaming","🎮","Gaming"]];
  tabData.forEach(([key,icon,label])=>{const b=el("button","wc-world-tab");b.type="button";b.dataset.world=key;b.setAttribute("aria-selected",String(key==="personal"));b.innerHTML="<span>"+icon+"</span>"+label;tabs.append(b);});
 
+ /* Cinematic workspace transitions with a user-controlled spoken announcement. */
+ const workspaceModeCopy={
+  personal:{title:"PERSONAL WINDOW",spoken:"Personal window",subtitle:"Your people. Your conversations. Your space."},
+  organisation:{title:"ORGANISATIONAL MODE",spoken:"Organisational mode",subtitle:"Teams. Shared work. One command."},
+  gaming:{title:"GAMING MODE ON",spoken:"Gaming mode on",subtitle:"Party up. Enter your gaming world."}
+ };
+ let workspaceVoiceEnabled=true;
+ try{workspaceVoiceEnabled=localStorage.getItem("worldcall_workspace_voice")!=="off";}catch(e){}
+ const voiceToggle=el("button","wc-voice-toggle");
+ voiceToggle.type="button";
+ voiceToggle.setAttribute("aria-pressed",String(workspaceVoiceEnabled));
+ voiceToggle.title="Toggle spoken workspace announcements";
+ voiceToggle.innerHTML='<span class="wc-voice-icon" aria-hidden="true">◖)))</span><span class="wc-voice-label"></span>';
+ const syncVoiceToggle=()=>{
+  voiceToggle.setAttribute("aria-pressed",String(workspaceVoiceEnabled));
+  voiceToggle.setAttribute("aria-label",workspaceVoiceEnabled?"Turn workspace voice announcements off":"Turn workspace voice announcements on");
+  voiceToggle.title=workspaceVoiceEnabled?"Workspace voice announcements are on":"Workspace voice announcements are off";
+  voiceToggle.querySelector(".wc-voice-label").textContent=workspaceVoiceEnabled?"VOICE ON":"VOICE OFF";
+  voiceToggle.classList.toggle("is-muted",!workspaceVoiceEnabled);
+ };
+ syncVoiceToggle();
+ voiceToggle.addEventListener("click",event=>{
+  event.stopPropagation();
+  workspaceVoiceEnabled=!workspaceVoiceEnabled;
+  try{localStorage.setItem("worldcall_workspace_voice",workspaceVoiceEnabled?"on":"off");}catch(e){}
+  if(!workspaceVoiceEnabled&&"speechSynthesis" in window)window.speechSynthesis.cancel();
+  syncVoiceToggle();
+ });
+ tabs.append(voiceToggle);
+
+ const transitionOverlay=el("div","wc-mode-transition");
+ transitionOverlay.setAttribute("role","status");
+ transitionOverlay.setAttribute("aria-live","polite");
+ transitionOverlay.setAttribute("aria-atomic","true");
+ transitionOverlay.innerHTML='<div class="wc-mode-transition-grid" aria-hidden="true"></div><div class="wc-mode-transition-card"><span class="wc-mode-transition-kicker">WORLDCALL <i>///</i> WORKSPACE SHIFT</span><strong class="wc-mode-transition-title"></strong><span class="wc-mode-transition-subtitle"></span><span class="wc-mode-transition-progress"><i></i></span></div>';
+ const transitionTitle=transitionOverlay.querySelector(".wc-mode-transition-title");
+ const transitionSubtitle=transitionOverlay.querySelector(".wc-mode-transition-subtitle");
+ let workspaceTransitionTimeout=0;
+ const playWorkspaceTransition=key=>{
+  const copy=workspaceModeCopy[key];
+  if(!copy)return;
+  transitionOverlay.dataset.mode=key;
+  transitionTitle.textContent=copy.title;
+  transitionSubtitle.textContent=copy.subtitle;
+  window.clearTimeout(workspaceTransitionTimeout);
+  transitionOverlay.classList.remove("is-active");
+  void transitionOverlay.offsetWidth;
+  transitionOverlay.classList.add("is-active");
+  workspaceTransitionTimeout=window.setTimeout(()=>transitionOverlay.classList.remove("is-active"),1050);
+  if(workspaceVoiceEnabled&&"speechSynthesis" in window&&typeof SpeechSynthesisUtterance==="function"){
+   try{
+    window.speechSynthesis.cancel();
+    const announcement=new SpeechSynthesisUtterance(copy.spoken);
+    announcement.lang="en-US";
+    announcement.rate=0.88;
+    announcement.pitch=0.78;
+    announcement.volume=0.9;
+    const availableVoices=window.speechSynthesis.getVoices();
+    const preferredVoice=availableVoices.find(voice=>/^en(-|_)/i.test(voice.lang)&&/Google UK English Female|Microsoft Aria|Microsoft Jenny|Samantha|Daniel/i.test(voice.name))
+     ||availableVoices.find(voice=>/^en(-|_)/i.test(voice.lang));
+    if(preferredVoice)announcement.voice=preferredVoice;
+    window.speechSynthesis.speak(announcement);
+   }catch(error){console.warn("Workspace voice announcement unavailable:",error);}
+  }
+ };
+
  const personal=el("section","wc-world-view");personal.dataset.worldView="personal";
  const organisation=el("section","wc-world-view organisation-view");organisation.dataset.worldView="organisation";organisation.hidden=true;
  organisation.innerHTML='<div class="organisation-card"><div class="organisation-symbol">▦</div><div class="eyebrow">WORLDCALL FOR TEAMS</div><h1>Your organisation space.</h1><p>Organisation accounts, team administration and shared workspaces are being prepared as a separate WorldCall experience.</p><span class="soon-label">COMING SOON</span></div>';
@@ -2196,6 +2262,8 @@ socket.on("play-party-poll-updated",m=>{if(m?.partyId)loadPlayTogether();});
  gaming.append(gameInner);
 
  app.replaceChildren(tabs,personal,organisation,gaming);
+ document.querySelector(".wc-mode-transition")?.remove();
+ document.body.append(transitionOverlay);
 
  function setPersonalCategory(key){
   if(peer&&(meetingLockedWorkspace!=="personal"||key!==meetingLockedCategory)){setState("Your meeting is active. End it before opening another section.");return;}
@@ -2212,12 +2280,20 @@ socket.on("play-party-poll-updated",m=>{if(m?.partyId)loadPlayTogether();});
   gameNav.querySelectorAll("[data-category]").forEach(button=>button.setAttribute("aria-current",String(button.dataset.category===key)?"page":"false"));
   try{localStorage.setItem("worldcall_gaming_category_v2",key);}catch(e){}
  }
- function setWorld(key){
+ function setWorld(key,withTransition=true){
   if(peer&&meetingLockedWorkspace&&key!==meetingLockedWorkspace){setState("You are in a meeting. End the meeting before switching workspaces.");return;}
+  const currentWorld=app.querySelector(".wc-world-view:not([hidden])")?.dataset.worldView;
+  if(currentWorld!==key&&withTransition)playWorkspaceTransition(key);
   if(key==="personal"&&messageLayout.parentElement!==messages)messages.append(messageLayout);
   const currentGamePage=gameContent.querySelector(".wc-game-page:not([hidden])")?.dataset.gameCategory;
   if(key==="gaming"&&currentGamePage==="chats"&&messageLayout.parentElement!==gameChats)gameChats.append(messageLayout);
   [personal,organisation,gaming].forEach(node=>node.hidden=node.dataset.worldView!==key);
+  const activeView=[personal,organisation,gaming].find(node=>node.dataset.worldView===key);
+  if(currentWorld!==key&&activeView){
+   activeView.classList.remove("wc-view-enter");
+   void activeView.offsetWidth;
+   activeView.classList.add("wc-view-enter");
+  }
   tabs.querySelectorAll("[data-world]").forEach(button=>button.setAttribute("aria-selected",String(button.dataset.world===key)));
   try{localStorage.setItem("worldcall_active_workspace",key);}catch(e){}
   if(key==="gaming"&&me&&typeof loadPlayTogether==="function")loadPlayTogether();
@@ -2237,7 +2313,7 @@ socket.on("play-party-poll-updated",m=>{if(m?.partyId)loadPlayTogether();});
  try{const a=localStorage.getItem("worldcall_personal_category");if(navItems.some(item=>item[2]===a))firstCategory=a;const b=localStorage.getItem("worldcall_gaming_category_v2");if(["overview","voice","chats","timer","fx","profile","discover","invites","parties","library"].includes(b))firstGameCategory=b;const w=localStorage.getItem("worldcall_active_workspace");if(["personal","organisation","gaming"].includes(w))firstWorld=w;}catch(e){}
  setPersonalCategory(firstCategory);
  setGameCategory(firstGameCategory);
- setWorld(firstWorld);
+ setWorld(firstWorld,false);
 })();
 
 
