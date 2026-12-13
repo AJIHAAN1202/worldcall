@@ -3,6 +3,8 @@ const http = require("http");
 const crypto = require("crypto");
 const { Server } = require("socket.io");
 const twilio = require("twilio");
+const { Pool } = require("pg");
+const nodemailer = require("nodemailer");
 
 const app = express();
 const server = http.createServer(app);
@@ -10,7 +12,7 @@ const io = new Server(server);
 app.use(express.json());
 app.use(express.static("public"));
 
-const users = new Map();       // Demo-only memory store; use a database for production.
+const users = new Map();       // Cache for signed-in accounts; PostgreSQL is the source of truth.
 const online = new Map();
 const sessions = new Map();
 
@@ -29,6 +31,125 @@ function publicUser(number) {
 }
 function passwordHash(password, salt) {
   return crypto.scryptSync(password, salt, 64).toString("hex");
+}
+
+// Persistent account storage and email verification.
+const pool = env.DATABASE_URL ? new Pool({
+  connectionString: env.DATABASE_URL,
+  ssl: env.DATABASE_SSL === "true" ? { rejectUnauthorized: false } :
+       env.DATABASE_SSL === "false" ? false : undefined,
+  max: 10, idleTimeoutMillis: 30000, connectionTimeoutMillis: 10000
+}) : null;
+let databaseReady = false;
+async function initialiseAccountTables() {
+  if (!pool) return;
+  await pool.query("CREATE TABLE IF NOT EXISTS worldcall_users (" +
+    "number CHAR(8) PRIMARY KEY, name VARCHAR(30) NOT NULL, email VARCHAR(254) NOT NULL UNIQUE, " +
+    "password_salt VARCHAR(64) NOT NULL, password_hash VARCHAR(128) NOT NULL, age_band VARCHAR(12) NOT NULL, " +
+    "account_type VARCHAR(20) NOT NULL DEFAULT 'personal', email_verified_at TIMESTAMPTZ NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
+  await pool.query("CREATE TABLE IF NOT EXISTS worldcall_pending_signups (" +
+    "email VARCHAR(254) PRIMARY KEY, name VARCHAR(30) NOT NULL, password_salt VARCHAR(64) NOT NULL, " +
+    "password_hash VARCHAR(128) NOT NULL, age_band VARCHAR(12) NOT NULL, verification_hash VARCHAR(64) NOT NULL, " +
+    "expires_at TIMESTAMPTZ NOT NULL, last_sent_at TIMESTAMPTZ NOT NULL, attempts INTEGER NOT NULL DEFAULT 0)");
+  databaseReady = true;
+  console.log("WorldCall account database is ready.");
+}
+const databaseInit = pool ? initialiseAccountTables().catch(error => {
+  databaseReady = false;
+  console.error("WorldCall account database is unavailable:", error.message);
+}) : Promise.resolve();
+const smtpPort = Number(env.SMTP_PORT || 587);
+const mailer = env.SMTP_HOST && smtpPort && env.SMTP_USER && env.SMTP_PASS && env.EMAIL_FROM
+  ? nodemailer.createTransport({
+      host: env.SMTP_HOST, port: smtpPort,
+      secure: env.SMTP_SECURE === "true" || smtpPort === 465,
+      auth: { user: env.SMTP_USER, pass: env.SMTP_PASS }
+    }) : null;
+async function databaseSetupError() {
+  await databaseInit;
+  if (!pool) return "Permanent accounts are not configured yet. The WorldCall database must be connected in Render.";
+  if (!databaseReady) return "The WorldCall account database is unavailable. Check the Render database connection.";
+  return null;
+}
+function emailSetupError() {
+  if (!mailer) return "Email verification is not configured yet. The WorldCall mail settings must be added in Render.";
+  if (!env.EMAIL_OTP_SECRET || env.EMAIL_OTP_SECRET.length < 32) return "Email verification needs a private EMAIL_OTP_SECRET of at least 32 characters in Render.";
+  return null;
+}
+function normaliseEmail(value) { return String(value || "").trim().toLowerCase(); }
+function ageBandFromDob(value) {
+  const dob = String(value || "");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dob)) return null;
+  const date = new Date(dob + "T00:00:00.000Z");
+  if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0,10) !== dob) return null;
+  const now = new Date();
+  let age = now.getUTCFullYear() - date.getUTCFullYear();
+  if (now.getUTCMonth() < date.getUTCMonth() ||
+      (now.getUTCMonth() === date.getUTCMonth() && now.getUTCDate() < date.getUTCDate())) age--;
+  if (age < 13 || age > 120) return null;
+  if (age <= 15) return "13-15";
+  if (age <= 17) return "16-17";
+  if (age <= 24) return "18-24";
+  return "25+";
+}
+function verificationDigest(email, code) {
+  return crypto.createHmac("sha256", env.EMAIL_OTP_SECRET).update(email + ":" + code).digest("hex");
+}
+function secureStringEqual(left, right) {
+  const a = Buffer.from(String(left || ""), "hex"), b = Buffer.from(String(right || ""), "hex");
+  return a.length === b.length && a.length > 0 && crypto.timingSafeEqual(a,b);
+}
+function escapeEmailHtml(value) {
+  return String(value).replace(/[&<>"']/g, character => ({
+    "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+  })[character]);
+}
+async function sendVerificationCode(email,name,code) {
+  const safeName = escapeEmailHtml(name);
+  await mailer.sendMail({
+    from:env.EMAIL_FROM,to:email,subject:"Your WorldCall email verification code",
+    text:"Hi "+name+", your WorldCall verification code is "+code+". It expires in 10 minutes.",
+    html:"<div style='font-family:Arial,sans-serif;background:#0b0d0b;color:#f1f3eb;padding:28px'>" +
+      "<h2 style='color:#c6ed69'>Verify your WorldCall email</h2><p>Hi "+safeName+", enter this code:</p>" +
+      "<div style='font-size:32px;font-weight:700;letter-spacing:8px;padding:18px;background:#191d17;border-radius:12px;color:#c6ed69'>"+code+"</div>" +
+      "<p>This code expires in 10 minutes. If you did not request it, ignore this email.</p></div>"
+  });
+}
+async function generateUniqueWorldCallNumber() {
+  for (let i=0;i<25;i++) {
+    const number=String(10000000+crypto.randomInt(0,90000000));
+    const found=await pool.query("SELECT 1 FROM worldcall_users WHERE number=$1",[number]);
+    if(!found.rowCount)return number;
+  }
+  throw new Error("Could not allocate a unique WorldCall ID.");
+}
+async function loadUserByNumber(number) {
+  const id=String(number||"").trim();
+  if(!/^\d{8}$/.test(id))return null;
+  if(users.has(id))return users.get(id);
+  if(!pool||!databaseReady)return null;
+  const result=await pool.query("SELECT number,name,email,password_salt,password_hash,age_band,account_type FROM worldcall_users WHERE number=$1",[id]);
+  if(!result.rowCount)return null;
+  const row=result.rows[0];
+  const user={name:row.name,email:row.email,salt:row.password_salt,hash:row.password_hash,ageBand:row.age_band,accountType:row.account_type||"personal"};
+  users.set(id,user);return user;
+}
+async function findUserByLoginIdentifier(identifier) {
+  const value=String(identifier||"").trim();
+  if(/^\d{8}$/.test(value))return loadUserByNumber(value);
+  if(!pool||!databaseReady)return null;
+  const result=await pool.query("SELECT number,name,email,password_salt,password_hash,age_band,account_type FROM worldcall_users WHERE email=$1",[normaliseEmail(value)]);
+  if(!result.rowCount)return null;
+  const row=result.rows[0];
+  const user={name:row.name,email:row.email,salt:row.password_salt,hash:row.password_hash,ageBand:row.age_band,accountType:row.account_type||"personal"};
+  users.set(String(row.number).trim(),user);return user;
+}
+function verifyPassword(password,user) {
+  try {
+    const actual=Buffer.from(passwordHash(String(password||""),user.salt),"hex");
+    const expected=Buffer.from(user.hash,"hex");
+    return actual.length===expected.length&&actual.length>0&&crypto.timingSafeEqual(actual,expected);
+  } catch (_) { return false; }
 }
 
 app.get("/api/config", (_req, res) => res.json({ pstnReady }));
@@ -58,40 +179,170 @@ app.post("/voice/outbound", express.urlencoded({ extended: false }), (req, res) 
 });
 
 io.on("connection", socket => {
-  socket.on("register", ({name,password}, reply=()=>{}) => {
-    name = String(name||"").trim().slice(0,30);
-    password = String(password||"");
-    if (name.length < 2 || password.length < 8) return reply({ok:false,error:"Enter a name and a password of at least 8 characters."});
-    const number = makeNumber(), salt = crypto.randomBytes(16).toString("hex");
-    users.set(number,{name,salt,hash:passwordHash(password,salt)});
-    online.set(number,socket.id); sessions.set(socket.id,number);
-    reply({ok:true,user:publicUser(number)});
+  socket.on("register", async (payload = {}, reply = () => {}) => {
+    try {
+      const dbError=await databaseSetupError(); if(dbError)return reply({ok:false,error:dbError});
+      const mailError=emailSetupError(); if(mailError)return reply({ok:false,error:mailError});
+      const name=String(payload.name||"").trim().slice(0,30);
+      const email=normaliseEmail(payload.email);
+      const password=String(payload.password||"");
+      const ageBand=ageBandFromDob(payload.dob);
+      if(name.length<2)return reply({ok:false,error:"Enter a display name with at least 2 characters."});
+      if(email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return reply({ok:false,error:"Enter a valid email address."});
+      if(password.length<8||password.length>128)return reply({ok:false,error:"Use a password between 8 and 128 characters."});
+      if(!ageBand)return reply({ok:false,error:"Enter a valid date of birth. Personal accounts are available from age 13."});
+      const existing=await pool.query("SELECT 1 FROM worldcall_users WHERE email=$1",[email]);
+      if(existing.rowCount)return reply({ok:false,error:"An account already uses this email. Choose Log in instead."});
+      const previous=await pool.query("SELECT last_sent_at FROM worldcall_pending_signups WHERE email=$1",[email]);
+      if(previous.rowCount&&Date.now()-new Date(previous.rows[0].last_sent_at).getTime()<60000)
+        return reply({ok:false,error:"A verification email was just sent. Wait one minute before requesting another."});
+      const salt=crypto.randomBytes(16).toString("hex");
+      const code=String(crypto.randomInt(0,1000000)).padStart(6,"0");
+      const digest=verificationDigest(email,code);
+      await pool.query(
+        "INSERT INTO worldcall_pending_signups (email,name,password_salt,password_hash,age_band,verification_hash,expires_at,last_sent_at,attempts) "+
+        "VALUES ($1,$2,$3,$4,$5,$6,NOW()+INTERVAL '10 minutes',NOW(),0) "+
+        "ON CONFLICT (email) DO UPDATE SET name=EXCLUDED.name,password_salt=EXCLUDED.password_salt,password_hash=EXCLUDED.password_hash,age_band=EXCLUDED.age_band,verification_hash=EXCLUDED.verification_hash,expires_at=EXCLUDED.expires_at,last_sent_at=EXCLUDED.last_sent_at,attempts=0",
+        [email,name,salt,passwordHash(password,salt),ageBand,digest]
+      );
+      try { await sendVerificationCode(email,name,code); }
+      catch(mailError) {
+        await pool.query("DELETE FROM worldcall_pending_signups WHERE email=$1",[email]);
+        console.error("WorldCall verification email failed:",mailError.message);
+        return reply({ok:false,error:"WorldCall could not send the verification email. Check the mail settings and try again."});
+      }
+      reply({ok:true,pending:true,email});
+    } catch(error) {
+      console.error("WorldCall registration error:",error.message);
+      reply({ok:false,error:"Account creation could not be started. Please try again."});
+    }
   });
-  socket.on("login", ({number,password}, reply=()=>{}) => {
-    number=String(number||"").trim(); const u=users.get(number);
-    if(!u || passwordHash(String(password||""),u.salt)!==u.hash) return reply({ok:false,error:"Number or password is incorrect. Demo accounts reset when the server restarts."});
-    const old=online.get(number); if(old && old!==socket.id) io.to(old).emit("session-ended");
-    online.set(number,socket.id); sessions.set(socket.id,number);
-    reply({ok:true,user:publicUser(number)});
+
+  socket.on("verify-email", async (payload = {}, reply = () => {}) => {
+    try {
+      const dbError=await databaseSetupError(); if(dbError)return reply({ok:false,error:dbError});
+      const mailError=emailSetupError(); if(mailError)return reply({ok:false,error:mailError});
+      const email=normaliseEmail(payload.email),code=String(payload.code||"").trim();
+      if(!/^[0-9]{6}$/.test(code))return reply({ok:false,error:"Enter the 6-digit verification code from your email."});
+      const result=await pool.query("SELECT * FROM worldcall_pending_signups WHERE email=$1",[email]);
+      if(!result.rowCount)return reply({ok:false,error:"No pending signup was found. Start registration again."});
+      const pending=result.rows[0];
+      if(new Date(pending.expires_at).getTime()<=Date.now()) {
+        await pool.query("DELETE FROM worldcall_pending_signups WHERE email=$1",[email]);
+        return reply({ok:false,error:"That code expired. Start registration again to receive a new one."});
+      }
+      if(Number(pending.attempts)>=5) {
+        await pool.query("DELETE FROM worldcall_pending_signups WHERE email=$1",[email]);
+        return reply({ok:false,error:"Too many incorrect attempts. Start registration again."});
+      }
+      if(!secureStringEqual(verificationDigest(email,code),pending.verification_hash)) {
+        const attempts=Number(pending.attempts||0)+1;
+        await pool.query("UPDATE worldcall_pending_signups SET attempts=$2 WHERE email=$1",[email,attempts]);
+        if(attempts>=5)await pool.query("DELETE FROM worldcall_pending_signups WHERE email=$1",[email]);
+        return reply({ok:false,error:attempts>=5?"Too many incorrect attempts. Start registration again.":"That code is not correct. Check your email and try again."});
+      }
+      let accountNumber=null,insertedUser=null;
+      for(let i=0;i<10;i++) {
+        const candidate=await generateUniqueWorldCallNumber();
+        try {
+          await pool.query(
+            "INSERT INTO worldcall_users (number,name,email,password_salt,password_hash,age_band,account_type,email_verified_at) VALUES ($1,$2,$3,$4,$5,$6,'personal',NOW())",
+            [candidate,pending.name,email,pending.password_salt,pending.password_hash,pending.age_band]
+          );
+          accountNumber=candidate;
+          insertedUser={name:pending.name,email,salt:pending.password_salt,hash:pending.password_hash,ageBand:pending.age_band,accountType:"personal"};
+          break;
+        } catch(insertError) {
+          if(insertError.code==="23505"&&String(insertError.constraint||"").includes("number"))continue;
+          if(insertError.code==="23505")return reply({ok:false,error:"An account already uses this email. Please log in."});
+          throw insertError;
+        }
+      }
+      if(!accountNumber)throw new Error("Could not create a unique WorldCall ID.");
+      await pool.query("DELETE FROM worldcall_pending_signups WHERE email=$1",[email]);
+      users.set(accountNumber,insertedUser);
+      const old=online.get(accountNumber); if(old&&old!==socket.id)io.to(old).emit("session-ended");
+      online.set(accountNumber,socket.id);sessions.set(socket.id,accountNumber);
+      reply({ok:true,user:publicUser(accountNumber)});
+    } catch(error) {
+      console.error("WorldCall email verification error:",error.message);
+      reply({ok:false,error:"Email verification could not be completed. Please try again."});
+    }
   });
-  socket.on("lookup-user",({number},reply=()=>{})=>{
-    const from=sessions.get(socket.id);
-    const id=String(number||"").trim();
-    if(!from)return reply({ok:false,error:"Sign in first."});
-    if(!/^\d{8}$/.test(id))return reply({ok:false,error:"Enter a valid 8-digit WorldCall ID."});
-    if(id===from)return reply({ok:false,error:"You cannot add yourself."});
-    const user=publicUser(id);
-    if(!user)return reply({ok:false,error:"No WorldCall account exists with that ID."});
-    reply({ok:true,user});
+
+  socket.on("resend-verification", async (payload = {}, reply = () => {}) => {
+    try {
+      const dbError=await databaseSetupError(); if(dbError)return reply({ok:false,error:dbError});
+      const mailError=emailSetupError(); if(mailError)return reply({ok:false,error:mailError});
+      const email=normaliseEmail(payload.email);
+      const result=await pool.query("SELECT name,last_sent_at FROM worldcall_pending_signups WHERE email=$1",[email]);
+      if(!result.rowCount)return reply({ok:false,error:"No pending signup was found. Start registration again."});
+      const pending=result.rows[0];
+      if(Date.now()-new Date(pending.last_sent_at).getTime()<60000)
+        return reply({ok:false,error:"Please wait one minute before requesting another code."});
+      const code=String(crypto.randomInt(0,1000000)).padStart(6,"0");
+      await sendVerificationCode(email,pending.name,code);
+      await pool.query(
+        "UPDATE worldcall_pending_signups SET verification_hash=$2,expires_at=NOW()+INTERVAL '10 minutes',last_sent_at=NOW(),attempts=0 WHERE email=$1",
+        [email,verificationDigest(email,code)]
+      );
+      reply({ok:true,message:"A new verification code was sent."});
+    } catch(error) {
+      console.error("WorldCall resend error:",error.message);
+      reply({ok:false,error:"A new verification email could not be sent. Please try again."});
+    }
   });
-  socket.on("call-user",({to},reply=()=>{})=>{
-    const from=sessions.get(socket.id); to=String(to||"").trim();
-    if(!from) return reply({ok:false,error:"Sign in first."});
-    if(!users.has(to)) return reply({ok:false,error:"WorldCall number not found."});
-    if(to===from) return reply({ok:false,error:"You cannot call yourself."});
-    const target=online.get(to); if(!target) return reply({ok:false,error:"That user is offline."});
-    io.to(target).emit("incoming-call",{from:publicUser(from)});
-    reply({ok:true,to:publicUser(to)});
+
+  socket.on("login", async (payload = {}, reply = () => {}) => {
+    try {
+      const dbError=await databaseSetupError(); if(dbError)return reply({ok:false,error:dbError});
+      const identifier=String(payload.identifier||payload.number||"").trim();
+      const user=await findUserByLoginIdentifier(identifier);
+      if(!user||!verifyPassword(payload.password,user))
+        return reply({ok:false,error:"WorldCall ID or email, or password, is incorrect."});
+      let number=identifier;
+      if(!/^[0-9]{8}$/.test(identifier)) {
+        const found=await pool.query("SELECT number FROM worldcall_users WHERE email=$1",[normaliseEmail(identifier)]);
+        number=found.rows[0]?.number;
+      }
+      if(!number)return reply({ok:false,error:"This account could not be found. Please try again."});
+      number=String(number).trim();
+      const old=online.get(number); if(old&&old!==socket.id)io.to(old).emit("session-ended");
+      users.set(number,user);online.set(number,socket.id);sessions.set(socket.id,number);
+      reply({ok:true,user:publicUser(number)});
+    } catch(error) {
+      console.error("WorldCall login error:",error.message);
+      reply({ok:false,error:"Login could not be completed. Please try again."});
+    }
+  });
+  socket.on("lookup-user",async ({number},reply=()=>{})=>{
+    try {
+      const from=sessions.get(socket.id),id=String(number||"").trim();
+      if(!from)return reply({ok:false,error:"Sign in first."});
+      if(!/^\d{8}$/.test(id))return reply({ok:false,error:"Enter a valid 8-digit WorldCall ID."});
+      if(id===from)return reply({ok:false,error:"You cannot add yourself."});
+      const user=await loadUserByNumber(id);
+      if(!user)return reply({ok:false,error:"No WorldCall account exists with that ID."});
+      reply({ok:true,user:publicUser(id)});
+    } catch(error) {
+      console.error("WorldCall contact lookup failed:",error.message);
+      reply({ok:false,error:"Could not look up that WorldCall ID. Try again."});
+    }
+  });
+  socket.on("call-user",async ({to},reply=()=>{})=>{
+    try {
+      const from=sessions.get(socket.id);to=String(to||"").trim();
+      if(!from)return reply({ok:false,error:"Sign in first."});
+      const targetUser=await loadUserByNumber(to);
+      if(!targetUser)return reply({ok:false,error:"WorldCall ID not found."});
+      if(to===from)return reply({ok:false,error:"You cannot call yourself."});
+      const target=online.get(to);if(!target)return reply({ok:false,error:"That user is offline."});
+      io.to(target).emit("incoming-call",{from:publicUser(from)});
+      reply({ok:true,to:publicUser(to)});
+    } catch(error) {
+      console.error("WorldCall call lookup failed:",error.message);
+      reply({ok:false,error:"Could not start the call. Please try again."});
+    }
   });
   socket.on("signal",({to,data})=>{
     const from=sessions.get(socket.id), target=online.get(String(to||""));
