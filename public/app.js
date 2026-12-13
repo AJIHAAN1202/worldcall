@@ -647,6 +647,8 @@ function loadSpaceChannels(spaceId){
   if(err||!result?.ok)return setState(result?.error||"Channels could not be loaded.");
   selectedSpaceId=id;$("spaceChannelList").replaceChildren();$("spaceChannelList").classList.remove("hidden");
   $("spaceChannelTools").classList.toggle("hidden",!["owner","admin"].includes(result.space.role));
+  $("spaceMemberTools").classList.toggle("hidden",!["owner","admin"].includes(result.space.role));
+  $("spaceMemberIds").value="";$("spaceMembersList").classList.add("hidden");
   result.channels.forEach(channel=>{
    const button=document.createElement("button");button.type="button";button.className="conversation-item";
    const copy=document.createElement("span");copy.className="conversation-copy";const name=document.createElement("b");name.textContent="# "+channel.name;copy.append(name);button.append(copy);
@@ -663,6 +665,43 @@ $("createSpaceChannel").onclick=()=>{
   loadSpaceChannels(selectedSpaceId);setState("Channel created.");
  });
 };
+function loadSpaceMembers(){
+ if(!selectedSpaceId)return;
+ socket.timeout(10000).emit("load-space-members",{spaceId:selectedSpaceId},(err,result)=>{
+  if(err||!result?.ok)return setState(result?.error||"Members could not be loaded.");
+  const root=$("spaceMembersList");root.replaceChildren();root.classList.remove("hidden");
+  result.members.forEach(member=>{
+   const row=document.createElement("div");row.className="space-member-row";
+   const info=document.createElement("span");info.className="space-member-info";
+   const name=document.createElement("b");name.textContent=member.name+" · "+member.role;
+   const number=document.createElement("small");number.textContent=member.number;info.append(name,number);row.append(info);
+   if(result.myRole==="owner"&&member.role!=="owner"){
+    const role=document.createElement("button");role.type="button";role.className="secondary";role.textContent=member.role==="admin"?"Make member":"Make admin";
+    role.onclick=()=>socket.timeout(8000).emit("set-space-member-role",{spaceId:selectedSpaceId,memberNumber:member.number,role:member.role==="admin"?"member":"admin"},(e,r)=>{if(e||!r?.ok)return setState(r?.error||"Role could not be updated.");loadSpaceMembers();});
+    row.append(role);
+   }
+   if(["owner","admin"].includes(result.myRole)&&member.role!=="owner"&&(result.myRole==="owner"||member.role==="member")){
+    const remove=document.createElement("button");remove.type="button";remove.className="secondary";remove.textContent="Remove";
+    remove.onclick=()=>{if(!confirm("Remove "+member.name+" from this space?"))return;socket.timeout(8000).emit("remove-space-member",{spaceId:selectedSpaceId,memberNumber:member.number},(e,r)=>{if(e||!r?.ok)return setState(r?.error||"Member could not be removed.");loadSpaceMembers();loadSpaces();});};
+    row.append(remove);
+   }
+   root.append(row);
+  });
+  if(!result.members.length){const empty=document.createElement("small");empty.textContent="No members yet.";root.append(empty);}
+ });
+}
+$("inviteSpaceMembers").onclick=()=>{
+ if(!selectedSpaceId)return setState("Choose a space first.");
+ const members=$("spaceMemberIds").value.split(/[\s,;]+/).map(x=>x.trim()).filter(Boolean);
+ if(!members.length)return setState("Enter one or more WorldCall IDs.");
+ $("inviteSpaceMembers").disabled=true;
+ socket.timeout(12000).emit("add-space-members",{spaceId:selectedSpaceId,members},(err,result)=>{
+  $("inviteSpaceMembers").disabled=false;
+  if(err||!result?.ok)return setState(result?.error||"Members could not be invited.");
+  $("spaceMemberIds").value="";loadSpaceMembers();loadSpaces();setState(result.added+" new member(s) added.");
+ });
+};
+$("showSpaceMembers").onclick=()=>loadSpaceMembers();
 function openSpaceChannel(space,channel){
  prepareChatSwitch(channel.id);selectedChatType="space";selectedSpaceId=space.id;selectedChannelId=channel.id;selectedChannelName=channel.name;selectedChatId=null;selectedGroupId=null;
  $("chatTitle").textContent=space.name+" · #"+channel.name;$("groupMeta").textContent="Community channel";$("groupMeta").classList.remove("hidden");
