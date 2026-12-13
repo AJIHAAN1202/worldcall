@@ -38,6 +38,14 @@ function createPeer(stream){
  screenSender=videoTransceiver.sender;
  attachPeerHandlers();
 }
+function updateParticipantTiles(){
+ const strip=$("participantStrip");if(!strip)return;
+ strip.classList.toggle("hidden",!peer);
+ $("participantLocalName").textContent=me?.name||"You";
+ $("participantLocalStatus").textContent=videoEnabled?"Camera on":"You";
+ $("participantRemoteName").textContent=peer?"Participant · "+peer:"Waiting for participant";
+ $("participantRemoteStatus").textContent=peer?"Meeting participant":"Not connected";
+}
 function renderRemoteShareState(){
  const panel=$("screenSharePanel"),video=$("remoteVideo");
  if(!remoteShareState||!video.srcObject){panel.classList.add("hidden");return;}
@@ -87,7 +95,7 @@ function cleanup(){
  if(cameraStream){cameraStream.getTracks().forEach(t=>t.stop());cameraStream=null;}videoEnabled=false;$("toggleVideo").textContent="Turn on video";$("toggleVideo").classList.remove("active");$("localVideoTile").classList.add("hidden");$("localVideo").srcObject=null;
  if(screenStream){screenStream.getTracks().forEach(t=>t.stop());screenStream=null;}
  screenSender=null;if(controlRequestTimer)clearTimeout(controlRequestTimer);controlRequestTimer=0;pageControlGranted=false;pageControlRequested=false;pageControlRequestSent=false;pageControlEnabled=false;$("remotePointer").classList.add("hidden");$("remoteAudio").srcObject=null;$("remoteVideo").srcObject=null;$("screenSharePanel").classList.add("hidden");
- $("shareScreen").textContent=isPhone()&&!navigator.mediaDevices?.getDisplayMedia?"Share camera":"Share screen";peer=null;incoming=null;updateControlUI();controls(false);
+ $("shareScreen").textContent=isPhone()&&!navigator.mediaDevices?.getDisplayMedia?"Share camera":"Share screen";peer=null;incoming=null;updateParticipantTiles();updateControlUI();controls(false);
 }
 document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{
  mode=b.dataset.mode;document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x===b));
@@ -124,7 +132,7 @@ async function startCall(to){
   socket.timeout(10000).emit("call-user",{to},async(err,r)=>{
    if(err){$("call").disabled=false;return setState("WorldCall server did not respond. Refresh and try again.");}
    if(!r?.ok){$("call").disabled=false;return setState(r?.error||"Could not start the meeting.");}
-   peer=to;localStorage.setItem("worldcall_last_peer",to);
+   peer=to;localStorage.setItem("worldcall_last_peer",to);updateParticipantTiles();
    try{
     setState("Allow microphone access to start the meeting…");
     localStream=await getMic();createPeer(localStream);updateControlUI();
@@ -148,7 +156,7 @@ socket.on("incoming-call",async({from})=>{
  incoming=null;
 });
 socket.on("signal",async({from,data})=>{
- if(!peer)peer=from;if(peer!==from)return;
+ if(!peer){peer=from;updateParticipantTiles();}if(peer!==from)return;
  try{
   if(data.description){
    if(!pc){localStream=await getMic();createPeer(localStream);updateControlUI();}
@@ -268,7 +276,7 @@ async function toggleLocalVideo(){
    cameraStream=await navigator.mediaDevices.getUserMedia({audio:false,video:videoConstraints});
   const track=cameraStream.getVideoTracks()[0];
   await screenSender.replaceTrack(track);videoEnabled=true;socket.emit("screen-share-state",{to:peer,active:true,kind:"camera"});
-  $("localVideo").srcObject=cameraStream;$("localVideo").muted=true;$("localVideoTile").classList.remove("hidden");$("localVideo").play().catch(()=>{});
+  $("localVideo").srcObject=cameraStream;$("localVideo").muted=true;$("localVideoTile").classList.remove("hidden");$("localVideo").play().catch(()=>{});updateParticipantTiles();
   $("toggleVideo").textContent="Turn off video";$("toggleVideo").classList.add("active");
   setState("Your camera is on. Only meeting participants can see its live feed.");
  }catch(e){
