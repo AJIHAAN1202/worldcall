@@ -618,12 +618,12 @@ function sendChat(){
  if(text.length>1000)return setState("Please keep messages under 1,000 characters.");
  socket.timeout(10000).emit("room-chat",{to:peer,text},(err,result)=>{
   if(err||!result?.ok){setState(result?.error||"Message could not be saved. Try again.");return;}
+  appendChatMessage(result.message);$("chatInput").value="";playUISound("message");
  });
- appendChatMessage({from:me.number,name:me.name,text,at:Date.now()});$("chatInput").value="";playUISound("message");
 }
 $("sendChat").onclick=sendChat;
 $("chatInput").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();sendChat();}});
-socket.on("room-chat",msg=>appendChatMessage(msg));
+socket.on("room-chat",msg=>{if(msg.from===peer)appendChatMessage(msg);});
 $("react").onclick=()=>{$("reactionTray").classList.toggle("hidden");};
 document.querySelectorAll("[data-reaction]").forEach(btn=>btn.onclick=()=>{
  if(!peer)return setState("Join a call before reacting.");
