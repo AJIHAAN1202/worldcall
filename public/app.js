@@ -2160,7 +2160,7 @@ socket.on("play-party-poll-updated",m=>{if(m?.partyId)loadPlayTogether();});
   if(w!==lastWidth||h!==lastHeight){lastWidth=w;lastHeight=h;canvas.width=w;canvas.height=h;ctx.setTransform(dpr,0,0,dpr,0,0);makeParticles();}
   return {w:rect.width,h:rect.height};
  };
- const drawFx=()=>{
+ let drawFx=()=>{
   if(!fxOn)return;
   const {w,h}=sizeCanvas(),colors=palettes[fxMode]||palettes.vulcan;
   ctx.clearRect(0,0,w,h);
@@ -2199,7 +2199,6 @@ socket.on("play-party-poll-updated",m=>{if(m?.partyId)loadPlayTogether();});
   const active=app.querySelector('.wc-world-view[data-world-view="gaming"]:not([hidden])')&&fx.hidden===false;
   if(active&&fxOn)startFx();else stopFx();
  };
- const originalDraw=drawFx;
  app.addEventListener("click",event=>{
   if(event.target.closest(".wc-world-tab,.wc-game-navigation [data-category]"))requestAnimationFrame(refreshFxVisibility);
  });
