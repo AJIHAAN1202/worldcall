@@ -685,3 +685,46 @@ button:focus-visible,a:focus-visible{outline:2px solid #c6ed69;outline-offset:3p
 .gaming-world-heading h1{text-shadow:0 4px 22px #000c}
 .wc-game-navigation{background:rgba(9,11,23,.88);backdrop-filter:blur(15px)}
 @media(max-width:760px){.gaming-world{background-position:54% top}.gaming-world-heading{padding:12px;background:rgba(8,10,22,.75)}}
+
+
+/* Meeting mode: keep the current workspace available and visibly lock the others. */
+.wc-world-tab:disabled,
+.wc-world-tab.wc-workspace-locked{
+ cursor:not-allowed;
+ opacity:.38;
+ filter:saturate(.45);
+ border-color:#333344;
+ background:rgba(20,21,34,.72);
+ box-shadow:none;
+}
+.wc-world-tab:disabled::after{
+ content:"LOCKED";
+ display:inline-block;
+ margin-left:8px;
+ padding:3px 5px;
+ border:1px solid #554966;
+ border-radius:5px;
+ color:#c4a8e8;
+ font-size:7px;
+ font-weight:900;
+ letter-spacing:1px;
+ vertical-align:middle;
+}
+.wc-world-tabs[data-meeting-locked="true"]{
+ flex-wrap:wrap;
+ border-color:#72558f;
+ box-shadow:0 0 0 1px #9d75ce20,0 8px 28px #0004;
+}
+.wc-world-tabs[data-meeting-locked="true"]::after{
+ content:"MEETING ACTIVE · OTHER WORKSPACES LOCKED";
+ flex:0 0 100%;
+ padding:3px 6px 1px;
+ color:#c8a9ed;
+ text-align:right;
+ font-size:8px;
+ font-weight:900;
+ letter-spacing:1.2px;
+}
+@media(prefers-reduced-motion:reduce){
+ .wc-world-tab:disabled{transition:none}
+}
