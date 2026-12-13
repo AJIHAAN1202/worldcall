@@ -2230,6 +2230,18 @@ socket.on("play-party-poll-updated",m=>{if(m?.partyId)loadPlayTogether();});
   }
  });
  tabs.append(soundToggle);
+ const unlockWorkspaceAudio=()=>{
+  if(!workspaceSoundEnabled)return;
+  const activeWorld=app.querySelector(".wc-world-view:not([hidden])")?.dataset.worldView;
+  getWorkspaceAudio();
+  if(activeWorld==="personal")startPersonalMusic();
+ };
+ app.addEventListener("pointerdown",unlockWorkspaceAudio,{once:true,capture:true});
+ app.addEventListener("keydown",unlockWorkspaceAudio,{once:true,capture:true});
+ document.addEventListener("visibilitychange",()=>{
+  if(document.hidden)stopPersonalMusic();
+  else if(workspaceSoundEnabled&&app.querySelector(".wc-world-view:not([hidden])")?.dataset.worldView==="personal")startPersonalMusic();
+ });
 
  const transitionOverlay=el("div","wc-mode-transition");
  transitionOverlay.setAttribute("role","status");
@@ -2255,7 +2267,7 @@ socket.on("play-party-poll-updated",m=>{if(m?.partyId)loadPlayTogether();});
     window.speechSynthesis.cancel();
     const announcement=new SpeechSynthesisUtterance(copy.spoken);
     announcement.lang="en-US";
-    announcement.rate=key==="personal"?.76:.88;
+    announcement.rate=key==="personal" ? .80 : .88;
     announcement.pitch=0.78;
     announcement.volume=0.9;
     const availableVoices=window.speechSynthesis.getVoices();
