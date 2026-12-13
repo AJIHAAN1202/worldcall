@@ -16,7 +16,6 @@ const online = new Map();
 const presenceStates = new Map();
 const groupCallRooms = new Map();
 const sessions = new Map();
-const aiRequestTimes = new Map();
 
 const env = process.env;
 const pstnReady = Boolean(env.TWILIO_ACCOUNT_SID && env.TWILIO_API_KEY_SID &&
@@ -1788,17 +1787,13 @@ io.on("connection", socket => {
       if(!prompt||prompt.length>500)return reply({ok:false,error:"Ask a question between 1 and 500 characters."});
       if(!online.get(targetNumber))return reply({ok:false,error:"Your friend is no longer online."});
       if(!env.GEMINI_API_KEY)return reply({ok:false,error:"WorldCall AI is not configured yet. Add GEMINI_API_KEY to the server environment."});
-      const now=Date.now(),prior=aiRequestTimes.get(from)||[];
-      const recent=prior.filter(time=>now-time<60000);
-      if(recent.length>=8)return reply({ok:false,error:"AI limit reached for a moment. Please wait a minute and try again."});
-      recent.push(now);aiRequestTimes.set(from,recent);
-      const model=env.GEMINI_MODEL||"gemini-3.5-flash-lite";
+      const model=env.GEMINI_MODEL||"gemini-3.8-flash";
       const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent",{
         method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":env.GEMINI_API_KEY},
         body:JSON.stringify({
-          systemInstruction:{parts:[{text:"You are WorldCall AI, a helpful assistant invited into a friendly live call. Give clear, concise, age-appropriate answers. Do not claim to hear or know the call conversation. You only receive the user's typed question. Avoid explicit or unsafe guidance."}]},
+          systemInstruction:{parts:[{text:"You are WorldCall AI, an advanced, thoughtful assistant invited into a live call. Be accurate, useful, clear and friendly. Explain complex topics step by step when useful, reason carefully, offer practical examples, and admit uncertainty instead of inventing facts. Keep answers concise by default but expand when the user asks. You only receive the text the user types into the AI panel; you cannot hear, watch, record, or infer the call. Never claim otherwise. Keep all responses age-appropriate and do not provide instructions that could put a young person at risk."}]},
           contents:[{role:"user",parts:[{text:prompt}]}],
-          generationConfig:{maxOutputTokens:700,temperature:0.6}
+          generationConfig:{maxOutputTokens:1200}
         }),
         signal:AbortSignal.timeout(35000)
       });
