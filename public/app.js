@@ -1836,7 +1836,7 @@ function renderPlayParties(parties){
  });
 }
 function loadPlayTogether(){
- if(!me)return;socket.timeout(10000).emit("load-playtogether",{},(e,r)=>{if(e||!r?.ok)return setState(r?.error||"PlayTogether could not be loaded.");const p=r.profile||{};$("playGamerTag").value=p.gamer_tag||"";$("playPreferredGame").value=p.preferred_game||"";$("playPlatform").value=p.platform||"PC";$("playStatus").value=p.status||"Online";$("playDiscoverable").checked=p.discoverable===true;$("playProfileStatus").textContent=p.gamer_tag?"Profile saved":"Not set up";window.playTogetherParties=r.parties||[];renderPlayInvitations(r.invitations||[]);renderPlayParties(r.parties||[]);});
+ if(!me)return;socket.timeout(10000).emit("load-playtogether",{},(e,r)=>{if(e||!r?.ok)return setState(r?.error||"PlayTogether could not be loaded.");const p=r.profile||{};$("playGamerTag").value=p.gamer_tag||"";$("playPreferredGame").value=p.preferred_game||"";$("playPlatform").value=p.platform||"PC";$("playStatus").value=p.status||"Online";$("playDiscoverable").checked=p.discoverable===true;$("playProfileStatus").textContent=p.gamer_tag?"Profile saved":"Not set up";window.playTogetherParties=r.parties||[];renderPlayInvitations(r.invitations||[]);renderPlayParties(r.parties||[]);window.wcRefreshGamingOverview?.();});
 }
 $("savePlayProfile").onclick=()=>{$("savePlayProfile").disabled=true;socket.timeout(10000).emit("save-game-profile",{gamerTag:$("playGamerTag").value,game:$("playPreferredGame").value,platform:$("playPlatform").value,status:$("playStatus").value,discoverable:$("playDiscoverable").checked},(e,r)=>{$("savePlayProfile").disabled=false;if(e||!r?.ok)return setState(r?.error||"Gaming profile could not be saved.");$("playProfileStatus").textContent="Saved";setState(r.profile.discoverable?"Gaming profile saved and discoverable.":"Gaming profile saved privately.");});};
  $("searchPlayPlayers").onclick=()=>{const query=$("playPlayerSearchQuery").value.trim();if(query.length<2)return setState("Enter at least 2 characters to search.");$("searchPlayPlayers").disabled=true;socket.timeout(10000).emit("search-game-players",{query},(e,r)=>{$("searchPlayPlayers").disabled=false;if(e||!r?.ok)return setState(r?.error||"Player search failed.");renderPlayPlayerSearchResults(r.players||[],window.playTogetherParties||[]);});};
@@ -1970,8 +1970,12 @@ socket.on("play-party-poll-updated",m=>{if(m?.partyId)loadPlayTogether();});
  const gameDiscover=gamePage("discover","Find players","Search gamer tags and games shared by discoverable players.");
  const gameInvites=gamePage("invites","Invitations","Review and respond to your party invitations.");
  const gameParties=gamePage("parties","Your parties","Party chat, scheduled sessions, polls and player invites live here.");
- const gameLibrary=gamePage("library","Game shortcuts","Open official game pages and launchers on your device.");
- [["Gaming profile","♙","profile"],["Find players","⌕","discover"],["Invitations","✉","invites"],["Parties & sessions","◈","parties"],["Game library","▦","library"]].forEach(([label,icon,key])=>gameNav.append(navButton(label,icon,key)));
+ const gameLibrary=gamePage("library","Game library","Browse games and open their official pages. Launching a game still happens on your own device.");
+ const gameOverview=gamePage("overview","Command center","Your gaming lobby, party activity and quick actions.");
+ const gameVoice=gamePage("voice","Voice & stream","Use WorldCall voice, video, screen sharing and meeting tools while you play.");
+ const gameTimer=gamePage("timer","Gaming timer","Set a focus block, practice session or break timer.");
+ const gameFx=gamePage("fx","VULCAN FX LAB","Choose a live ambient visual style for your gaming workspace.");
+ [["Command center","⌂","overview"],["Voice & stream","◉","voice"],["Gaming timer","◷","timer"],["VULCAN FX","✧","fx"],["Gaming profile","♙","profile"],["Find players","⌕","discover"],["Invitations","✉","invites"],["Parties & sessions","◈","parties"],["Game library","▦","library"]].forEach(([label,icon,key])=>gameNav.append(navButton(label,icon,key)));
 
  if(playRoot){
   const profileNode=pick(playRoot,".play-profile");
@@ -1996,7 +2000,7 @@ socket.on("play-party-poll-updated",m=>{if(m?.partyId)loadPlayTogether();});
   playRoot.append(gameProfile,gameDiscover,gameInvites,gameParties);
  }
  if(gameHub)gameLibrary.append(gameHub);
- [gameProfile,gameDiscover,gameInvites,gameParties,gameLibrary].forEach(p=>gameContent.append(p));
+ [gameOverview,gameVoice,gameTimer,gameFx,gameProfile,gameDiscover,gameInvites,gameParties,gameLibrary].forEach(p=>gameContent.append(p));
  gameLayout.append(gameNav,gameContent);
  const gameInner=el("div","gaming-world-inner");
  gameInner.append(gameHeading,gameLayout);
@@ -2010,9 +2014,9 @@ socket.on("play-party-poll-updated",m=>{if(m?.partyId)loadPlayTogether();});
   try{localStorage.setItem("worldcall_personal_category",key);}catch(e){}
  }
  function setGameCategory(key){
-  [gameProfile,gameDiscover,gameInvites,gameParties,gameLibrary].forEach(node=>node.hidden=node.dataset.gameCategory!==key);
+  gameContent.querySelectorAll(".wc-game-page").forEach(node=>node.hidden=node.dataset.gameCategory!==key);
   gameNav.querySelectorAll("[data-category]").forEach(button=>button.setAttribute("aria-current",String(button.dataset.category===key)?"page":"false"));
-  try{localStorage.setItem("worldcall_gaming_category",key);}catch(e){}
+  try{localStorage.setItem("worldcall_gaming_category_v2",key);}catch(e){}
  }
  function setWorld(key){
   [personal,organisation,gaming].forEach(node=>node.hidden=node.dataset.worldView!==key);
@@ -2029,9 +2033,220 @@ socket.on("play-party-poll-updated",m=>{if(m?.partyId)loadPlayTogether();});
   if(event.target.closest("#conversationList .conversation-item,#groupList .conversation-item,#contactList .contact-item"))setWorld("personal"),setPersonalCategory("messages");
  },true);
 
- let firstCategory="meetings",firstGameCategory="parties",firstWorld="personal";
- try{const a=localStorage.getItem("worldcall_personal_category");if(navItems.some(item=>item[2]===a))firstCategory=a;const b=localStorage.getItem("worldcall_gaming_category");if(["profile","discover","invites","parties","library"].includes(b))firstGameCategory=b;const w=localStorage.getItem("worldcall_active_workspace");if(["personal","organisation","gaming"].includes(w))firstWorld=w;}catch(e){}
+ let firstCategory="meetings",firstGameCategory="overview",firstWorld="personal";
+ try{const a=localStorage.getItem("worldcall_personal_category");if(navItems.some(item=>item[2]===a))firstCategory=a;const b=localStorage.getItem("worldcall_gaming_category_v2");if(["overview","voice","timer","fx","profile","discover","invites","parties","library"].includes(b))firstGameCategory=b;const w=localStorage.getItem("worldcall_active_workspace");if(["personal","organisation","gaming"].includes(w))firstWorld=w;}catch(e){}
  setPersonalCategory(firstCategory);
  setGameCategory(firstGameCategory);
  setWorld(firstWorld);
+})();
+
+
+/* Gaming Command Center: shared call deck, focus timer, game catalogue and VULCAN FX. */
+(function upgradeGamingCommandCenter(){
+ const app=document.getElementById("app");
+ if(!app||app.dataset.gamingCommandCenter==="true")return;
+ const gameContent=app.querySelector(".wc-game-content");
+ const gameNav=app.querySelector(".wc-game-navigation");
+ const personalMeetings=app.querySelector('.wc-category-page[data-category="meetings"]');
+ const meetingStack=personalMeetings?.querySelector(".meeting-area");
+ if(!gameContent||!gameNav||!personalMeetings||!meetingStack)return;
+ app.dataset.gamingCommandCenter="true";
+
+ const byId=id=>document.getElementById(id);
+ const make=(tag,cls,txt)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=txt;return n;};
+ const addGamePage=(key,title,description)=>{
+  const page=make("section","wc-game-page");page.dataset.gameCategory=key;page.hidden=true;
+  const head=make("header","wc-page-heading");
+  const cap=make("div","eyebrow","GAMING COMMAND CENTER");
+  const titleNode=make("h1","",title);
+  const copy=make("p","",description);
+  const inner=make("div");inner.append(cap,titleNode,copy);head.append(inner);page.append(head);gameContent.append(page);return page;
+ };
+ const addNav=(label,icon,key)=>{
+  const b=make("button","wc-nav-button");b.type="button";b.dataset.category=key;b.setAttribute("aria-current","false");
+  b.append(make("span","",icon),document.createTextNode(label));gameNav.append(b);return b;
+ };
+ const overview=gameContent.querySelector('.wc-game-page[data-game-category="overview"]');
+ const voice=gameContent.querySelector('.wc-game-page[data-game-category="voice"]');
+ const timer=gameContent.querySelector('.wc-game-page[data-game-category="timer"]');
+ const fx=gameContent.querySelector('.wc-game-page[data-game-category="fx"]');
+ if(!overview||!voice||!timer||!fx)return;
+
+ /* Place one real WebRTC meeting deck in either Personal > Meetings or Gaming > Voice & Stream. */
+ const voiceNote=make("div","wc-voice-note","WORLDCall voice & stream uses the existing one-to-one calling system. Enter a friend’s WorldCall ID to connect. Party-wide group voice rooms are not available yet.");
+ voice.insertBefore(voiceNote,voice.firstChild);
+ const personalShortcut=make("div","wc-meeting-shortcut");
+ personalShortcut.innerHTML='<div><b>Your meeting room can also be your gaming voice room.</b><small>Open the Gaming workspace for the full voice, camera, screen-sharing and meeting control deck.</small></div><button type="button" class="wc-action-button" id="wcOpenGamingVoice">Open Gaming voice & stream ↗</button>';
+ personalMeetings.append(personalShortcut);
+ const worldTab=(key)=>app.querySelector('.wc-world-tab[data-world="'+key+'"]');
+ const gameTab=(key)=>gameNav.querySelector('[data-category="'+key+'"]');
+ const syncCallDeck=()=>{
+  const activeWorld=app.querySelector(".wc-world-view:not([hidden])")?.dataset.worldView;
+  const activePersonal=app.querySelector(".wc-category-page:not([hidden])")?.dataset.category;
+  const activeGame=gameContent.querySelector(".wc-game-page:not([hidden])")?.dataset.gameCategory;
+  const host=activeWorld==="gaming"&&activeGame==="voice"?voice:(activeWorld==="personal"&&activePersonal==="meetings"?personalMeetings:null);
+  if(host&&meetingStack.parentElement!==host)host.append(meetingStack);
+ };
+ app.addEventListener("click",event=>{
+  if(event.target.closest(".wc-world-tab,.wc-nav-menu [data-category],.wc-game-navigation [data-category]"))syncCallDeck();
+ });
+ byId("wcOpenGamingVoice").addEventListener("click",()=>{worldTab("gaming")?.click();gameTab("voice")?.click();syncCallDeck();});
+
+ /* Gaming overview: live stats from the real PlayTogether payload. */
+ overview.innerHTML='<div class="wc-command-hero"><div class="wc-command-kicker">WORLDCALL / PLAYTOGETHER / ONLINE</div><h2>Queue up.<br><span>Own the moment.</span></h2><p>Your gaming HQ for parties, voice, sessions, player discovery and game nights.</p><div class="wc-command-actions"><button class="wc-action-button" data-go-game="voice">◉ Open voice deck</button><button class="wc-action-button wc-action-secondary" data-go-game="parties">＋ Open party hub</button><button class="wc-action-button wc-action-secondary" data-go-game="library">▦ Explore games</button></div><div class="wc-command-orbit"><i></i><b>WC</b><span></span></div></div><div class="wc-stat-grid"><article><small>ACTIVE PARTIES</small><strong id="wcStatParties">0</strong><span>Your current lobbies</span></article><article><small>INVITATIONS</small><strong id="wcStatInvites">0</strong><span>Waiting for your response</span></article><article><small>UPCOMING SESSIONS</small><strong id="wcStatSessions">0</strong><span>Scheduled party events</span></article><article><small>CONNECTION</small><strong id="wcStatConnection">—</strong><span>WorldCall connection status</span></article></div><div class="wc-overview-columns"><section class="wc-overview-panel"><div class="wc-overview-panel-head"><div><small>QUICK ACCESS</small><h3>Pick your next move</h3></div><span>01 / 05</span></div><div class="wc-quick-grid"><button data-go-game="discover"><b>⌕</b><strong>Find players</strong><small>Meet opt-in players</small></button><button data-go-game="timer"><b>◷</b><strong>Gaming timer</strong><small>Focus your session</small></button><button data-go-game="fx"><b>✧</b><strong>VULCAN FX</strong><small>Set the atmosphere</small></button><button data-go-game="invites"><b>✉</b><strong>Invitations</strong><small>Check party invites</small></button></div></section><section class="wc-overview-panel wc-featured-panel"><div class="wc-overview-panel-head"><div><small>PARTY STATUS</small><h3>Your lobby at a glance</h3></div><span>LIVE</span></div><p id="wcPartySummary">Your party activity will appear here when your gaming data loads.</p><button class="wc-text-action" data-go-game="parties">Open parties & sessions ↗</button></section></div>';
+ const routeGame=(key)=>{gameTab(key)?.click();};
+ overview.addEventListener("click",event=>{const button=event.target.closest("[data-go-game]");if(button)routeGame(button.dataset.goGame);});
+ window.wcRefreshGamingOverview=()=>{
+  const parties=Array.isArray(window.playTogetherParties)?window.playTogetherParties:[];
+  const invites=Number(byId("playInviteCount")?.textContent||0);
+  const sessions=parties.reduce((sum,p)=>sum+(p.events||[]).filter(ev=>new Date(ev.startsAt).getTime()>Date.now()).length,0);
+  const set=(id,value)=>{if(byId(id))byId(id).textContent=String(value);};
+  set("wcStatParties",parties.length);set("wcStatInvites",invites);set("wcStatSessions",sessions);
+  set("wcStatConnection",byId("net")?.textContent||"Offline");
+  const summary=byId("wcPartySummary");
+  if(summary)summary.textContent=parties.length?("You’re in "+parties.length+" active "+(parties.length===1?"party":"parties")+". "+sessions+" upcoming session"+(sessions===1?"":"s")+" on the calendar."):"No active parties yet. Create one, invite friends and plan a session.";
+ };
+ window.wcRefreshGamingOverview();
+
+ /* Voice deck is the existing call card, moved between workspaces as needed. */
+ voice.append(meetingStack);
+ 
+ /* Focus timer: local to this browser tab, with pause/resume and reset. */
+ timer.innerHTML+='<div class="wc-timer-shell"><div class="wc-timer-label">SESSION CLOCK</div><div class="wc-timer-face" id="wcTimerFace">25:00</div><div class="wc-timer-track"><span id="wcTimerProgress"></span></div><div class="wc-timer-status" id="wcTimerStatus">Ready when you are. Choose a session length.</div><div class="wc-timer-presets"><button type="button" data-minutes="15">15 MIN</button><button type="button" data-minutes="25" class="active">25 MIN</button><button type="button" data-minutes="45">45 MIN</button><button type="button" data-minutes="60">60 MIN</button></div><div class="wc-timer-custom"><label for="wcTimerCustom">CUSTOM MINUTES</label><input id="wcTimerCustom" type="number" min="1" max="180" value="25" inputmode="numeric"><button id="wcTimerSet" class="wc-action-button wc-action-secondary">Set time</button></div><div class="wc-timer-controls"><button id="wcTimerToggle" class="wc-action-button">▶ Start session</button><button id="wcTimerReset" class="wc-action-button wc-action-secondary">↻ Reset</button></div><p class="wc-timer-footnote">A simple session timer for practice, building, racing or taking a screen break. It runs locally and does not track your activity.</p></div>';
+ let timerDuration=25*60,timerRemaining=25*60,timerEndAt=0,timerInterval=null,timerRunning=false;
+ const formatTime=n=>String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0");
+ const renderTimer=()=>{
+  if(byId("wcTimerFace"))byId("wcTimerFace").textContent=formatTime(timerRemaining);
+  const percent=timerDuration?Math.max(0,Math.min(100,(1-timerRemaining/timerDuration)*100)):0;
+  if(byId("wcTimerProgress"))byId("wcTimerProgress").style.width=percent+"%";
+  if(byId("wcTimerToggle"))byId("wcTimerToggle").textContent=timerRunning?"Ⅱ Pause session":"▶ Start session";
+ };
+ const stopTimer=()=>{if(timerInterval)clearInterval(timerInterval);timerInterval=null;timerRunning=false;};
+ const tickTimer=()=>{
+  timerRemaining=Math.max(0,Math.ceil((timerEndAt-Date.now())/1000));renderTimer();
+  if(timerRemaining<=0){stopTimer();byId("wcTimerStatus").textContent="Session complete. Take a short break before the next round.";renderTimer();}
+ };
+ const setTimer=(minutes)=>{
+  stopTimer();timerDuration=Math.max(60,Math.min(180,minutes)*60);timerRemaining=timerDuration;
+  byId("wcTimerStatus").textContent="Ready. "+minutes+" minutes on the clock.";
+  byId("wcTimerCustom").value=String(minutes);
+  timer.querySelectorAll("[data-minutes]").forEach(b=>b.classList.toggle("active",Number(b.dataset.minutes)===minutes));
+  renderTimer();
+ };
+ timer.querySelectorAll("[data-minutes]").forEach(button=>button.addEventListener("click",()=>setTimer(Number(button.dataset.minutes))));
+ byId("wcTimerSet").addEventListener("click",()=>{const value=Number(byId("wcTimerCustom").value);if(!Number.isInteger(value)||value<1||value>180){byId("wcTimerStatus").textContent="Choose a whole number from 1 to 180 minutes.";return;}setTimer(value);});
+ byId("wcTimerToggle").addEventListener("click",()=>{
+  if(timerRunning){timerRemaining=Math.max(0,Math.ceil((timerEndAt-Date.now())/1000));stopTimer();byId("wcTimerStatus").textContent="Paused. Your remaining time is saved until you reset or leave this tab.";renderTimer();return;}
+  if(timerRemaining<=0)timerRemaining=timerDuration;
+  timerRunning=true;timerEndAt=Date.now()+timerRemaining*1000;byId("wcTimerStatus").textContent="Session running. Keep your focus.";timerInterval=setInterval(tickTimer,250);renderTimer();
+ });
+ byId("wcTimerReset").addEventListener("click",()=>{stopTimer();timerRemaining=timerDuration;byId("wcTimerStatus").textContent="Timer reset.";renderTimer();});
+ renderTimer();
+
+ /* VULCAN FX LAB: local Canvas atmosphere presets, not a connected AI/Vulkan renderer. */
+ fx.innerHTML+='<div class="wc-fx-shell"><div class="wc-fx-stage"><canvas id="wcFxCanvas" aria-label="Animated ambient gaming visualizer"></canvas><div class="wc-fx-overlay"><span>WORLDCALL FX CORE</span><b id="wcFxModeLabel">VULCAN PLASMA</b><small>LOCAL REAL-TIME VISUALIZER</small></div></div><div class="wc-fx-controls"><label>VISUAL PRESET<select id="wcFxPreset"><option value="vulcan">VULCAN PLASMA</option><option value="nebula">NEBULA DRIFT</option><option value="aurora">AURORA FLOW</option><option value="grid">CYBER GRID</option></select></label><label>INTENSITY <input id="wcFxIntensity" type="range" min="1" max="3" value="2"></label><button type="button" id="wcFxToggle" class="wc-action-button">FX: ON</button></div><p class="wc-fx-note">These are browser-rendered ambient effects with an AI-inspired gaming HUD. They do not connect to an AI model or use a Vulkan graphics pipeline.</p></div>';
+ const canvas=byId("wcFxCanvas"),ctx=canvas.getContext("2d");
+ const preset=byId("wcFxPreset"),intensity=byId("wcFxIntensity");
+ const palettes={vulcan:["#ff7548","#ffce66","#9a4dff"],nebula:["#9c6dff","#50b7ff","#f07bbd"],aurora:["#4be0bf","#6a91ff","#b38cff"],grid:["#32e9d0","#8c77ff","#e56eff"]};
+ let fxMode="vulcan",fxOn=true,frame=0,raf=0,particles=[],lastWidth=0,lastHeight=0;
+ const reduceMotion=window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches===true;
+ const makeParticles=()=>{
+  const amount=Number(intensity.value)*38;
+  particles=Array.from({length:amount},()=>({x:Math.random(),y:Math.random(),r:.6+Math.random()*2.1,speed:.00025+Math.random()*.00065,phase:Math.random()*6.28,tail:4+Math.random()*22}));
+ };
+ const sizeCanvas=()=>{
+  const rect=canvas.getBoundingClientRect(),dpr=Math.min(window.devicePixelRatio||1,1.6);
+  const w=Math.max(1,Math.floor(rect.width*dpr)),h=Math.max(1,Math.floor(rect.height*dpr));
+  if(w!==lastWidth||h!==lastHeight){lastWidth=w;lastHeight=h;canvas.width=w;canvas.height=h;ctx.setTransform(dpr,0,0,dpr,0,0);makeParticles();}
+  return {w:rect.width,h:rect.height};
+ };
+ const drawFx=()=>{
+  if(!fxOn)return;
+  const {w,h}=sizeCanvas(),colors=palettes[fxMode]||palettes.vulcan;
+  ctx.clearRect(0,0,w,h);
+  const bg=ctx.createLinearGradient(0,0,w,h);bg.addColorStop(0,"#080b16");bg.addColorStop(.55,"#111127");bg.addColorStop(1,"#06151b");ctx.fillStyle=bg;ctx.fillRect(0,0,w,h);
+  const glow=ctx.createRadialGradient(w*.52,h*.48,5,w*.52,h*.48,Math.max(w,h)*.7);glow.addColorStop(0,colors[2]+"36");glow.addColorStop(1,"#05081200");ctx.fillStyle=glow;ctx.fillRect(0,0,w,h);
+  frame+=1;
+  if(fxMode==="grid"){
+   ctx.strokeStyle=colors[0]+"55";ctx.lineWidth=1;const horizon=h*.48;
+   for(let i=0;i<13;i++){const y=horizon+Math.pow(i/12,1.65)*h*.52;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke();}
+   for(let i=-10;i<=10;i++){ctx.beginPath();ctx.moveTo(w*.5+i*2,horizon);ctx.lineTo(w*.5+i*w*.09,h);ctx.stroke();}
+  }else if(fxMode==="aurora"){
+   for(let band=0;band<4;band++){ctx.beginPath();for(let x=0;x<=w;x+=8){const y=h*.35+band*21+Math.sin(x*.009+frame*.008+band)*20+Math.sin(x*.017-frame*.004)*8;if(x===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);}ctx.strokeStyle=colors[band%3]+"65";ctx.lineWidth=12;ctx.shadowBlur=22;ctx.shadowColor=colors[band%3];ctx.stroke();}ctx.shadowBlur=0;
+  }
+  ctx.globalCompositeOperation="lighter";
+  particles.forEach(p=>{
+   p.y-=p.speed*(fxMode==="vulcan"?1.9:1);
+   p.x+=Math.sin(frame*.009+p.phase)*.0008;
+   if(p.y<-.04){p.y=1.04;p.x=Math.random();}
+   if(p.x<0)p.x=1;if(p.x>1)p.x=0;
+   const x=p.x*w,y=p.y*h;
+   const color=colors[Math.floor((p.phase+frame*.002)%3)];
+   ctx.beginPath();ctx.fillStyle=color;ctx.shadowColor=color;ctx.shadowBlur=fxMode==="vulcan"?13:8;ctx.arc(x,y,p.r*(Number(intensity.value)*.65),0,Math.PI*2);ctx.fill();
+   if(fxMode==="vulcan"){ctx.beginPath();ctx.strokeStyle=color+"75";ctx.lineWidth=1;ctx.moveTo(x,y);ctx.lineTo(x-p.tail*.18,y+p.tail);ctx.stroke();}
+  });
+  ctx.globalCompositeOperation="source-over";ctx.shadowBlur=0;
+  if(!reduceMotion&&fxOn&&app.querySelector('.wc-world-view[data-world-view="gaming"]:not([hidden])')&&fx.hidden===false)raf=requestAnimationFrame(drawFx);
+ };
+ const startFx=()=>{cancelAnimationFrame(raf);if(fxOn){sizeCanvas();drawFx();}};
+ const stopFx=()=>{cancelAnimationFrame(raf);raf=0;};
+ const updateFx=()=>{fxMode=preset.value;byId("wcFxModeLabel").textContent=preset.options[preset.selectedIndex].text;makeParticles();startFx();};
+ preset.addEventListener("change",updateFx);
+ intensity.addEventListener("input",()=>{makeParticles();});
+ byId("wcFxToggle").addEventListener("click",()=>{fxOn=!fxOn;byId("wcFxToggle").textContent=fxOn?"FX: ON":"FX: OFF";if(fxOn)startFx();else{stopFx();ctx.clearRect(0,0,canvas.width,canvas.height);}});
+ window.addEventListener("resize",()=>{if(fxOn)startFx();});
+ const refreshFxVisibility=()=>{
+  const active=app.querySelector('.wc-world-view[data-world-view="gaming"]:not([hidden])')&&fx.hidden===false;
+  if(active&&fxOn)startFx();else stopFx();
+ };
+ const originalDraw=drawFx;
+ app.addEventListener("click",event=>{
+  if(event.target.closest(".wc-world-tab,.wc-game-navigation [data-category]"))requestAnimationFrame(refreshFxVisibility);
+ });
+ document.addEventListener("visibilitychange",()=>{if(document.hidden)stopFx();else refreshFxVisibility();});
+ if(reduceMotion){drawFx=()=>{if(!fxOn)return;const {w,h}=sizeCanvas();ctx.fillStyle="#0b1020";ctx.fillRect(0,0,w,h);};}
+ refreshFxVisibility();
+
+ /* Existing game links stay; add a wider selection of non-combat games and filters. */
+ const library=gameContent.querySelector('.wc-game-page[data-game-category="library"]');
+ const hub=library?.querySelector(".gaming-hub");
+ const grid=hub?.querySelector(".game-grid");
+ if(grid){
+  const filterBar=make("div","wc-game-filters");
+  const search=make("input","wc-game-search");search.type="search";search.id="wcGameSearch";search.placeholder="Search the game shelf…";search.setAttribute("aria-label","Search games");
+  const filters=make("div","wc-game-filter-buttons");
+  [["All","all"],["Sandbox","sandbox"],["Racing","racing"],["Party","party"],["Sports","sports"],["Puzzle","puzzle"]].forEach(([label,value],index)=>{const b=make("button",index===0?"active":"",label);b.type="button";b.dataset.filter=value;filters.append(b);});
+  filterBar.append(search,filters);grid.parentElement.insertBefore(filterBar,grid);
+  const oldTypes={"game-fortnite":"legacy","game-rocket":"racing","game-fall":"party","game-among":"party","game-roblox":"sandbox","game-minecraft":"sandbox"};
+  grid.querySelectorAll(".game-tile").forEach(card=>{const cls=[...card.classList].find(v=>oldTypes[v]);card.dataset.genre=cls?oldTypes[cls]:"other";});
+  const games=[
+   ["Trackmania","Racing · time trials","racing","https://www.trackmania.com/"],
+   ["Asphalt Legends","Arcade racing","racing","https://asphaltlegends.com/"],
+   ["EA SPORTS FC","Football","sports","https://www.ea.com/games/ea-sports-fc"],
+   ["Stumble Guys","Party obstacle courses","party","https://www.stumbleguys.com/"],
+   ["Human Fall Flat","Physics puzzle platformer","party","https://www.humanfallflat.com/"],
+   ["Chess.com","Chess · play and learn","puzzle","https://www.chess.com/"],
+   ["Tetris","Classic puzzle game","puzzle","https://tetris.com/play-tetris"]
+  ];
+  const slug={"Trackmania":"trackmania","Asphalt Legends":"asphalt","EA SPORTS FC":"fc","Stumble Guys":"stumble","Human Fall Flat":"human","Chess.com":"chess","Tetris":"tetris"};
+  games.forEach(([name,detail,genre,url])=>{
+   const card=make("a","game-tile wc-extra-game wc-game-"+slug[name]);card.href=url;card.target="_blank";card.rel="noopener noreferrer";card.dataset.genre=genre;
+   card.append(make("b","",name),make("small","",detail));grid.append(card);
+  });
+  let activeFilter="all";
+  const applyFilters=()=>{
+   const query=search.value.trim().toLowerCase();
+   grid.querySelectorAll(".game-tile").forEach(card=>{
+    const matchesGenre=activeFilter==="all"||card.dataset.genre===activeFilter;
+    const matchesQuery=!query||card.textContent.toLowerCase().includes(query);
+    card.hidden=!(matchesGenre&&matchesQuery);
+   });
+  };
+  filters.addEventListener("click",event=>{const button=event.target.closest("[data-filter]");if(!button)return;activeFilter=button.dataset.filter;filters.querySelectorAll("button").forEach(b=>b.classList.toggle("active",b===button));applyFilters();});
+  search.addEventListener("input",applyFilters);
+ }
+
+ /* Ensure the meeting deck follows the active Meetings or Gaming voice page. */
+ syncCallDeck();
+ window.wcRefreshGamingOverview?.();
 })();
