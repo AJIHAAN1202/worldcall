@@ -571,33 +571,44 @@ io.on("connection", socket => {
     }finally{client?.release();}
   });
   socket.on("add-group-members",async ({groupId,members}={},reply=()=>{})=>{
+    const from=sessions.get(socket.id),id=String(groupId||"");
+    if(!from)return reply({ok:false,error:"Sign in first."});
+    if(!/^[1-9]\d{0,17}$/.test(id)||!Array.isArray(members)||members.length<1||members.length>49)
+      return reply({ok:false,error:"Choose a group and valid member IDs."});
+    const ids=[...new Set(members.map(value=>String(value||"").trim()))];
+    if(ids.length!==members.length||ids.some(member=>!/^[0-9]{8}$/.test(member)||member===from))
+      return reply({ok:false,error:"Check the member IDs. Use unique 8-digit IDs other than your own."});
+    const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
+    let client;
     try{
-      const from=sessions.get(socket.id),id=String(groupId||"");
-      if(!from)return reply({ok:false,error:"Sign in first."});
-      if(!/^[1-9]\d{0,17}$/.test(id)||!Array.isArray(members)||members.length<1||members.length>49)
-        return reply({ok:false,error:"Choose a group and valid member IDs."});
-      const ids=[...new Set(members.map(value=>String(value||"").trim()))];
-      if(ids.length!==members.length||ids.some(member=>!/^[0-9]{8}$/.test(member)||member===from))
-        return reply({ok:false,error:"Check the member IDs. Use unique 8-digit IDs other than your own."});
-      const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
-      const membership=await pool.query("SELECT role FROM worldcall_group_members WHERE group_id=$1 AND user_number=$2",[id,from]);
-      if(!membership.rowCount||membership.rows[0].role!=="admin")
+      client=await pool.connect();
+      await client.query("BEGIN");
+      const membership=await client.query(
+        "SELECT gm.role FROM worldcall_group_members gm JOIN worldcall_groups g ON g.id=gm.group_id " +
+        "WHERE gm.group_id=$1 AND gm.user_number=$2 FOR UPDATE OF g",[id,from]);
+      if(!membership.rowCount||membership.rows[0].role!=="admin"){
+        await client.query("ROLLBACK");
         return reply({ok:false,error:"Only group admins can add people."});
-      const existing=await pool.query("SELECT COUNT(*)::int AS total FROM worldcall_group_members WHERE group_id=$1",[id]);
-      if(Number(existing.rows[0].total)+ids.length>50)return reply({ok:false,error:"A WorldCall group can have up to 50 members."});
-      const found=await pool.query("SELECT number FROM worldcall_users WHERE number = ANY($1::char(8)[])",[ids]);
-      if(found.rowCount!==ids.length)return reply({ok:false,error:"One or more WorldCall IDs were not found."});
-      const inserted=[];
-      for(const member of ids){
-        const added=await pool.query(
-          "INSERT INTO worldcall_group_members (group_id,user_number,role) VALUES ($1,$2,'member') ON CONFLICT DO NOTHING RETURNING user_number",
-          [id,member]);
-        if(added.rowCount)inserted.push(member);
       }
+      const found=await client.query("SELECT number FROM worldcall_users WHERE number = ANY($1::char(8)[])",[ids]);
+      if(found.rowCount!==ids.length){
+        await client.query("ROLLBACK");
+        return reply({ok:false,error:"One or more WorldCall IDs were not found."});
+      }
+      const current=await client.query("SELECT user_number FROM worldcall_group_members WHERE group_id=$1",[id]);
+      const currentIds=new Set(current.rows.map(row=>String(row.user_number).trim()));
+      const newIds=ids.filter(member=>!currentIds.has(member));
+      if(currentIds.size+newIds.length>50){
+        await client.query("ROLLBACK");
+        return reply({ok:false,error:"A WorldCall group can have up to 50 members."});
+      }
+      for(const member of newIds)await client.query(
+        "INSERT INTO worldcall_group_members (group_id,user_number,role) VALUES ($1,$2,'member')",
+        [id,member]);
+      await client.query("COMMIT");
       const groupResult=await pool.query("SELECT id,name,owner FROM worldcall_groups WHERE id=$1",[id]);
-      const count=await pool.query("SELECT COUNT(*)::int AS total FROM worldcall_group_members WHERE group_id=$1",[id]);
-      const group={id,name:groupResult.rows[0].name,owner:String(groupResult.rows[0].owner).trim(),memberCount:Number(count.rows[0].total)||1};
-      for(const member of inserted){
+      const group={id,name:groupResult.rows[0].name,owner:String(groupResult.rows[0].owner).trim(),memberCount:currentIds.size+newIds.length};
+      for(const member of newIds){
         const target=online.get(member);
         if(target)io.to(target).emit("group-added",{group});
       }
@@ -606,11 +617,12 @@ io.on("connection", socket => {
         const target=online.get(String(row.user_number).trim());
         if(target)io.to(target).emit("group-members-updated",{groupId:id,memberCount:group.memberCount});
       }
-      reply({ok:true,group,addedCount:inserted.length});
+      reply({ok:true,group,addedCount:newIds.length});
     }catch(error){
+      if(client)try{await client.query("ROLLBACK");}catch(_){}
       console.error("WorldCall add group members error:",error.message);
       reply({ok:false,error:"People could not be added to this group."});
-    }
+    }finally{client?.release();}
   });
   socket.on("load-group-history",async ({groupId}={},reply=()=>{})=>{
     try{
