@@ -50,6 +50,12 @@ async function initialiseAccountTables() {
     "email VARCHAR(254) PRIMARY KEY, name VARCHAR(30) NOT NULL, password_salt VARCHAR(64) NOT NULL, " +
     "password_hash VARCHAR(128) NOT NULL, age_band VARCHAR(12) NOT NULL, verification_hash VARCHAR(64) NOT NULL, " +
     "expires_at TIMESTAMPTZ NOT NULL, last_sent_at TIMESTAMPTZ NOT NULL, attempts INTEGER NOT NULL DEFAULT 0)");
+  await pool.query("CREATE TABLE IF NOT EXISTS worldcall_messages (" +
+    "id BIGSERIAL PRIMARY KEY, sender CHAR(8) NOT NULL REFERENCES worldcall_users(number) ON DELETE CASCADE, " +
+    "recipient CHAR(8) NOT NULL REFERENCES worldcall_users(number) ON DELETE CASCADE, " +
+    "body VARCHAR(1000) NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
+  await pool.query("CREATE INDEX IF NOT EXISTS worldcall_messages_pair_time_idx ON worldcall_messages (sender, recipient, created_at DESC)");
+  await pool.query("CREATE INDEX IF NOT EXISTS worldcall_messages_recipient_time_idx ON worldcall_messages (recipient, sender, created_at DESC)");
   databaseReady = true;
   console.log("WorldCall account database is ready.");
 }
@@ -430,11 +436,48 @@ io.on("connection", socket => {
     const from=sessions.get(socket.id), target=online.get(String(to||""));
     if(from && target) io.to(target).emit("peer-hangup",{from});
   });
-  socket.on("room-chat",({to,text})=>{
-    const from=sessions.get(socket.id), target=online.get(String(to||""));
-    const clean=String(text||"").trim().slice(0,1000);
-    if(!from||!target||!clean)return;
-    io.to(target).emit("room-chat",{from,name:publicUser(from)?.name||"Guest",text:clean,at:Date.now()});
+  socket.on("load-room-history",async ({with:other},reply=()=>{})=>{
+    try {
+      const from=sessions.get(socket.id), to=String(other||"").trim();
+      if(!from)return reply({ok:false,error:"Sign in first."});
+      if(!/^\\d{8}$/.test(to)||to===from)return reply({ok:false,error:"Choose a valid conversation."});
+      const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
+      const result=await pool.query(
+        "SELECT id,sender,recipient,body,created_at FROM worldcall_messages " +
+        "WHERE (sender=$1 AND recipient=$2) OR (sender=$2 AND recipient=$1) " +
+        "ORDER BY created_at DESC,id DESC LIMIT 50",[from,to]);
+      const messages=result.rows.reverse().map(row=>{
+        const sender=String(row.sender).trim();
+        return {id:String(row.id),from:sender,name:publicUser(sender)?.name||"WorldCall user",
+          text:row.body,at:new Date(row.created_at).getTime()};
+      });
+      reply({ok:true,messages});
+    } catch(error) {
+      console.error("WorldCall message history error:",error.message);
+      reply({ok:false,error:"Message history could not be loaded."});
+    }
+  });
+  socket.on("room-chat",async ({to,text},reply=()=>{})=>{
+    try {
+      const from=sessions.get(socket.id), recipient=String(to||"").trim();
+      const clean=String(text||"").trim().slice(0,1000);
+      if(!from)return reply({ok:false,error:"Sign in first."});
+      if(!/^\\d{8}$/.test(recipient)||recipient===from||!clean)return reply({ok:false,error:"Invalid message."});
+      const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
+      const targetUser=await loadUserByNumber(recipient);
+      if(!targetUser)return reply({ok:false,error:"That WorldCall account was not found."});
+      const saved=await pool.query(
+        "INSERT INTO worldcall_messages (sender,recipient,body) VALUES ($1,$2,$3) RETURNING id,created_at",
+        [from,recipient,clean]);
+      const message={id:String(saved.rows[0].id),from,name:publicUser(from)?.name||"WorldCall user",
+        text:clean,at:new Date(saved.rows[0].created_at).getTime()};
+      const target=online.get(recipient);
+      if(target)io.to(target).emit("room-chat",message);
+      reply({ok:true,message,delivered:Boolean(target)});
+    } catch(error) {
+      console.error("WorldCall message send error:",error.message);
+      reply({ok:false,error:"Message could not be saved. Please try again."});
+    }
   });
   socket.on("voice-note",({to,audio,type,duration})=>{
     const from=sessions.get(socket.id),target=online.get(String(to||""));
