@@ -634,14 +634,14 @@ $("cancelEdit").onclick=()=>setEditingMessage(null);
 function editSavedMessage(id,text){
  socket.timeout(10000).emit("edit-message",{messageId:id,text},(err,result)=>{
   if(err||!result?.ok){setState(result?.error||"Message could not be edited.");return;}
-  applyMessageUpdate(result.update);setEditingMessage(null);$("chatInput").value="";
+  applyMessageUpdate(result.update);setEditingMessage(null);$("chatInput").value="";loadConversations();
  });
 }
 function deleteSavedMessage(id){
  if(!window.confirm("Delete this message for everyone in this chat?"))return;
  socket.timeout(10000).emit("delete-message",{messageId:id},(err,result)=>{
   if(err||!result?.ok){setState(result?.error||"Message could not be deleted.");return;}
-  applyMessageDeletion(result.update);
+  applyMessageDeletion(result.update);loadConversations();
  });
 }
 function applyMessageUpdate(update){
@@ -793,8 +793,8 @@ socket.on("room-chat",msg=>{if(msg.from===selectedChatId){appendChatMessage(msg)
 socket.on("message-reaction-update",data=>{
  if(data?.messageId&&data.reactions&&selectedChatId)updateMessageReactions(data.messageId,data.reactions);
 });
-socket.on("message-updated",update=>applyMessageUpdate(update));
-socket.on("message-deleted",update=>applyMessageDeletion(update));
+socket.on("message-updated",update=>{applyMessageUpdate(update);loadConversations();});
+socket.on("message-deleted",update=>{applyMessageDeletion(update);loadConversations();});
 $("react").onclick=()=>{$("reactionTray").classList.toggle("hidden");};
 document.querySelectorAll("[data-reaction]").forEach(btn=>btn.onclick=()=>{
  if(!peer)return setState("Join a call before reacting.");
