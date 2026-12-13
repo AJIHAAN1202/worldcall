@@ -555,7 +555,8 @@ function addFriend(){
   });
  };
  if(!socket.connected){$("saveContact").disabled=false;$("addContact").disabled=false;return setState("Reconnecting to WorldCall. Refresh and sign in again.");}
- socket.timeout(8000).emit("login",{number:me.number,password:authPassword},(err,session)=>{
+ const savedToken=localStorage.getItem("worldcall_remember_token");
+ socket.timeout(8000).emit(savedToken?"restore-session":"login",savedToken?{token:savedToken}:{number:me.number,password:authPassword},(err,session)=>{
   if(err||!session?.ok){$("saveContact").disabled=false;$("addContact").disabled=false;return setState("Your login session expired. Please log out and sign in again.");}
   lookup();
  });
