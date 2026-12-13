@@ -2,6 +2,28 @@ const socket=io();
 const $=id=>document.getElementById(id);
 let mode="register",me=null,authPassword=null,peer=null,peerName=null,selectedChatId=null,selectedChatType="direct",selectedGroupId=null,selectedGroupName="",selectedSpaceId=null,selectedChannelId=null,selectedChannelName="",currentSpaceRole="member",replyingToMessage=null,editingMessageId=null,typingStopTimer=null,remoteTypingTimer=null,lastTypingSentAt=0,pendingReadMessageIds=new Set(),pc=null,localStream=null,cameraStream=null,screenStream=null,screenSender=null,incoming=null,muted=false,videoEnabled=false,pendingCandidates=[];
 let accessPanelOpen=false;
+let meetingLockedWorkspace=null;
+/* Lock the other top-level workspaces while a call is being set up or is active. */
+function updateMeetingWorkspaceLock(active){
+ const tabs=document.querySelector(".wc-world-tabs");
+ const buttons=[...document.querySelectorAll(".wc-world-tab[data-world]")];
+ if(active){
+  if(!meetingLockedWorkspace)meetingLockedWorkspace=tabs?.querySelector('.wc-world-tab[aria-selected="true"]')?.dataset.world||"personal";
+ }else meetingLockedWorkspace=null;
+ const locked=active===true&&!!meetingLockedWorkspace;
+ buttons.forEach(button=>{
+  const isLocked=locked&&button.dataset.world!==meetingLockedWorkspace;
+  button.disabled=isLocked;
+  button.setAttribute("aria-disabled",String(isLocked));
+  button.classList.toggle("wc-workspace-locked",isLocked);
+  if(isLocked)button.title="A meeting is active. End the meeting to switch workspaces.";
+  else button.removeAttribute("title");
+ });
+ if(tabs){
+  tabs.dataset.meetingLocked=String(locked);
+  tabs.setAttribute("aria-label",locked?"WorldCall workspaces. Other workspaces are locked during your meeting.":"WorldCall workspaces");
+ }
+}
 let pageControlGranted=false,pageControlRequested=false,pageControlRequestSent=false,pageControlEnabled=false,controlPointerTimer=0,controlRequestTimer=0,lastControlPointerAt=0,remoteShareState=null;
 let perfTimer=null,perfPrevious=new Map(),perfSeries={ping:[],bandwidth:[],fps:[]},uiFpsFrame=0,uiFpsCount=0,uiFpsLast=0,uiFpsValue=0;
 const rtcConfig={iceServers:[{urls:"stun:stun.l.google.com:19302"}]};
@@ -127,7 +149,7 @@ function cleanup(){
  if(cameraStream){cameraStream.getTracks().forEach(t=>t.stop());cameraStream=null;}videoEnabled=false;$("toggleVideo").textContent="Turn on video";$("toggleVideo").classList.remove("active");$("localVideo").classList.add("hidden");$("localVideoPlaceholder").classList.remove("hidden");$("localVideo").srcObject=null;
  if(screenStream){screenStream.getTracks().forEach(t=>t.stop());screenStream=null;}
  screenSender=null;remoteShareState=null;accessPanelOpen=false;peerName=null;if(controlRequestTimer)clearTimeout(controlRequestTimer);controlRequestTimer=0;pageControlGranted=false;pageControlRequested=false;pageControlRequestSent=false;pageControlEnabled=false;$("remotePointer").classList.add("hidden");$("remoteAudio").srcObject=null;$("remoteVideo").srcObject=null;$("remoteCameraVideo").srcObject=null;$("screenSharePanel").classList.add("hidden");$("localShareVideo").srcObject=null;$("localSharePreview").classList.add("hidden");
- $("shareScreen").textContent=isPhone()&&!navigator.mediaDevices?.getDisplayMedia?"Share camera":"Share screen";peer=null;incoming=null;updateParticipantTiles();updateControlUI();controls(false);
+ $("shareScreen").textContent=isPhone()&&!navigator.mediaDevices?.getDisplayMedia?"Share camera":"Share screen";peer=null;incoming=null;updateMeetingWorkspaceLock(false);updateParticipantTiles();updateControlUI();controls(false);
 }
 
 // Personal / Organisation account choice and permanent Personal account flow.
@@ -295,7 +317,7 @@ async function startCall(to){
   socket.timeout(10000).emit("call-user",{to},async(err,r)=>{
    if(err){$("call").disabled=false;return setState("WorldCall server did not respond. Refresh and try again.");}
    if(!r?.ok){$("call").disabled=false;return setState(r?.error||"Could not start the meeting.");}
-   prepareChatSwitch(to);peer=to;peerName=r.to?.name||"Participant";selectedChatId=to;$("chatTitle").textContent=peerName;localStorage.setItem("worldcall_last_peer",to);updateParticipantTiles();loadChatHistory(peer);
+   prepareChatSwitch(to);peer=to;updateMeetingWorkspaceLock(true);peerName=r.to?.name||"Participant";selectedChatId=to;$("chatTitle").textContent=peerName;localStorage.setItem("worldcall_last_peer",to);updateParticipantTiles();loadChatHistory(peer);
    try{
     setState("Allow microphone access to start the meeting…");
     localStream=await getMic();createPeer(localStream);updateControlUI();
@@ -313,13 +335,13 @@ socket.on("incoming-call",async({from})=>{
  if(peer||incoming){socket.emit("hangup",{to:from.number});return;}
  incoming=from;
  if(!confirm("Incoming WorldCall from "+from.name+" ("+from.number+"). Accept?")){socket.emit("hangup",{to:from.number});incoming=null;setState("Call declined.");return;}
- prepareChatSwitch(from.number);peer=from.number;peerName=from.name||"Participant";selectedChatId=peer;$("chatTitle").textContent=peerName;updateParticipantTiles();loadChatHistory(peer);
+ prepareChatSwitch(from.number);peer=from.number;updateMeetingWorkspaceLock(true);peerName=from.name||"Participant";selectedChatId=peer;$("chatTitle").textContent=peerName;updateParticipantTiles();loadChatHistory(peer);
  try{localStream=await getMic();createPeer(localStream);updateControlUI();setState("Joining call…");}
  catch(e){setState("Microphone permission is needed: "+e.message);cleanup();}
  incoming=null;
 });
 socket.on("signal",async({from,data})=>{
- if(!peer){prepareChatSwitch(from);peer=from;peerName="Participant";selectedChatId=peer;$("chatTitle").textContent=peerName;updateParticipantTiles();loadChatHistory(peer);}if(peer!==from)return;
+ if(!peer){prepareChatSwitch(from);peer=from;updateMeetingWorkspaceLock(true);peerName="Participant";selectedChatId=peer;$("chatTitle").textContent=peerName;updateParticipantTiles();loadChatHistory(peer);}if(peer!==from)return;
  try{
   if(data.description){
    if(!pc){localStream=await getMic();createPeer(localStream);updateControlUI();}
@@ -2019,6 +2041,7 @@ socket.on("play-party-poll-updated",m=>{if(m?.partyId)loadPlayTogether();});
   try{localStorage.setItem("worldcall_gaming_category_v2",key);}catch(e){}
  }
  function setWorld(key){
+  if(peer&&meetingLockedWorkspace&&key!==meetingLockedWorkspace){setState("You are in a meeting. End the meeting before switching workspaces.");return;}
   [personal,organisation,gaming].forEach(node=>node.hidden=node.dataset.worldView!==key);
   tabs.querySelectorAll("[data-world]").forEach(button=>button.setAttribute("aria-selected",String(button.dataset.world===key)));
   try{localStorage.setItem("worldcall_active_workspace",key);}catch(e){}
