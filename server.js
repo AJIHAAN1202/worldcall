@@ -72,6 +72,21 @@ async function initialiseAccountTables() {
     "reaction VARCHAR(8) NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), " +
     "PRIMARY KEY (message_id,user_number,reaction))");
   await pool.query("CREATE INDEX IF NOT EXISTS worldcall_message_reactions_message_idx ON worldcall_message_reactions (message_id)");
+
+  await pool.query("CREATE TABLE IF NOT EXISTS worldcall_groups (" +
+    "id BIGSERIAL PRIMARY KEY, name VARCHAR(60) NOT NULL, owner CHAR(8) NOT NULL REFERENCES worldcall_users(number) ON DELETE CASCADE, " +
+    "created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
+  await pool.query("CREATE TABLE IF NOT EXISTS worldcall_group_members (" +
+    "group_id BIGINT NOT NULL REFERENCES worldcall_groups(id) ON DELETE CASCADE, " +
+    "user_number CHAR(8) NOT NULL REFERENCES worldcall_users(number) ON DELETE CASCADE, " +
+    "role VARCHAR(12) NOT NULL DEFAULT 'member', joined_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), " +
+    "PRIMARY KEY (group_id,user_number))");
+  await pool.query("CREATE INDEX IF NOT EXISTS worldcall_group_members_user_idx ON worldcall_group_members (user_number,group_id)");
+  await pool.query("CREATE TABLE IF NOT EXISTS worldcall_group_messages (" +
+    "id BIGSERIAL PRIMARY KEY, group_id BIGINT NOT NULL REFERENCES worldcall_groups(id) ON DELETE CASCADE, " +
+    "sender CHAR(8) NOT NULL REFERENCES worldcall_users(number) ON DELETE CASCADE, " +
+    "body VARCHAR(1000) NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), edited_at TIMESTAMPTZ, deleted_at TIMESTAMPTZ)");
+  await pool.query("CREATE INDEX IF NOT EXISTS worldcall_group_messages_recent_idx ON worldcall_group_messages (group_id,created_at DESC,id DESC)");
   databaseReady = true;
   console.log("WorldCall account database is ready.");
 }
@@ -491,6 +506,172 @@ io.on("connection", socket => {
   socket.on("hangup",({to})=>{
     const from=sessions.get(socket.id), target=online.get(String(to||""));
     if(from && target) io.to(target).emit("peer-hangup",{from});
+  });
+
+  socket.on("load-groups",async (_payload={},reply=()=>{})=>{
+    try{
+      const from=sessions.get(socket.id);
+      if(!from)return reply({ok:false,error:"Sign in first."});
+      const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
+      const result=await pool.query(
+        "SELECT g.id,g.name,g.owner,g.created_at, " +
+        "(SELECT COUNT(*)::int FROM worldcall_group_members gm WHERE gm.group_id=g.id) AS member_count, " +
+        "(SELECT CASE WHEN gm.deleted_at IS NOT NULL THEN 'Message deleted' ELSE gm.body END FROM worldcall_group_messages gm WHERE gm.group_id=g.id ORDER BY gm.created_at DESC,gm.id DESC LIMIT 1) AS last_message, " +
+        "(SELECT gm.created_at FROM worldcall_group_messages gm WHERE gm.group_id=g.id ORDER BY gm.created_at DESC,gm.id DESC LIMIT 1) AS last_at " +
+        "FROM worldcall_groups g JOIN worldcall_group_members mine ON mine.group_id=g.id " +
+        "WHERE mine.user_number=$1 " +
+        "ORDER BY COALESCE((SELECT MAX(gm.created_at) FROM worldcall_group_messages gm WHERE gm.group_id=g.id),g.created_at) DESC,g.id DESC",
+        [from]);
+      reply({ok:true,groups:result.rows.map(row=>({
+        id:String(row.id),name:row.name,owner:String(row.owner).trim(),
+        memberCount:Number(row.member_count)||1,lastMessage:row.last_message||"Group created",
+        at:new Date(row.last_at||row.created_at).getTime()
+      }))});
+    }catch(error){
+      console.error("WorldCall group list error:",error.message);
+      reply({ok:false,error:"Your group chats could not be loaded."});
+    }
+  });
+  socket.on("create-group",async ({name,members}={},reply=()=>{})=>{
+    const from=sessions.get(socket.id);
+    if(!from)return reply({ok:false,error:"Sign in first."});
+    const cleanName=String(name||"").trim().replace(/\s+/g," ").slice(0,60);
+    if(cleanName.length<2)return reply({ok:false,error:"Enter a group name with at least 2 characters."});
+    if(!Array.isArray(members)||members.length<1||members.length>49)
+      return reply({ok:false,error:"Add between 1 and 49 other WorldCall IDs."});
+    const ids=[...new Set(members.map(value=>String(value||"").trim()))];
+    if(ids.length!==members.length||ids.some(id=>!/^[0-9]{8}$/.test(id)||id===from))
+      return reply({ok:false,error:"Check the member IDs. Use unique 8-digit IDs other than your own."});
+    const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
+    let client;
+    try{
+      const found=await pool.query("SELECT number FROM worldcall_users WHERE number = ANY($1::char(8)[])",[ids]);
+      if(found.rowCount!==ids.length)return reply({ok:false,error:"One or more WorldCall IDs were not found."});
+      client=await pool.connect();
+      await client.query("BEGIN");
+      const created=await client.query(
+        "INSERT INTO worldcall_groups (name,owner) VALUES ($1,$2) RETURNING id,name,owner,created_at",
+        [cleanName,from]);
+      const group=created.rows[0],groupId=String(group.id);
+      await client.query("INSERT INTO worldcall_group_members (group_id,user_number,role) VALUES ($1,$2,'admin')",[groupId,from]);
+      for(const member of ids)await client.query(
+        "INSERT INTO worldcall_group_members (group_id,user_number,role) VALUES ($1,$2,'member')",
+        [groupId,member]);
+      await client.query("COMMIT");
+      const result={id:groupId,name:group.name,owner:from,memberCount:ids.length+1,lastMessage:"Group created",at:new Date(group.created_at).getTime()};
+      for(const member of ids){
+        const target=online.get(member);
+        if(target)io.to(target).emit("group-added",{group:result});
+      }
+      reply({ok:true,group:result});
+    }catch(error){
+      if(client)try{await client.query("ROLLBACK");}catch(_){}
+      console.error("WorldCall group creation error:",error.message);
+      reply({ok:false,error:"The group could not be created. Please try again."});
+    }finally{client?.release();}
+  });
+  socket.on("add-group-members",async ({groupId,members}={},reply=()=>{})=>{
+    try{
+      const from=sessions.get(socket.id),id=String(groupId||"");
+      if(!from)return reply({ok:false,error:"Sign in first."});
+      if(!/^[1-9]\d{0,17}$/.test(id)||!Array.isArray(members)||members.length<1||members.length>49)
+        return reply({ok:false,error:"Choose a group and valid member IDs."});
+      const ids=[...new Set(members.map(value=>String(value||"").trim()))];
+      if(ids.length!==members.length||ids.some(member=>!/^[0-9]{8}$/.test(member)||member===from))
+        return reply({ok:false,error:"Check the member IDs. Use unique 8-digit IDs other than your own."});
+      const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
+      const membership=await pool.query("SELECT role FROM worldcall_group_members WHERE group_id=$1 AND user_number=$2",[id,from]);
+      if(!membership.rowCount||membership.rows[0].role!=="admin")
+        return reply({ok:false,error:"Only group admins can add people."});
+      const existing=await pool.query("SELECT COUNT(*)::int AS total FROM worldcall_group_members WHERE group_id=$1",[id]);
+      if(Number(existing.rows[0].total)+ids.length>50)return reply({ok:false,error:"A WorldCall group can have up to 50 members."});
+      const found=await pool.query("SELECT number FROM worldcall_users WHERE number = ANY($1::char(8)[])",[ids]);
+      if(found.rowCount!==ids.length)return reply({ok:false,error:"One or more WorldCall IDs were not found."});
+      const inserted=[];
+      for(const member of ids){
+        const added=await pool.query(
+          "INSERT INTO worldcall_group_members (group_id,user_number,role) VALUES ($1,$2,'member') ON CONFLICT DO NOTHING RETURNING user_number",
+          [id,member]);
+        if(added.rowCount)inserted.push(member);
+      }
+      const groupResult=await pool.query("SELECT id,name,owner FROM worldcall_groups WHERE id=$1",[id]);
+      const count=await pool.query("SELECT COUNT(*)::int AS total FROM worldcall_group_members WHERE group_id=$1",[id]);
+      const group={id,name:groupResult.rows[0].name,owner:String(groupResult.rows[0].owner).trim(),memberCount:Number(count.rows[0].total)||1};
+      for(const member of inserted){
+        const target=online.get(member);
+        if(target)io.to(target).emit("group-added",{group});
+      }
+      const allMembers=await pool.query("SELECT user_number FROM worldcall_group_members WHERE group_id=$1",[id]);
+      for(const row of allMembers.rows){
+        const target=online.get(String(row.user_number).trim());
+        if(target)io.to(target).emit("group-members-updated",{groupId:id,memberCount:group.memberCount});
+      }
+      reply({ok:true,group,addedCount:inserted.length});
+    }catch(error){
+      console.error("WorldCall add group members error:",error.message);
+      reply({ok:false,error:"People could not be added to this group."});
+    }
+  });
+  socket.on("load-group-history",async ({groupId}={},reply=()=>{})=>{
+    try{
+      const from=sessions.get(socket.id),id=String(groupId||"");
+      if(!from)return reply({ok:false,error:"Sign in first."});
+      if(!/^[1-9]\d{0,17}$/.test(id))return reply({ok:false,error:"Choose a valid group."});
+      const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
+      const access=await pool.query(
+        "SELECT g.id,g.name,g.owner,gm.role FROM worldcall_groups g JOIN worldcall_group_members gm ON gm.group_id=g.id " +
+        "WHERE g.id=$1 AND gm.user_number=$2",[id,from]);
+      if(!access.rowCount)return reply({ok:false,error:"You are not a member of this group."});
+      const [members,messages]=await Promise.all([
+        pool.query(
+          "SELECT gm.user_number,u.name,gm.role FROM worldcall_group_members gm JOIN worldcall_users u ON u.number=gm.user_number " +
+          "WHERE gm.group_id=$1 ORDER BY CASE WHEN gm.role='admin' THEN 0 ELSE 1 END,gm.joined_at ASC",[id]),
+        pool.query(
+          "SELECT m.id,m.sender,u.name,m.body,m.created_at,m.edited_at,m.deleted_at FROM worldcall_group_messages m " +
+          "JOIN worldcall_users u ON u.number=m.sender WHERE m.group_id=$1 ORDER BY m.created_at DESC,m.id DESC LIMIT 50",[id])
+      ]);
+      reply({ok:true,group:{id,name:access.rows[0].name,owner:String(access.rows[0].owner).trim(),role:access.rows[0].role,
+        members:members.rows.map(row=>({number:String(row.user_number).trim(),name:row.name,role:row.role}))},
+        messages:messages.rows.reverse().map(row=>({id:String(row.id),from:String(row.sender).trim(),name:row.name,
+          text:row.deleted_at?"This message was deleted.":row.body,at:new Date(row.created_at).getTime(),
+          editedAt:row.edited_at?new Date(row.edited_at).getTime():null,deleted:Boolean(row.deleted_at)}))});
+    }catch(error){
+      console.error("WorldCall group history error:",error.message);
+      reply({ok:false,error:"Group history could not be loaded."});
+    }
+  });
+  socket.on("group-chat",async ({groupId,text}={},reply=()=>{})=>{
+    try{
+      const from=sessions.get(socket.id),id=String(groupId||""),clean=String(text||"").trim();
+      if(!from)return reply({ok:false,error:"Sign in first."});
+      if(!/^[1-9]\d{0,17}$/.test(id)||!clean||clean.length>1000)return reply({ok:false,error:"Enter a message of 1–1,000 characters."});
+      const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
+      const access=await pool.query("SELECT 1 FROM worldcall_group_members WHERE group_id=$1 AND user_number=$2",[id,from]);
+      if(!access.rowCount)return reply({ok:false,error:"You are not a member of this group."});
+      const saved=await pool.query("INSERT INTO worldcall_group_messages (group_id,sender,body) VALUES ($1,$2,$3) RETURNING id,created_at",[id,from,clean]);
+      const message={id:String(saved.rows[0].id),groupId:id,from,name:publicUser(from)?.name||"WorldCall user",
+        text:clean,at:new Date(saved.rows[0].created_at).getTime()};
+      const recipients=await pool.query("SELECT user_number FROM worldcall_group_members WHERE group_id=$1 AND user_number<>$2",[id,from]);
+      for(const member of recipients.rows){
+        const target=online.get(String(member.user_number).trim());
+        if(target)io.to(target).emit("group-room-chat",message);
+      }
+      reply({ok:true,message});
+    }catch(error){
+      console.error("WorldCall group message error:",error.message);
+      reply({ok:false,error:"The group message could not be saved."});
+    }
+  });
+  socket.on("group-typing",async ({groupId,typing}={})=>{
+    try{
+      const from=sessions.get(socket.id),id=String(groupId||"");
+      if(!from||!/^[1-9]\d{0,17}$/.test(id))return;
+      const members=await pool.query("SELECT user_number FROM worldcall_group_members WHERE group_id=$1 AND user_number<>$2",[id,from]);
+      for(const member of members.rows){
+        const target=online.get(String(member.user_number).trim());
+        if(target)io.to(target).volatile.emit("group-typing",{groupId:id,from,name:publicUser(from)?.name||"WorldCall user",typing:typing===true});
+      }
+    }catch(error){console.warn("WorldCall group typing event failed:",error.message);}
   });
   socket.on("load-conversations",async (_payload={},reply=()=>{})=>{
     try {
