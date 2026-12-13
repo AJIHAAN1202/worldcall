@@ -2120,6 +2120,117 @@ socket.on("play-party-poll-updated",m=>{if(m?.partyId)loadPlayTogether();});
  });
  tabs.append(voiceToggle);
 
+ /* Lightweight, original Web Audio effects for each workspace. */
+ let workspaceSoundEnabled=true;
+ try{workspaceSoundEnabled=localStorage.getItem("worldcall_workspace_sound")!=="off";}catch(e){}
+ let workspaceAudioContext=null,workspaceMasterGain=null,personalMusicTimer=0,personalMusicIndex=0;
+ const soundToggle=el("button","wc-voice-toggle wc-sound-toggle");
+ soundToggle.type="button";
+ soundToggle.setAttribute("aria-pressed",String(workspaceSoundEnabled));
+ soundToggle.innerHTML='<span class="wc-voice-icon" aria-hidden="true">♫</span><span class="wc-voice-label"></span>';
+ const syncSoundToggle=()=>{
+  soundToggle.setAttribute("aria-pressed",String(workspaceSoundEnabled));
+  soundToggle.setAttribute("aria-label",workspaceSoundEnabled?"Turn workspace sound effects off":"Turn workspace sound effects on");
+  soundToggle.title=workspaceSoundEnabled?"Workspace sound effects are on":"Workspace sound effects are off";
+  soundToggle.querySelector(".wc-voice-label").textContent=workspaceSoundEnabled?"SOUND ON":"SOUND OFF";
+  soundToggle.classList.toggle("is-muted",!workspaceSoundEnabled);
+ };
+ const getWorkspaceAudio=()=>{
+  if(!workspaceSoundEnabled)return null;
+  if(!workspaceAudioContext){
+   const AudioContextClass=window.AudioContext||window.webkitAudioContext;
+   if(!AudioContextClass)return null;
+   try{
+    workspaceAudioContext=new AudioContextClass();
+    workspaceMasterGain=workspaceAudioContext.createGain();
+    workspaceMasterGain.gain.value=.72;
+    workspaceMasterGain.connect(workspaceAudioContext.destination);
+   }catch(error){console.warn("Workspace audio is unavailable:",error);return null;}
+  }
+  if(workspaceAudioContext.state==="suspended")workspaceAudioContext.resume().catch(()=>{});
+  if(workspaceMasterGain)workspaceMasterGain.gain.setTargetAtTime(workspaceSoundEnabled ? .72 : 0,workspaceAudioContext.currentTime,.035);
+  return workspaceAudioContext;
+ };
+ const routeWorkspaceSound=node=>node.connect(workspaceMasterGain);
+ const playSoftNote=(frequency,startAt,duration=.48,volume=.012)=>{
+  const ctx=workspaceAudioContext;if(!ctx||!workspaceMasterGain)return;
+  const oscillator=ctx.createOscillator(),envelope=ctx.createGain(),filter=ctx.createBiquadFilter();
+  oscillator.type="sine";oscillator.frequency.setValueAtTime(frequency,startAt);
+  filter.type="lowpass";filter.frequency.setValueAtTime(1150,startAt);
+  envelope.gain.setValueAtTime(.0001,startAt);
+  envelope.gain.exponentialRampToValueAtTime(volume,startAt+.055);
+  envelope.gain.exponentialRampToValueAtTime(.0001,startAt+duration);
+  oscillator.connect(filter);filter.connect(envelope);routeWorkspaceSound(envelope);
+  oscillator.start(startAt);oscillator.stop(startAt+duration+.025);
+ };
+ const stopPersonalMusic=()=>{
+  if(personalMusicTimer){window.clearInterval(personalMusicTimer);personalMusicTimer=0;}
+ };
+ const startPersonalMusic=()=>{
+  if(!workspaceSoundEnabled||!getWorkspaceAudio())return;
+  stopPersonalMusic();
+  const melody=[261.63,329.63,392,329.63,293.66,349.23,440,392,261.63,329.63,392,523.25,440,392,329.63,293.66];
+  personalMusicIndex=0;
+  const playStep=()=>{
+   if(!workspaceSoundEnabled||!workspaceAudioContext||!workspaceMasterGain)return;
+   const now=workspaceAudioContext.currentTime,note=melody[personalMusicIndex%melody.length];
+   playSoftNote(note,now,.58,.009);
+   if(personalMusicIndex%4===0)playSoftNote(note/2,now,.9,.004);
+   personalMusicIndex++;
+  };
+  playStep();
+  personalMusicTimer=window.setInterval(playStep,620);
+ };
+ const playV8ExhaustRev=()=>{
+  const ctx=getWorkspaceAudio();if(!ctx||!workspaceMasterGain)return;
+  const now=ctx.currentTime,filter=ctx.createBiquadFilter(),body=ctx.createGain();
+  filter.type="lowpass";filter.frequency.setValueAtTime(620,now);filter.frequency.exponentialRampToValueAtTime(1150,now+.32);filter.frequency.exponentialRampToValueAtTime(470,now+1.15);
+  body.gain.setValueAtTime(.0001,now);body.gain.exponentialRampToValueAtTime(.12,now+.09);body.gain.setValueAtTime(.095,now+.34);body.gain.exponentialRampToValueAtTime(.0001,now+1.2);
+  filter.connect(body);routeWorkspaceSound(body);
+  const engine=ctx.createOscillator();engine.type="sawtooth";engine.frequency.setValueAtTime(48,now);engine.frequency.exponentialRampToValueAtTime(132,now+.38);engine.frequency.exponentialRampToValueAtTime(76,now+.78);engine.frequency.exponentialRampToValueAtTime(58,now+1.16);
+  const engineGain=ctx.createGain();engineGain.gain.value=.62;engine.connect(engineGain);engineGain.connect(filter);engine.start(now);engine.stop(now+1.24);
+  const exhaust=ctx.createOscillator();exhaust.type="triangle";exhaust.frequency.setValueAtTime(97,now);exhaust.frequency.exponentialRampToValueAtTime(258,now+.38);exhaust.frequency.exponentialRampToValueAtTime(119,now+1.1);
+  const exhaustGain=ctx.createGain();exhaustGain.gain.value=.28;exhaust.connect(exhaustGain);exhaustGain.connect(filter);exhaust.start(now);exhaust.stop(now+1.2);
+  const rumble=ctx.createOscillator();rumble.type="square";rumble.frequency.setValueAtTime(24,now);rumble.frequency.linearRampToValueAtTime(39,now+.4);rumble.frequency.linearRampToValueAtTime(25,now+1.05);
+  const rumbleGain=ctx.createGain();rumbleGain.gain.value=.11;rumble.connect(rumbleGain);rumbleGain.connect(filter);rumble.start(now);rumble.stop(now+1.12);
+ };
+ const playKeyboardClicks=()=>{
+  const ctx=getWorkspaceAudio();if(!ctx||!workspaceMasterGain)return;
+  const sampleRate=ctx.sampleRate,noiseBuffer=ctx.createBuffer(1,Math.ceil(sampleRate*.028),sampleRate),data=noiseBuffer.getChannelData(0);
+  for(let i=0;i<data.length;i++)data[i]=(Math.random()*2-1)*(1-i/data.length);
+  const now=ctx.currentTime,total=14;
+  for(let i=0;i<total;i++){
+   const at=now+i*(.043+Math.random()*.031);
+   const noise=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),envelope=ctx.createGain();
+   noise.buffer=noiseBuffer;filter.type="highpass";filter.frequency.setValueAtTime(1350+Math.random()*900,at);filter.Q.value=.7;
+   envelope.gain.setValueAtTime(.0001,at);envelope.gain.exponentialRampToValueAtTime(.018+Math.random()*.012,at+.002);envelope.gain.exponentialRampToValueAtTime(.0001,at+.026);
+   noise.connect(filter);filter.connect(envelope);routeWorkspaceSound(envelope);noise.start(at);noise.stop(at+.03);
+  }
+ };
+ const playWorkspaceSound=key=>{
+  if(!workspaceSoundEnabled||!getWorkspaceAudio())return;
+  stopPersonalMusic();
+  if(key==="personal")startPersonalMusic();
+  else if(key==="gaming")playV8ExhaustRev();
+  else if(key==="organisation")playKeyboardClicks();
+ };
+ syncSoundToggle();
+ soundToggle.addEventListener("click",event=>{
+  event.stopPropagation();
+  workspaceSoundEnabled=!workspaceSoundEnabled;
+  try{localStorage.setItem("worldcall_workspace_sound",workspaceSoundEnabled?"on":"off");}catch(e){}
+  if(!workspaceSoundEnabled)stopPersonalMusic();
+  syncSoundToggle();
+  if(workspaceSoundEnabled){
+   const activeWorld=app.querySelector(".wc-world-view:not([hidden])")?.dataset.worldView;
+   if(activeWorld==="personal")startPersonalMusic();
+   else getWorkspaceAudio();
+  }else if(workspaceMasterGain&&workspaceAudioContext){
+   workspaceMasterGain.gain.setTargetAtTime(0,workspaceAudioContext.currentTime,.035);
+  }
+ });
+ tabs.append(soundToggle);
+
  const transitionOverlay=el("div","wc-mode-transition");
  transitionOverlay.setAttribute("role","status");
  transitionOverlay.setAttribute("aria-live","polite");
@@ -2144,7 +2255,7 @@ socket.on("play-party-poll-updated",m=>{if(m?.partyId)loadPlayTogether();});
     window.speechSynthesis.cancel();
     const announcement=new SpeechSynthesisUtterance(copy.spoken);
     announcement.lang="en-US";
-    announcement.rate=0.88;
+    announcement.rate=key==="personal"?.76:.88;
     announcement.pitch=0.78;
     announcement.volume=0.9;
     const availableVoices=window.speechSynthesis.getVoices();
@@ -2283,7 +2394,10 @@ socket.on("play-party-poll-updated",m=>{if(m?.partyId)loadPlayTogether();});
  function setWorld(key,withTransition=true){
   if(peer&&meetingLockedWorkspace&&key!==meetingLockedWorkspace){setState("You are in a meeting. End the meeting before switching workspaces.");return;}
   const currentWorld=app.querySelector(".wc-world-view:not([hidden])")?.dataset.worldView;
-  if(currentWorld!==key&&withTransition)playWorkspaceTransition(key);
+  if(currentWorld!==key&&withTransition){
+    playWorkspaceTransition(key);
+    playWorkspaceSound(key);
+   }
   if(key==="personal"&&messageLayout.parentElement!==messages)messages.append(messageLayout);
   const currentGamePage=gameContent.querySelector(".wc-game-page:not([hidden])")?.dataset.gameCategory;
   if(key==="gaming"&&currentGamePage==="chats"&&messageLayout.parentElement!==gameChats)gameChats.append(messageLayout);
@@ -2351,11 +2465,7 @@ socket.on("play-party-poll-updated",m=>{if(m?.partyId)loadPlayTogether();});
  /* Place one real WebRTC meeting deck in either Personal > Meetings or Gaming > Voice & Stream. */
  const voiceNote=make("div","wc-voice-note","WORLDCall voice & stream uses the existing one-to-one calling system. Enter a friend’s WorldCall ID to connect. Party-wide group voice rooms are not available yet.");
  voice.insertBefore(voiceNote,voice.firstChild);
- const personalShortcut=make("div","wc-meeting-shortcut");
- personalShortcut.innerHTML='<div><b>Your meeting room can also be your gaming voice room.</b><small>Open the Gaming workspace for the full voice, camera, screen-sharing and meeting control deck.</small></div><button type="button" class="wc-action-button" id="wcOpenGamingVoice">Open Gaming voice & stream ↗</button>';
- personalMeetings.append(personalShortcut);
- const worldTab=(key)=>app.querySelector('.wc-world-tab[data-world="'+key+'"]');
- const gameTab=(key)=>gameNav.querySelector('[data-category="'+key+'"]');
+ /* Personal meetings are kept focused; Gaming has its own dedicated voice deck. */
  const syncCallDeck=()=>{
   const activeWorld=app.querySelector(".wc-world-view:not([hidden])")?.dataset.worldView;
   const activePersonal=app.querySelector(".wc-category-page:not([hidden])")?.dataset.category;
@@ -2366,7 +2476,7 @@ socket.on("play-party-poll-updated",m=>{if(m?.partyId)loadPlayTogether();});
  app.addEventListener("click",event=>{
   if(event.target.closest(".wc-world-tab,.wc-nav-menu [data-category],.wc-game-navigation [data-category]"))syncCallDeck();
  });
- byId("wcOpenGamingVoice").addEventListener("click",()=>{worldTab("gaming")?.click();gameTab("voice")?.click();syncCallDeck();});
+
 
  /* Gaming overview: live stats from the real PlayTogether payload. */
  overview.innerHTML='<div class="wc-command-hero"><div class="wc-command-kicker">WORLDCALL / PLAYTOGETHER / ONLINE</div><h2>Queue up.<br><span>Own the moment.</span></h2><p>Your gaming HQ for parties, voice, sessions, player discovery and game nights.</p><div class="wc-command-actions"><button class="wc-action-button" data-go-game="voice">◉ Open voice deck</button><button class="wc-action-button wc-action-secondary" data-go-game="parties">＋ Open party hub</button><button class="wc-action-button wc-action-secondary" data-go-game="library">▦ Explore games</button></div><div class="wc-command-orbit"><i></i><b>WC</b><span></span></div></div><div class="wc-stat-grid"><article><small>ACTIVE PARTIES</small><strong id="wcStatParties">0</strong><span>Your current lobbies</span></article><article><small>INVITATIONS</small><strong id="wcStatInvites">0</strong><span>Waiting for your response</span></article><article><small>UPCOMING SESSIONS</small><strong id="wcStatSessions">0</strong><span>Scheduled party events</span></article><article><small>CONNECTION</small><strong id="wcStatConnection">—</strong><span>WorldCall connection status</span></article></div><div class="wc-overview-columns"><section class="wc-overview-panel"><div class="wc-overview-panel-head"><div><small>QUICK ACCESS</small><h3>Pick your next move</h3></div><span>01 / 05</span></div><div class="wc-quick-grid"><button data-go-game="discover"><b>⌕</b><strong>Find players</strong><small>Meet opt-in players</small></button><button data-go-game="timer"><b>◷</b><strong>Gaming timer</strong><small>Focus your session</small></button><button data-go-game="fx"><b>✧</b><strong>VULCAN FX</strong><small>Set the atmosphere</small></button><button data-go-game="invites"><b>✉</b><strong>Invitations</strong><small>Check party invites</small></button></div></section><section class="wc-overview-panel wc-featured-panel"><div class="wc-overview-panel-head"><div><small>PARTY STATUS</small><h3>Your lobby at a glance</h3></div><span>LIVE</span></div><p id="wcPartySummary">Your party activity will appear here when your gaming data loads.</p><button class="wc-text-action" data-go-game="parties">Open parties & sessions ↗</button></section></div>';
