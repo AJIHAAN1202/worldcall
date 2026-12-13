@@ -709,14 +709,14 @@ function sendGroupMessageReaction(messageId,reaction){
 }
 function updateGroupMessageReactions(messageId,reactions){
  const id=String(messageId||"");
- if(!/^[1-9]\\d{0,17}$/.test(id))return;
+ if(!/^[1-9]\d{0,17}$/.test(id))return;
  const bubble=$("chatMessages").querySelector('[data-group-message-id="'+id+'"]');
  if(bubble)renderGroupMessageReactions(bubble,id,reactions);
 }
 function updateGroupReadReceipts(reads){
  (Array.isArray(reads)?reads:[]).forEach(item=>{
   const id=String(item.messageId||""),count=Number(item.count)||0;
-  if(!/^[1-9]\\d{0,17}$/.test(id))return;
+  if(!/^[1-9]\d{0,17}$/.test(id))return;
   const bubble=$("chatMessages").querySelector('[data-group-message-id="'+id+'"]');
   if(!bubble)return;
   let status=bubble.querySelector(".message-read-status");
@@ -727,7 +727,7 @@ function updateGroupReadReceipts(reads){
 }
 function applyGroupMessageUpdate(update){
  const id=String(update?.id||"");
- if(!/^[1-9]\\d{0,17}$/.test(id))return;
+ if(!/^[1-9]\d{0,17}$/.test(id))return;
  const bubble=$("chatMessages").querySelector('[data-group-message-id="'+id+'"]');if(!bubble)return;
  const body=bubble.querySelector(".message-body");if(body)body.textContent=String(update.text||"");
  document.querySelectorAll('[data-reply-to-id="'+id+'"] span').forEach(node=>node.textContent=String(update.text||"").slice(0,180));
@@ -737,7 +737,7 @@ function applyGroupMessageUpdate(update){
 }
 function applyGroupMessageDeletion(update){
  const id=String(update?.id||"");
- if(!/^[1-9]\\d{0,17}$/.test(id))return;
+ if(!/^[1-9]\d{0,17}$/.test(id))return;
  const bubble=$("chatMessages").querySelector('[data-group-message-id="'+id+'"]');if(!bubble)return;
  const body=bubble.querySelector(".message-body");if(body)body.textContent="This message was deleted.";
  bubble.classList.add("message-deleted");
