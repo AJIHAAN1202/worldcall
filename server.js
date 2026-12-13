@@ -60,6 +60,14 @@ async function initialiseAccountTables() {
     "body VARCHAR(1000) NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
   await pool.query("CREATE INDEX IF NOT EXISTS worldcall_messages_pair_time_idx ON worldcall_messages (sender, recipient, created_at DESC)");
   await pool.query("CREATE INDEX IF NOT EXISTS worldcall_messages_recipient_time_idx ON worldcall_messages (recipient, sender, created_at DESC)");
+  await pool.query("ALTER TABLE worldcall_messages ADD COLUMN IF NOT EXISTS reply_to_id BIGINT REFERENCES worldcall_messages(id) ON DELETE SET NULL");
+  await pool.query("CREATE INDEX IF NOT EXISTS worldcall_messages_reply_idx ON worldcall_messages (reply_to_id)");
+  await pool.query("CREATE TABLE IF NOT EXISTS worldcall_message_reactions (" +
+    "message_id BIGINT NOT NULL REFERENCES worldcall_messages(id) ON DELETE CASCADE, " +
+    "user_number CHAR(8) NOT NULL REFERENCES worldcall_users(number) ON DELETE CASCADE, " +
+    "reaction VARCHAR(8) NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), " +
+    "PRIMARY KEY (message_id,user_number,reaction))");
+  await pool.query("CREATE INDEX IF NOT EXISTS worldcall_message_reactions_message_idx ON worldcall_message_reactions (message_id)");
   databaseReady = true;
   console.log("WorldCall account database is ready.");
 }
@@ -508,13 +516,22 @@ io.on("connection", socket => {
       if(!/^\d{8}$/.test(to)||to===from)return reply({ok:false,error:"Choose a valid conversation."});
       const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
       const result=await pool.query(
-        "SELECT id,sender,recipient,body,created_at FROM worldcall_messages " +
-        "WHERE (sender=$1 AND recipient=$2) OR (sender=$2 AND recipient=$1) " +
-        "ORDER BY created_at DESC,id DESC LIMIT 50",[from,to]);
+        "SELECT m.id,m.sender,m.recipient,m.body,m.created_at,m.reply_to_id, " +
+        "quoted.sender AS reply_sender,quoted.body AS reply_body, " +
+        "COALESCE((SELECT json_agg(json_build_object('emoji',r.reaction,'count',r.total,'reactedByMe',r.mine) ORDER BY r.reaction) " +
+        "FROM (SELECT reaction,COUNT(*)::int AS total,BOOL_OR(user_number=$1) AS mine " +
+        "FROM worldcall_message_reactions WHERE message_id=m.id GROUP BY reaction) r),'[]'::json) AS reactions " +
+        "FROM worldcall_messages m LEFT JOIN worldcall_messages quoted ON quoted.id=m.reply_to_id " +
+        "WHERE (m.sender=$1 AND m.recipient=$2) OR (m.sender=$2 AND m.recipient=$1) " +
+        "ORDER BY m.created_at DESC,m.id DESC LIMIT 50",[from,to]);
       const messages=result.rows.reverse().map(row=>{
         const sender=String(row.sender).trim();
+        const quotedSender=row.reply_sender?String(row.reply_sender).trim():null;
         return {id:String(row.id),from:sender,name:publicUser(sender)?.name||"WorldCall user",
-          text:row.body,at:new Date(row.created_at).getTime()};
+          text:row.body,at:new Date(row.created_at).getTime(),
+          replyTo:row.reply_to_id?{id:String(row.reply_to_id),from:quotedSender,
+            name:publicUser(quotedSender)?.name||"WorldCall user",text:row.reply_body||""}:null,
+          reactions:row.reactions||[]};
       });
       reply({ok:true,messages});
     } catch(error) {
@@ -522,26 +539,78 @@ io.on("connection", socket => {
       reply({ok:false,error:"Message history could not be loaded."});
     }
   });
-  socket.on("room-chat",async ({to,text},reply=()=>{})=>{
+  socket.on("room-chat",async ({to,text,replyToId},reply=()=>{})=>{
     try {
       const from=sessions.get(socket.id), recipient=String(to||"").trim();
       const clean=String(text||"").trim().slice(0,1000);
+      const quotedId=replyToId==null?"":String(replyToId);
       if(!from)return reply({ok:false,error:"Sign in first."});
       if(!/^\d{8}$/.test(recipient)||recipient===from||!clean)return reply({ok:false,error:"Invalid message."});
+      if(quotedId&&!/^[1-9]\d{0,17}$/.test(quotedId))return reply({ok:false,error:"That reply reference is invalid."});
       const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
       const targetUser=await loadUserByNumber(recipient);
       if(!targetUser)return reply({ok:false,error:"That WorldCall account was not found."});
+      let quoted=null;
+      if(quotedId){
+        const original=await pool.query(
+          "SELECT id,sender,body FROM worldcall_messages WHERE id=$1 AND " +
+          "((sender=$2 AND recipient=$3) OR (sender=$3 AND recipient=$2))",
+          [quotedId,from,recipient]);
+        if(!original.rowCount)return reply({ok:false,error:"The message you are replying to is not in this conversation."});
+        quoted=original.rows[0];
+      }
       const saved=await pool.query(
-        "INSERT INTO worldcall_messages (sender,recipient,body) VALUES ($1,$2,$3) RETURNING id,created_at",
-        [from,recipient,clean]);
+        "INSERT INTO worldcall_messages (sender,recipient,body,reply_to_id) VALUES ($1,$2,$3,$4) RETURNING id,created_at",
+        [from,recipient,clean,quoted?quoted.id:null]);
       const message={id:String(saved.rows[0].id),from,name:publicUser(from)?.name||"WorldCall user",
-        text:clean,at:new Date(saved.rows[0].created_at).getTime()};
+        text:clean,at:new Date(saved.rows[0].created_at).getTime(),
+        replyTo:quoted?{id:String(quoted.id),from:String(quoted.sender).trim(),
+          name:publicUser(String(quoted.sender).trim())?.name||"WorldCall user",text:quoted.body}:null,
+        reactions:[]};
       const target=online.get(recipient);
       if(target)io.to(target).emit("room-chat",message);
       reply({ok:true,message,delivered:Boolean(target)});
     } catch(error) {
       console.error("WorldCall message send error:",error.message);
       reply({ok:false,error:"Message could not be saved. Please try again."});
+    }
+  });
+  socket.on("message-reaction",async ({messageId,reaction}={},reply=()=>{})=>{
+    try{
+      const from=sessions.get(socket.id),id=String(messageId||"");
+      const allowed=["👏","❤️","😂","👍","🎉","✨"];
+      if(!from)return reply({ok:false,error:"Sign in first."});
+      if(!/^[1-9]\d{0,17}$/.test(id)||!allowed.includes(reaction))
+        return reply({ok:false,error:"Choose a valid message reaction."});
+      const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
+      const found=await pool.query(
+        "SELECT sender,recipient FROM worldcall_messages WHERE id=$1 AND (sender=$2 OR recipient=$2)",
+        [id,from]);
+      if(!found.rowCount)return reply({ok:false,error:"That message is not part of your conversations."});
+      const row=found.rows[0],sender=String(row.sender).trim(),recipient=String(row.recipient).trim();
+      const other=sender===from?recipient:sender;
+      const existing=await pool.query(
+        "DELETE FROM worldcall_message_reactions WHERE message_id=$1 AND user_number=$2 AND reaction=$3 RETURNING message_id",
+        [id,from,reaction]);
+      if(!existing.rowCount){
+        await pool.query(
+          "INSERT INTO worldcall_message_reactions (message_id,user_number,reaction) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING",
+          [id,from,reaction]);
+      }
+      async function reactionsFor(viewer){
+        const result=await pool.query(
+          "SELECT reaction,COUNT(*)::int AS total,BOOL_OR(user_number=$2) AS mine " +
+          "FROM worldcall_message_reactions WHERE message_id=$1 GROUP BY reaction ORDER BY reaction",
+          [id,viewer]);
+        return result.rows.map(item=>({emoji:item.reaction,count:item.total,reactedByMe:item.mine===true}));
+      }
+      const [mine,theirs]=await Promise.all([reactionsFor(from),reactionsFor(other)]);
+      const target=online.get(other);
+      if(target)io.to(target).emit("message-reaction-update",{messageId:id,reactions:theirs});
+      reply({ok:true,messageId:id,reactions:mine});
+    }catch(error){
+      console.error("WorldCall message reaction error:",error.message);
+      reply({ok:false,error:"The reaction could not be saved. Please try again."});
     }
   });
   socket.on("voice-note",({to,audio,type,duration})=>{
