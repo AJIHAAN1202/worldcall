@@ -91,7 +91,7 @@ function playUISound(kind){
 }
 function showMessage(t){$("authMsg").textContent=t||"";}
 const isPhone=()=>/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
-function controls(active){$("hangup").disabled=!active;$("mute").disabled=!active;$("toggleVideo").disabled=!active;$("react").disabled=!active;$("toggleBoard").disabled=!active;$("raiseHand").disabled=!active;$("createPoll").disabled=!active;$("focusTimer").disabled=!active;$("shareScreen").disabled=!active||!screenSender;$("toggleAccessPanel").classList.toggle("hidden",!active);$("shareScreen").textContent=screenStream?"Stop sharing":(isPhone()&&!navigator.mediaDevices?.getDisplayMedia?"Share camera":"Share screen");}
+function controls(active){$("hangup").disabled=!active;$("mute").disabled=!active;$("toggleVideo").disabled=!active;$("react").disabled=!active;$("toggleBoard").disabled=!active;$("raiseHand").disabled=!active;$("createPoll").disabled=!active;$("focusTimer").disabled=!active;$("shareScreen").disabled=!active||!screenSender;$("toggleCallAI").disabled=!active;$("toggleAccessPanel").classList.toggle("hidden",!active);$("shareScreen").textContent=screenStream?"Stop sharing":(isPhone()&&!navigator.mediaDevices?.getDisplayMedia?"Share camera":"Share screen");}
 function createPeer(stream){
  pc=new RTCPeerConnection(rtcConfig);
  stream.getAudioTracks().forEach(t=>pc.addTrack(t,stream));
@@ -3006,4 +3006,17 @@ socket.on("play-party-poll-updated",m=>{if(m?.partyId)loadPlayTogether();});
  /* Ensure the meeting deck follows the active Meetings or Gaming voice page. */
  syncCallDeck();
  window.wcRefreshGamingOverview?.();
+})();
+
+
+// WorldCall AI: text-only assistant available during a live one-to-one call.
+(()=>{
+ const button=$("toggleCallAI"),panel=$("callAIPanel"),close=$("closeCallAI"),form=$("callAIForm"),question=$("callAIQuestion"),transcript=$("callAITranscript"),status=$("callAIStatus"),send=$("callAISend"),share=$("shareCallAIAnswer");
+ if(!button||!panel||!form)return;
+ const addMessage=(kind,label,body)=>{const item=document.createElement("article");item.className="wc-call-ai-message "+kind;const heading=document.createElement("b");heading.textContent=label;const content=document.createElement("p");content.textContent=body;item.append(heading,content);transcript.append(item);transcript.scrollTop=transcript.scrollHeight;};
+ button.addEventListener("click",()=>{if(!peer){status.textContent="Start a call before inviting AI.";return;}panel.classList.toggle("hidden");button.classList.toggle("active",!panel.classList.contains("hidden"));if(!panel.classList.contains("hidden"))question.focus();});
+ close.addEventListener("click",()=>{panel.classList.add("hidden");button.classList.remove("active");});
+ form.addEventListener("submit",event=>{event.preventDefault();const text=question.value.trim();if(!text||text.length>500)return;if(!peer){status.textContent="AI in a call is available once your friend joins.";return;}send.disabled=true;question.disabled=true;status.textContent="WorldCall AI is thinking…";addMessage("user","YOU",text);socket.timeout(45000).emit("call-ai-ask",{to:peer,question:text,shareWithFriend:share.checked},(err,result)=>{send.disabled=false;question.disabled=false;if(err){status.textContent="AI took too long to respond. Please try again.";return;}if(!result?.ok){status.textContent=result?.error||"AI is unavailable right now.";return;}question.value="";status.textContent="Answered by WorldCall AI.";});});
+ socket.on("call-ai-answer",payload=>{if(!payload||!payload.answer)return;addMessage("assistant","WORLDCALL AI",payload.answer);if(payload.question&&payload.sender!==me?.number)addMessage("context",payload.senderName||"YOUR FRIEND",payload.question);if(panel.classList.contains("hidden")){panel.classList.remove("hidden");button.classList.add("active");}});
+ socket.on("call-ai-unavailable",payload=>{if(payload?.message)status.textContent=payload.message;});
 })();
