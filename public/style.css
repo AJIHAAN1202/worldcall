@@ -375,3 +375,19 @@ button:focus-visible,a:focus-visible{outline:2px solid #c6ed69;outline-offset:3p
 .typing-indicator{display:block;margin-top:4px;color:#c6ed69;font-size:9px;letter-spacing:.2px}
 .message-read-status{display:block;margin-top:3px;text-align:right;font-size:8px;color:#9aa390;letter-spacing:.15px}
 .message-read-status.is-read{color:#c6ed69}
+
+/* WorldCall Groups */
+.group-heading{margin-top:17px}
+.group-avatar{background:#28372a;color:#c6ed69}
+.group-builder{display:flex;flex-direction:column;gap:7px;padding:10px;margin:7px 0 12px;border:1px solid #3d4d37;border-radius:12px;background:#141b13}
+.group-builder>small{font-size:8px;letter-spacing:1.3px;color:#c6ed69;font-weight:800}
+.group-builder input,.group-builder textarea{padding:9px 10px;font-size:11px;background:#0d140e;border-color:#364233}
+.group-builder textarea{resize:vertical;min-height:52px}
+.group-builder>div{display:flex;gap:6px}
+.group-builder button{flex:1;padding:8px 9px;font-size:10px}
+.chat-head-actions{display:flex;align-items:center;gap:9px}
+.chat-head-actions .secondary{padding:7px 9px;font-size:9px;white-space:nowrap}
+.group-meta{display:block;margin-top:4px;color:#9cab91;font-size:9px}
+.group-chat-bubble{border-left:2px solid #748d52}
+.group-chat-bubble.mine{border-left-color:#c6ed69}
+@media(max-width:760px){.chat-head-actions{align-items:flex-start;flex-direction:column;gap:4px}.group-builder>div{flex-direction:column}}
