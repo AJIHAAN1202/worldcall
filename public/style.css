@@ -362,3 +362,11 @@ button:focus-visible,a:focus-visible{outline:2px solid #c6ed69;outline-offset:3p
 .message-reaction-chip.active{border-color:#c6ed69;background:#344027;color:#eff9dc}
 .chat-bubble .message-actions,.chat-bubble .message-reaction-picker{max-width:100%}
 @media(max-width:760px){.message-reaction-picker button{width:34px;height:34px}.message-action-btn{padding:6px 9px;min-height:30px}}
+
+/* Message editing and soft deletion */
+.edit-composer{border-left-color:#9cce89;background:#172016}
+.edit-composer small{color:#b5e69a}
+.message-edited{display:block;margin-top:3px;text-align:right;color:#9ba78f;font-size:8px;font-style:italic}
+.message-deleted .message-body{color:#9da596;font-style:italic}
+.message-action-btn.destructive{color:#e8a2a2;border-color:#644344}
+.message-action-btn.destructive:hover{background:#3a2424;border-color:#d47777;color:#ffe4e4}
