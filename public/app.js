@@ -329,16 +329,6 @@ function enterAuthenticatedWorkspace(){
  }
 }
 
-// Developer console visibility is driven only by the server-issued account role.
-(()=>{
- const button=$("developerConsoleButton");
- if(!button)return;
- button.addEventListener("click",()=>{
-  if(me?.isDeveloper!==true||me?.role!=="developer"){button.classList.add("hidden");return;}
-  alert("Developer access confirmed for the WorldCall owner account. Customer accounts do not receive developer controls.");
- });
-})();
-
 /* WorldCall global search, live presence and opt-in generic desktop notifications. */
 let worldCallPresence = new Map();
 let globalSearchTimer = null;
