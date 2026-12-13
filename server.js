@@ -1850,7 +1850,7 @@ io.on("connection", socket => {
       if(!prompt||prompt.length>500)return reply({ok:false,error:"Ask a question between 1 and 500 characters."});
       if(!online.get(targetNumber))return reply({ok:false,error:"Your friend is no longer online."});
       if(!env.GEMINI_API_KEY)return reply({ok:false,error:"WorldCall AI is not configured yet. Add GEMINI_API_KEY to the server environment."});
-      const model=env.GEMINI_MODEL||"gemini-3.8-flash";
+      const model=env.GEMINI_MODEL||"gemini-2.5-flash";
       const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent",{
         method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":env.GEMINI_API_KEY},
         body:JSON.stringify({
