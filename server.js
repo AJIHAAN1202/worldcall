@@ -1797,7 +1797,7 @@ io.on("connection", socket => {
         pool.query("SELECT COUNT(*)::int AS count FROM worldcall_users WHERE email_verified_at IS NOT NULL"),
         pool.query("SELECT COUNT(*)::int AS count FROM worldcall_users WHERE created_at >= NOW()-INTERVAL '7 days'")
       ]);
-      reply({ok:true,stats:{accounts:Number(accounts.rows[0]?.count)||0,verified:Number(verified.rows[0]?.count)||0,newThisWeek:Number(created.rows[0]?.count)||0,online:online.size},environment:{database:databaseReady?"connected":"unavailable",ai:Boolean(env.GEMINI_API_KEY),email:Boolean(env.BREVO_API_KEY&&env.EMAIL_FROM),voice:pstnReady}});
+      reply({ok:true,stats:{accounts:Number(accounts.rows[0]?.count)||0,verified:Number(verified.rows[0]?.count)||0,newThisWeek:Number(created.rows[0]?.count)||0,online:online.size},environment:{database:databaseReady?"connected":"unavailable",ai:Boolean(env.WORLDCALL_AI_BASE_URL&&env.WORLDCALL_AI_MODEL),email:Boolean(env.BREVO_API_KEY&&env.EMAIL_FROM),voice:pstnReady}});
     }catch(error){console.error("WorldCall owner overview error:",error.message);reply({ok:false,error:"Owner overview could not be loaded."});}
   });
   socket.on("owner:users",async ({query=""}={},reply=()=>{})=>{
@@ -1813,68 +1813,69 @@ io.on("connection", socket => {
     }catch(error){console.error("WorldCall owner users error:",error.message);reply({ok:false,error:"Customer accounts could not be loaded."});}
   });
 
+  // Shared WorldCall AI gateway. It talks to any self-hosted OpenAI-compatible
+  // inference server (for example, an Ollama server exposing /v1/chat/completions).
+  async function requestWorldCallAI(messages,{maxTokens=1800,temperature=0.7}={}) {
+    const base=String(env.WORLDCALL_AI_BASE_URL||"").trim().replace(/\\/+$/,"");
+    const model=String(env.WORLDCALL_AI_MODEL||"").trim();
+    if(!base||!model) throw new Error("WorldCall AI engine is not connected. Configure WORLDCALL_AI_BASE_URL and WORLDCALL_AI_MODEL.");
+    const endpoint=/\\/v1\\/chat\\/completions$/i.test(base)?base:base+"/v1/chat/completions";
+    const headers={"Content-Type":"application/json"};
+    if(env.WORLDCALL_AI_API_KEY)headers.Authorization="Bearer "+env.WORLDCALL_AI_API_KEY;
+    const response=await fetch(endpoint,{
+      method:"POST",headers,
+      body:JSON.stringify({model,messages,max_tokens:maxTokens,temperature,stream:false}),
+      signal:AbortSignal.timeout(60000)
+    });
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok){
+      console.error("WorldCall AI engine error:",response.status,data?.error?.message||data?.error||"unknown");
+      if(response.status===401||response.status===403)throw new Error("WorldCall AI engine authentication failed. Check its server-side access key.");
+      if(response.status===429)throw new Error("WorldCall AI engine is busy or has reached its usage limit. Try again later.");
+      throw new Error("WorldCall AI engine is temporarily unavailable. Check the model server.");
+    }
+    const answer=String(data?.choices?.[0]?.message?.content||"").trim();
+    if(!answer)throw new Error("The WorldCall AI engine returned an empty response.");
+    return answer;
+  }
+
   socket.on("standalone-ai-ask",async ({question,history=[]}={},reply=()=>{})=>{
     try{
       const from=sessions.get(socket.id),prompt=String(question||"").trim();
       if(!from)return reply({ok:false,error:"Sign in first."});
       if(!prompt||prompt.length>8000)return reply({ok:false,error:"Write a message up to 8,000 characters."});
-      if(!env.GEMINI_API_KEY)return reply({ok:false,error:"WorldCall AI is not configured. Add GEMINI_API_KEY to the server environment."});
       const safeHistory=Array.isArray(history)?history.slice(-12).filter(item=>item&&["user","assistant"].includes(item.role)&&typeof item.text==="string"&&item.text.length<=8000):[];
-      const contents=safeHistory.map(item=>({role:item.role==="assistant"?"model":"user",parts:[{text:item.text}]}));
-      contents.push({role:"user",parts:[{text:prompt}]});
-      const model=env.GEMINI_MODEL||"gemini-2.5-flash";
-      const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent",{
-        method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":env.GEMINI_API_KEY},
-        body:JSON.stringify({
-          systemInstruction:{parts:[{text:"You are WorldCall AI, an advanced and honest general-purpose assistant. Help with learning, reasoning, writing, planning, coding and creative work. Explain clearly, adapt to the user's level, show steps when useful, and distinguish facts from uncertainty. Never invent sources or claim to have performed actions you did not perform. Keep responses age-appropriate and safe for a teen. You receive only text the user submits, never microphone audio or call recordings."}]},
-          contents,generationConfig:{maxOutputTokens:2400,temperature:0.7}
-        }),signal:AbortSignal.timeout(45000)
-      });
-      const data=await response.json().catch(()=>({}));
-      if(!response.ok){
-        const code=data?.error?.status||"";
-        const message=code==="RESOURCE_EXHAUSTED"?"The AI provider's current usage quota is exhausted. Try again later.":code==="PERMISSION_DENIED"?"The AI provider has not enabled access for this API key. Check its project settings.":"WorldCall AI is temporarily unavailable. Please try again.";
-        return reply({ok:false,error:message});
-      }
-      const answer=(data?.candidates?.[0]?.content?.parts||[]).map(part=>part.text||"").join("\n").trim();
-      if(!answer)return reply({ok:false,error:"AI could not produce an answer. Try rephrasing it."});
+      const messages=[
+        {role:"system",content:"You are WorldCall AI, an advanced and honest general-purpose assistant. Help with learning, reasoning, writing, planning, coding and creative work. Explain clearly, adapt to the user's level, show steps when useful, and distinguish facts from uncertainty. Never invent sources or claim to have performed actions you did not perform. Keep responses age-appropriate and safe for a teen. You receive only text the user submits, never microphone audio or call recordings."},
+        ...safeHistory.map(item=>({role:item.role==="assistant"?"assistant":"user",content:item.text})),
+        {role:"user",content:prompt}
+      ];
+      const answer=await requestWorldCallAI(messages,{maxTokens:2400});
       reply({ok:true,answer});
-    }catch(error){console.error("WorldCall standalone AI error:",error.message);reply({ok:false,error:"WorldCall AI could not respond right now. Please try again."});}
+    }catch(error){
+      console.error("WorldCall standalone AI error:",error.message);
+      reply({ok:false,error:error.message.startsWith("WorldCall AI")||error.message.startsWith("The WorldCall")?error.message:"WorldCall AI could not respond right now. Please try again."});
+    }
   });
 
   socket.on("call-ai-ask",async ({to,question,shareWithFriend=true}={},reply=()=>{})=>{
     try{
       const from=sessions.get(socket.id),targetNumber=String(to||"").trim(),prompt=String(question||"").trim();
       if(!from)return reply({ok:false,error:"Sign in first."});
-      if(!/^\d{8}$/.test(targetNumber)||targetNumber===from)return reply({ok:false,error:"This AI feature needs an active call with a friend."});
+      if(!/^\\d{8}$/.test(targetNumber)||targetNumber===from)return reply({ok:false,error:"This AI feature needs an active call with a friend."});
       if(!prompt||prompt.length>500)return reply({ok:false,error:"Ask a question between 1 and 500 characters."});
       if(!online.get(targetNumber))return reply({ok:false,error:"Your friend is no longer online."});
-      if(!env.GEMINI_API_KEY)return reply({ok:false,error:"WorldCall AI is not configured yet. Add GEMINI_API_KEY to the server environment."});
-      const model=env.GEMINI_MODEL||"gemini-2.5-flash";
-      const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent",{
-        method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":env.GEMINI_API_KEY},
-        body:JSON.stringify({
-          systemInstruction:{parts:[{text:"You are WorldCall AI, an advanced, thoughtful assistant invited into a live call. Be accurate, useful, clear and friendly. Explain complex topics step by step when useful, reason carefully, offer practical examples, and admit uncertainty instead of inventing facts. Keep answers concise by default but expand when the user asks. You only receive the text the user types into the AI panel; you cannot hear, watch, record, or infer the call. Never claim otherwise. Keep all responses age-appropriate and do not provide instructions that could put a young person at risk."}]},
-          contents:[{role:"user",parts:[{text:prompt}]}],
-          generationConfig:{maxOutputTokens:1200}
-        }),
-        signal:AbortSignal.timeout(35000)
-      });
-      const data=await response.json().catch(()=>({}));
-      if(!response.ok){
-        const code=data?.error?.status||"";
-        const message=code==="RESOURCE_EXHAUSTED"?"WorldCall AI has reached its free usage quota. Try again later.":code==="PERMISSION_DENIED"?"The AI provider has not enabled free API access for this server key.": "WorldCall AI is temporarily unavailable. Please try again later.";
-        return reply({ok:false,error:message});
-      }
-      const answer=(data?.candidates?.[0]?.content?.parts||[]).map(part=>part.text||"").join("\n").trim();
-      if(!answer)return reply({ok:false,error:"AI could not produce an answer. Try rephrasing your question."});
+      const answer=await requestWorldCallAI([
+        {role:"system",content:"You are WorldCall AI, an advanced, thoughtful assistant invited into a live call. Be accurate, useful, clear and friendly. Explain complex topics step by step when useful, reason carefully, offer practical examples, and admit uncertainty instead of inventing facts. Keep answers concise by default but expand when the user asks. You only receive the text the user types into the AI panel; you cannot hear, watch, record, or infer the call. Never claim otherwise. Keep all responses age-appropriate and do not provide instructions that could put a young person at risk."},
+        {role:"user",content:prompt}
+      ],{maxTokens:1200});
       const payload={question:prompt,answer,sender:from,senderName:publicUser(from)?.name||"Your friend"};
       socket.emit("call-ai-answer",payload);
       if(shareWithFriend===true){const targetSocket=online.get(targetNumber);if(targetSocket)io.to(targetSocket).emit("call-ai-answer",payload);}
       reply({ok:true});
     }catch(error){
-      console.error("WorldCall AI request failed:",error.message);
-      reply({ok:false,error:"WorldCall AI could not respond right now. Please try again."});
+      console.error("WorldCall call AI request failed:",error.message);
+      reply({ok:false,error:error.message.startsWith("WorldCall AI")||error.message.startsWith("The WorldCall")?error.message:"WorldCall AI could not respond right now. Please try again."});
     }
   });
 
