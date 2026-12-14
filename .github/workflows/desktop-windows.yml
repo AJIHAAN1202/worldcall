@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "desktop/**"
+      - "download-center/**"
       - "public/**"
       - "package.json"
       - ".github/workflows/desktop-windows.yml"
@@ -15,7 +16,7 @@ permissions:
 
 jobs:
   build-windows:
-    name: Build Windows desktop installer
+    name: Build WorldCall Windows apps
     runs-on: windows-latest
     steps:
       - name: Check out repository
@@ -24,30 +25,39 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "24"
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
       - name: Install desktop build dependencies
         working-directory: desktop
         run: npm install
       - name: Build WorldCall Windows installer
         working-directory: desktop
         run: npm run dist:win
-      - name: Upload installer
+      - name: Build WorldCall Download Center
+        run: dotnet publish download-center/WorldCall.DownloadCenter.csproj --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -p:DebugSymbols=false -o download-center/publish
+      - name: Upload Windows apps
         uses: actions/upload-artifact@v4
         with:
-          name: WorldCall-Windows-Desktop
-          path: desktop/dist/WorldCall-Setup.exe
+          name: WorldCall-Windows-Apps
+          path: |
+            desktop/dist/WorldCall-Setup.exe
+            download-center/publish/WorldCall-Download-Center.exe
           if-no-files-found: error
           retention-days: 30
-      - name: Publish public Windows installer
+      - name: Publish public Windows downloads
         uses: softprops/action-gh-release@v2
         with:
           tag_name: desktop-build-${{ github.run_number }}
-          name: WorldCall Desktop for Windows (build ${{ github.run_number }})
+          name: WorldCall for Windows (build ${{ github.run_number }})
           body: |
-            Install WorldCall Desktop to enable game detection and the floating gaming sidebar on Windows.
+            **WorldCall Download Center** is a small standalone app. Open it and select **Download WorldCall** to get the full Windows installer.
 
-            Download **WorldCall-Setup.exe**, run the installer, then sign in to WorldCall. The companion starts with Windows and can be controlled from Personal → My profile → Game sidebar overlay.
-          files: desktop/dist/WorldCall-Setup.exe
+            You can also download **WorldCall-Setup.exe** directly if you prefer to skip the Download Center.
+          files: |
+            desktop/dist/WorldCall-Setup.exe
+            download-center/publish/WorldCall-Download-Center.exe
           draft: false
           prerelease: false
           make_latest: true
-
