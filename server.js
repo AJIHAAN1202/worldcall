@@ -719,13 +719,15 @@ io.on("connection", socket => {
   socket.on("group-call-join",async ({groupId}={},reply=()=>{})=>{
     const from=sessions.get(socket.id),id=String(groupId||"");
     if(!from)return reply({ok:false,error:"Sign in first."});
-    if(!/^[1-9]\d{0,17}$/.test(id))return reply({ok:false,error:"Choose a valid group."});
+    if(!/^(?:[1-9][0-9]{0,17}|party:[1-9][0-9]{0,17})$/.test(id))return reply({ok:false,error:"Choose a valid group or gaming party."});
     try{
       const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
-      const access=await pool.query(
-        "SELECT g.name FROM worldcall_groups g JOIN worldcall_group_members m ON m.group_id=g.id WHERE g.id=$1 AND m.user_number=$2",
-        [id,from]);
-      if(!access.rowCount)return reply({ok:false,error:"You are not a member of this group."});
+      const partyMatch=/^party:([1-9][0-9]{0,17})$/.exec(id);
+      const rawId=partyMatch?partyMatch[1]:id;
+      const access=partyMatch
+        ? await pool.query("SELECT p.name FROM worldcall_game_parties p JOIN worldcall_game_party_members m ON m.party_id=p.id WHERE p.id=$1 AND m.user_number=$2 AND p.status='open'",[rawId,from])
+        : await pool.query("SELECT g.name FROM worldcall_groups g JOIN worldcall_group_members m ON m.group_id=g.id WHERE g.id=$1 AND m.user_number=$2",[rawId,from]);
+      if(!access.rowCount)return reply({ok:false,error:partyMatch?"You are not a member of this active gaming party.":"You are not a member of this group."});
       let room=groupCallRooms.get(id);
       if(!room){room=new Map();groupCallRooms.set(id,room);}
       if(!room.has(from)&&room.size>=4)return reply({ok:false,error:"This group call is full. The current limit is 4 participants."});
