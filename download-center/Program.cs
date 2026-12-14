@@ -248,6 +248,7 @@ internal sealed class DownloadCenterForm : Form
             }
 
             await output.FlushAsync(token);
+            await output.DisposeAsync();
             File.Move(tempPath, installerPath, true);
             progress.Value = 100;
             downloaded = true;
