@@ -1870,7 +1870,25 @@ io.on("connection", socket => {
         pool.query("SELECT COUNT(*)::int AS count FROM worldcall_users WHERE email_verified_at IS NOT NULL"),
         pool.query("SELECT COUNT(*)::int AS count FROM worldcall_users WHERE created_at >= NOW()-INTERVAL '7 days'")
       ]);
-      reply({ok:true,stats:{accounts:Number(accounts.rows[0]?.count)||0,verified:Number(verified.rows[0]?.count)||0,newThisWeek:Number(created.rows[0]?.count)||0,online:online.size},environment:{database:databaseReady?"connected":"unavailable",ai:Boolean(env.WORLDCALL_AI_BASE_URL&&env.WORLDCALL_AI_MODEL),email:Boolean(env.BREVO_API_KEY&&env.EMAIL_FROM),voice:pstnReady}});
+      const activeRooms=[...groupCallRooms.values()].filter(room=>room.size>0);
+      const activeParticipants=activeRooms.reduce((total,room)=>total+room.size,0);
+      const rssMb=Math.round(process.memoryUsage().rss/1024/1024);
+      reply({ok:true,stats:{
+        accounts:Number(accounts.rows[0]?.count)||0,
+        verified:Number(verified.rows[0]?.count)||0,
+        newThisWeek:Number(created.rows[0]?.count)||0,
+        online:online.size,
+        activeGroupCalls:activeRooms.length,
+        callParticipants:activeParticipants,
+        uptimeSeconds:Math.floor(process.uptime()),
+        memoryRssMb:rssMb
+      },environment:{
+        database:databaseReady?"connected":"unavailable",
+        ai:Boolean(env.WORLDCALL_AI_BASE_URL&&env.WORLDCALL_AI_MODEL),
+        email:Boolean(env.BREVO_API_KEY&&env.EMAIL_FROM),
+        voice:pstnReady,
+        turnRelay:Boolean(env.WORLDCALL_TURN_URLS&&env.WORLDCALL_TURN_USERNAME&&env.WORLDCALL_TURN_CREDENTIAL)
+      }});
     }catch(error){console.error("WorldCall owner overview error:",error.message);reply({ok:false,error:"Owner overview could not be loaded."});}
   });
   socket.on("owner:users",async ({query=""}={},reply=()=>{})=>{
