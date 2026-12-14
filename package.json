@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "start": "node server.js",
-    "check": "node --check server.js && node --check public/app.js && node --check public/productivity.js",
+    "check": "node --check server.js && node --check public/app.js && node --check public/productivity.js && node --check public/desktop-overlay.js && node --check desktop/main.cjs && node --check desktop/preload.cjs && node --check desktop/game-prompt.js && node -e \"JSON.parse(require('fs').readFileSync('desktop/package.json','utf8'))\"",
     "test": "npm run check"
   },
   "engines": {
