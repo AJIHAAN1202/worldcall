@@ -2639,10 +2639,42 @@ document.addEventListener("click",event=>{
   $("gamePartyCreatePanel")?.classList.add("hidden");
   if($("gamePartyName"))$("gamePartyName").value="";
   if($("gamePartyGame"))$("gamePartyGame").value="";
-  setGamePartyStatus("Party created successfully! Invite code: "+(result.party?.inviteCode||"created"),"success");
+  const followup=$("gamePartyCreatedPanel");
+  if(followup){
+   followup.dataset.partyId=result.party?.id||"";
+   followup.dataset.inviteCode=result.party?.inviteCode||"";
+   $("gamePartyCreatedCode").textContent=result.party?.inviteCode||"Unavailable";
+   followup.classList.remove("hidden");
+  }
+  setGamePartyStatus("Party created! Now invite your friends or share the code.","success");
   loadPlayTogether();
  });
 },true);
+ document.addEventListener("click",event=>{
+  const target=event.target?.closest?.("#gamePartyInviteFriend,#gamePartyCopyCode,#gamePartyDone");
+  if(!target)return;
+  event.preventDefault();
+  const panel=$("gamePartyCreatedPanel");
+  if(!panel)return;
+  if(target.id==="gamePartyDone"){panel.classList.add("hidden");return;}
+  if(target.id==="gamePartyCopyCode"){
+   const code=panel.dataset.inviteCode||"";
+   if(!code)return setGamePartyStatus("No invite code is available.","error");
+   if(navigator.clipboard?.writeText)navigator.clipboard.writeText(code).then(()=>setGamePartyStatus("Invite code copied: "+code,"success")).catch(()=>setGamePartyStatus("Your invite code is "+code,"success"));
+   else setGamePartyStatus("Your invite code is "+code,"success");
+   return;
+  }
+  const number=$("gamePartyFriendId")?.value.trim()||"",partyId=panel.dataset.partyId||"";
+  if(!/^\\d{8}$/.test(number))return setGamePartyStatus("Enter your friend's 8-digit WorldCall ID.","error");
+  target.disabled=true;
+  socket.timeout(10000).emit("invite-game-party-member",{partyId,number},(err,res)=>{
+   target.disabled=false;
+   if(err||!res?.ok)return setGamePartyStatus(res?.error||"Invitation could not be sent.","error");
+   $("gamePartyFriendId").value="";
+   setGamePartyStatus("Invitation sent successfully!","success");
+   loadPlayTogether();
+  });
+ });
  $("joinGameParty").onclick=()=>{const inviteCode=$("joinGamePartyCode").value.trim().toUpperCase();if(!/^[A-F0-9]{8}$/.test(inviteCode))return setState("Enter the 8-character invite code.");$("joinGameParty").disabled=true;socket.timeout(10000).emit("join-game-party",{inviteCode},(e,r)=>{$("joinGameParty").disabled=false;if(e||!r?.ok)return setState(r?.error||"Could not join party.");$("joinGamePartyCode").value="";loadPlayTogether();setState("You joined "+r.party.name+".");});};
 socket.on("play-party-updated",()=>loadPlayTogether());
 socket.on("play-party-launch-countdown",data=>{if(data?.partyId){loadPlayTogether();setState("Party countdown started. Get ready to launch your game.");}});
