@@ -12,6 +12,7 @@ document.addEventListener("click",event=>{
  }
 },true);
 let mode="register",me=null,authPassword=null,peer=null,peerName=null,selectedChatId=null,selectedChatType="direct",selectedGroupId=null,selectedGroupName="",selectedSpaceId=null,selectedChannelId=null,selectedChannelName="",currentSpaceRole="member",replyingToMessage=null,editingMessageId=null,typingStopTimer=null,remoteTypingTimer=null,lastTypingSentAt=0,pendingReadMessageIds=new Set(),pc=null,localStream=null,cameraStream=null,screenStream=null,screenSender=null,incoming=null,muted=false,videoEnabled=false,pendingCandidates=[];
+let screenAudioContext=null,screenAudioDestination=null,screenAudioSources=[];
 let accessPanelOpen=false;
 let pendingAvatarData=null,profileSetupActive=false,friendNicknames={};
 let meetingLockedWorkspace=null,meetingLockedCategory=null;
@@ -238,6 +239,7 @@ function cleanup(){
  pendingCandidates=[];if(pc){pc.close();pc=null;}
  if(localStream){localStream.getTracks().forEach(t=>t.stop());localStream=null;}
  if(cameraStream){cameraStream.getTracks().forEach(t=>t.stop());cameraStream=null;}videoEnabled=false;$("toggleVideo").textContent="Turn on video";$("toggleVideo").classList.remove("active");$("localVideo").classList.add("hidden");$("localVideoPlaceholder").classList.remove("hidden");$("localVideo").srcObject=null;
+ if(screenAudioContext){screenAudioSources.forEach(source=>{try{source.disconnect();}catch(e){}});screenAudioDestination?.stream.getTracks().forEach(track=>track.stop());screenAudioContext.close().catch(()=>{});screenAudioContext=null;screenAudioDestination=null;screenAudioSources=[];}
  if(screenStream){screenStream.getTracks().forEach(t=>t.stop());screenStream=null;}
  screenSender=null;remoteShareState=null;accessPanelOpen=false;peerName=null;if(controlRequestTimer)clearTimeout(controlRequestTimer);controlRequestTimer=0;pageControlGranted=false;pageControlRequested=false;pageControlRequestSent=false;pageControlEnabled=false;$("remotePointer").classList.add("hidden");$("remoteAudio").srcObject=null;$("remoteVideo").srcObject=null;$("remoteCameraVideo").srcObject=null;$("screenSharePanel").classList.add("hidden");$("localShareVideo").srcObject=null;$("localSharePreview").classList.add("hidden");
  $("shareScreen").textContent=isPhone()&&!navigator.mediaDevices?.getDisplayMedia?"Share camera":"Share screen";peer=null;incoming=null;updateMeetingWorkspaceLock(false);updateParticipantTiles();updateControlUI();controls(false);
@@ -1058,15 +1060,19 @@ $("shareScreen").onclick=async()=>{
  try{
   if(navigator.mediaDevices?.getDisplayMedia){
    try{
-    const chosen=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:{ideal:15,max:30}},audio:false});
+    const chosen=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:{ideal:15,max:30}},audio:true});
     const track=chosen.getVideoTracks()[0];
+    if(!track)throw new Error("No screen video track was selected.");
     await screenSender.replaceTrack(track);
+    let audioShared=false;
+    try{audioShared=await startScreenAudioMix(chosen);}catch(audioError){console.warn("Shared-tab audio could not be enabled",audioError);}
+
     screenStream=chosen;
     $("localShareVideo").srcObject=chosen;$("localSharePreview").classList.remove("hidden");updateControlUI();
     socket.emit("screen-share-state",{to:peer,active:true,kind:"screen"});
     track.onended=()=>{if(screenStream)stopScreenShare();};
     $("shareScreen").textContent="Stop sharing";
-    setState("You're sharing your selected screen. Stop anytime.");
+    setState(audioShared?"Screen and selected tab audio are being shared. Stop anytime.":(chosen.getAudioTracks().length?"Screen shared. Tab audio could not be connected; your microphone is still active.":"Screen shared. Choose a browser tab and enable Share tab audio to share its sound."));
     return;
    }catch(e){
     if(e.name==="NotAllowedError"||e.name==="AbortError")throw e;
@@ -1077,8 +1083,44 @@ $("shareScreen").onclick=async()=>{
   await startCameraShare();
  }catch(e){setState(e.name==="NotAllowedError"||e.name==="AbortError"?"Sharing was cancelled.":e.name==="NotFoundError"?"No camera was found on this device.":"Sharing unavailable: "+e.message);}
 };
+async function startScreenAudioMix(displayStream){
+ const displayAudio=displayStream.getAudioTracks()[0];
+ if(!displayAudio)return false;
+ const micTrack=localStream?.getAudioTracks()[0];
+ const sender=pc?.getSenders().find(item=>item.track?.kind==="audio");
+ if(!micTrack||!sender)throw new Error("Your microphone audio connection is not ready.");
+ const AudioContextClass=window.AudioContext||window.webkitAudioContext;
+ if(!AudioContextClass)throw new Error("This browser cannot mix microphone and shared-tab audio.");
+ const context=new AudioContextClass();
+ try{
+  const destination=context.createMediaStreamDestination();
+  const micSource=context.createMediaStreamSource(new MediaStream([micTrack]));
+  const displaySource=context.createMediaStreamSource(new MediaStream([displayAudio]));
+  micSource.connect(destination);displaySource.connect(destination);
+  await context.resume();
+  const mixedTrack=destination.stream.getAudioTracks()[0];
+  if(!mixedTrack)throw new Error("Could not create the shared audio stream.");
+  await sender.replaceTrack(mixedTrack);
+  screenAudioContext=context;screenAudioDestination=destination;screenAudioSources=[micSource,displaySource];
+  return true;
+ }catch(error){await context.close().catch(()=>{});throw error;}
+}
+async function stopScreenAudioMix(){
+ if(!screenAudioContext)return;
+ try{
+  const sender=pc?.getSenders().find(item=>item.track?.kind==="audio");
+  const micTrack=localStream?.getAudioTracks()[0];
+  if(sender&&micTrack)await sender.replaceTrack(micTrack);
+ }catch(error){console.warn("Could not restore microphone audio after screen sharing",error);}
+ screenAudioSources.forEach(source=>{try{source.disconnect();}catch(e){}});
+ screenAudioSources=[];
+ screenAudioDestination?.stream.getTracks().forEach(track=>track.stop());
+ const context=screenAudioContext;screenAudioContext=null;screenAudioDestination=null;
+ await context.close().catch(()=>{});
+}
 async function stopScreenShare(){
  if(!screenStream)return;
+ await stopScreenAudioMix();
  socket.emit("screen-share-state",{to:peer,active:videoEnabled,kind:videoEnabled?"camera":null});
  try{if(screenSender)await screenSender.replaceTrack(videoEnabled&&cameraStream?cameraStream.getVideoTracks()[0]:null);}catch(e){console.warn("Could not restore video track cleanly",e);}
  screenStream.getTracks().forEach(t=>t.stop());screenStream=null;
