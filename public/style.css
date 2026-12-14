@@ -1084,3 +1084,10 @@ body[data-app-theme="emerald"] .wc-world-tab[aria-selected="true"],body[data-app
 .wc-org-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
 .wc-org-actions button{min-height:42px;padding:10px 15px;border-radius:11px;font-weight:850;cursor:pointer}
 .wc-org-note{display:block;max-width:560px;margin-top:14px;color:#94a3b8;font-size:10px;line-height:1.6}
+
+/* User-reviewed AI draft assist in the personal message composer */
+.chat-ai-assist{min-height:34px;padding:6px 10px;border:1px solid #7765a8;border-radius:9px;background:linear-gradient(130deg,#2e2850,#20344b);color:#e6dcff;font-size:10px;font-weight:850;cursor:pointer}
+.chat-ai-assist:disabled{opacity:.55;cursor:wait}
+.wc-org-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+.wc-org-actions button{min-height:42px;padding:10px 15px;border-radius:11px;font-weight:850;cursor:pointer}
+.wc-org-note{display:block;max-width:560px;margin-top:14px;color:#94a3b8;font-size:10px;line-height:1.6}
