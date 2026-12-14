@@ -452,7 +452,7 @@ function runGlobalSearch(query){
  });
 }
 function notifyWorldCallMessage(tag,body="You have a new message."){
- if(!localStorage.getItem("worldcall_notifications_enabled")||document.visibilityState!=="hidden")return;
+ if(localStorage.getItem("worldcall_notifications_enabled")!=="true"||document.visibilityState!=="hidden")return;
  if(!("Notification"in window)||Notification.permission!=="granted")return;
  try{
   const notification=new Notification("WorldCall",{body:String(body||"You have a new message."),tag:"worldcall-"+String(tag||"message")});
@@ -496,6 +496,7 @@ function setupWorldCallSocialBar(){
 
 function finishAuthentication(user,password){
  me=user;
+ window.dispatchEvent(new CustomEvent("worldcall:authenticated",{detail:{number:String(user?.number||"")}}));
  authPassword=password;
  pendingSignupEmail="";
  pendingSignupPassword="";
