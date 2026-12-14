@@ -7,7 +7,7 @@
 </head><body>
 <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
 <main class="shell">
-<header class="topbar"><div class="brand-mark">W<span>✦</span></div><div class="brand-copy"><b>WorldCall</b><small>MEET BEYOND BORDERS</small></div><div class="top-spacer"></div><button id="installApp" class="install-app-button" type="button" aria-label="Install WorldCall on this device"><span>↓</span> Install WorldCall</button><span id="installStatus" class="install-status" role="status" aria-live="polite" tabindex="-1"></span><div class="wc-top-tools hidden" id="worldCallTopTools">
+<header class="topbar"><div class="brand-mark">W<span>✦</span></div><div class="brand-copy"><b>WorldCall</b><small>MEET BEYOND BORDERS</small></div><div class="top-spacer"></div><button id="installApp" class="install-app-button" type="button" aria-label="Install WorldCall on this device"><span>↓</span> Install WorldCall</button><a id="downloadWorldCallDesktop" class="install-app-button wc-desktop-download-top" href="https://github.com/AJIHAAN1202/worldcall/releases/latest/download/WorldCall-Setup.exe" aria-label="Download WorldCall Desktop for Windows"><span>▣</span> Windows app</a><span id="installStatus" class="install-status" role="status" aria-live="polite" tabindex="-1"></span><div class="wc-top-tools hidden" id="worldCallTopTools">
  <div class="wc-search-wrap"><input id="globalSearch" type="search" maxlength="80" placeholder="Search chats, groups & Spaces…" autocomplete="off" aria-label="Search WorldCall"><div id="globalSearchResults" class="wc-search-results hidden" role="listbox" aria-label="Search results"></div></div>
  <label class="wc-presence-wrap"><span class="wc-presence-dot"></span><select id="presenceSelect" aria-label="Your presence"><option>Available</option><option>Busy</option><option>Away</option><option>Gaming</option></select></label>
  <span id="presenceCount" class="wc-presence-count">0 online</span>
@@ -208,7 +208,7 @@
   finished=true;clearTimeout(timer);
   const app=document.createElement("script");
   app.src="/app.js?v=80";
-  app.onload=()=>{const loadDesktopOverlay=()=>{const overlay=document.createElement("script");overlay.src="/desktop-overlay.js?v=1";overlay.onerror=()=>console.error("WorldCall Desktop overlay module could not be loaded.");document.body.appendChild(overlay);};const productivity=document.createElement("script");productivity.src="/productivity.js?v=2";productivity.onload=loadDesktopOverlay;productivity.onerror=loadDesktopOverlay;document.body.appendChild(productivity);};
+  app.onload=()=>{const loadDesktopOverlay=()=>{const overlay=document.createElement("script");overlay.src="/desktop-overlay.js?v=2";overlay.onerror=()=>console.error("WorldCall Desktop overlay module could not be loaded.");document.body.appendChild(overlay);};const productivity=document.createElement("script");productivity.src="/productivity.js?v=2";productivity.onload=loadDesktopOverlay;productivity.onerror=loadDesktopOverlay;document.body.appendChild(productivity);};
   app.onerror=()=>{
    const net=document.getElementById("net"),state=document.getElementById("callState");
    if(net)net.textContent="Interface unavailable";
