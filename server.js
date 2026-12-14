@@ -152,6 +152,8 @@ async function initialiseAccountTables() {
   await pool.query("CREATE TABLE IF NOT EXISTS worldcall_game_party_poll_options (id BIGSERIAL PRIMARY KEY,poll_id BIGINT NOT NULL REFERENCES worldcall_game_party_polls(id) ON DELETE CASCADE,label VARCHAR(40) NOT NULL,position SMALLINT NOT NULL,UNIQUE(poll_id,position),UNIQUE(poll_id,label))");
   await pool.query("CREATE TABLE IF NOT EXISTS worldcall_game_party_poll_votes (poll_id BIGINT NOT NULL REFERENCES worldcall_game_party_polls(id) ON DELETE CASCADE,option_id BIGINT NOT NULL REFERENCES worldcall_game_party_poll_options(id) ON DELETE CASCADE,user_number CHAR(8) NOT NULL REFERENCES worldcall_users(number) ON DELETE CASCADE,updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),PRIMARY KEY(poll_id,user_number))");
   await pool.query("CREATE INDEX IF NOT EXISTS worldcall_game_party_poll_votes_option_idx ON worldcall_game_party_poll_votes(option_id)");
+  await pool.query("CREATE TABLE IF NOT EXISTS worldcall_productivity_items (id BIGSERIAL PRIMARY KEY,owner CHAR(8) NOT NULL REFERENCES worldcall_users(number) ON DELETE CASCADE,kind VARCHAR(12) NOT NULL,title VARCHAR(120) NOT NULL,body VARCHAR(5000) NOT NULL DEFAULT '',due_at TIMESTAMPTZ,completed BOOLEAN NOT NULL DEFAULT FALSE,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
+  await pool.query("CREATE INDEX IF NOT EXISTS worldcall_productivity_owner_kind_due_idx ON worldcall_productivity_items(owner,kind,completed,due_at,updated_at DESC)");
   databaseReady = true;
   console.log("WorldCall account database is ready.");
 }
