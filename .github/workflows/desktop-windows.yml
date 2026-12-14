@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-windows:
@@ -34,6 +34,20 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: WorldCall-Windows-Desktop
-          path: desktop/dist/*.exe
+          path: desktop/dist/WorldCall-Setup.exe
           if-no-files-found: error
           retention-days: 30
+      - name: Publish public Windows installer
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: desktop-build-${{ github.run_number }}
+          name: WorldCall Desktop for Windows (build ${{ github.run_number }})
+          body: |
+            Install WorldCall Desktop to enable game detection and the floating gaming sidebar on Windows.
+
+            Download **WorldCall-Setup.exe**, run the installer, then sign in to WorldCall. The companion starts with Windows and can be controlled from Personal → My profile → Game sidebar overlay.
+          files: desktop/dist/WorldCall-Setup.exe
+          draft: false
+          prerelease: false
+          make_latest: true
+
