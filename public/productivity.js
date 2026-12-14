@@ -3,7 +3,7 @@
   "use strict";
   const root = document.getElementById("wcProductivityRoot");
   if (!root) return;
-  const state = { items: [], tab: "task", editingId: null, loaded: false, loading: false };
+  const state = { items: [], tab: "task", editingId: null, loaded: false, loading: false, ownerNumber: "" };
   const byId = id => document.getElementById(id);
   root.innerHTML = `
     <div class="wc-productivity-shell">
@@ -71,6 +71,8 @@
     socket.timeout(12000).emit(event,payload,(error,result)=>callback(error,result));
   }
   function loadItems(){
+    const currentOwner=String(me?.number||\"\");
+    if(state.ownerNumber!==currentOwner){state.ownerNumber=currentOwner;state.items=[];state.loaded=false;state.editingId=null;}
     if(!me||!me.number){setStatus("Sign in to load your private productivity workspace.",true);list.textContent="Sign in to view your items.";return;}
     state.loading=true;renderList();
     emit("productivity:load",{},(error,result)=>{
@@ -103,7 +105,7 @@
   form.addEventListener("submit",event=>{event.preventDefault();saveItem({id:state.editingId,kind:state.tab,title:title.value.trim(),body:body.value.trim(),dueAt:due.value?new Date(due.value).toISOString():null,completed:false});});
   byId("wcProdCancelEdit").addEventListener("click",()=>{clearEditor();setStatus("Edit cancelled.");});
   byId("wcProdRefresh").addEventListener("click",loadItems);
-  document.addEventListener("click",event=>{const nav=event.target.closest('.wc-nav-menu [data-category="productivity"]');if(nav&&(!state.loaded||!state.loading))loadItems();});
+  document.addEventListener("click",event=>{const nav=event.target.closest('.wc-nav-menu [data-category="productivity"]');if(nav&&(state.ownerNumber!==String(me?.number||\"\")||!state.loaded||!state.loading))loadItems();});
   socket.on("connect",()=>{const page=root.closest('[data-category="productivity"]');if(page&&!page.hidden)loadItems();});
   syncTab();
 })();
