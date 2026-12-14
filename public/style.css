@@ -1158,3 +1158,12 @@ body.wc-desktop-overlay-mode.wc-desktop-overlay-expanded #wcDesktopDrawer{displa
 .wc-desktop-download-top:hover,.wc-desktop-setting-download:hover{filter:brightness(1.12);transform:translateY(-1px)}
 .wc-desktop-setting-download{display:inline-flex;align-items:center;justify-content:center;gap:7px;width:max-content;max-width:100%;padding:10px 13px;border:1px solid #8172d3;border-radius:10px;background:linear-gradient(120deg,#3d376e,#243b58);color:#f0edff;text-decoration:none;font-size:10px;font-weight:850;transition:filter .18s,transform .18s}
 @media(max-width:620px){.wc-desktop-download-top{font-size:0;padding:9px 11px}.wc-desktop-download-top span{font-size:14px}}
+
+/* Prominent Windows companion download on the signed-out landing card */
+.wc-auth-desktop-download{display:flex;align-items:center;gap:12px;width:100%;margin:18px 0 4px;padding:13px 15px;border:1px solid #8b7ce0;border-radius:13px;background:linear-gradient(110deg,#28284d,#17374a);color:#f5f3ff;text-decoration:none;box-shadow:0 8px 26px #7567d522;transition:transform .18s ease,filter .18s ease,box-shadow .18s ease}
+.wc-auth-desktop-download:hover{transform:translateY(-2px);filter:brightness(1.12);box-shadow:0 12px 30px #7567d533}
+.wc-auth-download-icon{display:grid;place-items:center;flex:0 0 38px;height:38px;border-radius:11px;background:#8b7ce0;color:#fff;font-size:19px}
+.wc-auth-desktop-download>span:nth-child(2){display:grid;gap:3px;min-width:0;flex:1}
+.wc-auth-desktop-download b{font-size:12px;letter-spacing:.1px}
+.wc-auth-desktop-download small{font-size:9px;color:#b7c4d9}
+.wc-auth-desktop-download>strong{font-size:21px;color:#a7f0d7}
