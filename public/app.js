@@ -2316,9 +2316,17 @@ async function switchMicrophoneDevice(){
   fresh=await navigator.mediaDevices.getUserMedia({audio:id?{deviceId:{exact:id}}:true,video:false});
   const track=fresh.getAudioTracks()[0],sender=pc.getSenders().find(item=>item.track?.kind==="audio");
   if(!track||!sender)throw new Error("Microphone sender is not ready. Rejoin the meeting and try again.");
+  // Rebuild the mixed microphone + shared-tab track around the newly selected mic.
+  const remixSharedAudio=!!screenAudioContext&&!!screenStream;
+  if(remixSharedAudio)await stopScreenAudioMix();
   await sender.replaceTrack(track);track.enabled=!muted;
   localStream.getAudioTracks().forEach(old=>{localStream.removeTrack(old);old.stop();});
-  localStream.addTrack(track);setState("Microphone changed.");
+  localStream.addTrack(track);
+  if(remixSharedAudio){
+   try{await startScreenAudioMix(screenStream);}
+   catch(error){console.warn("Could not reconnect shared-tab audio after changing microphones",error);setState("Microphone changed. Shared-tab audio could not be reconnected.");return;}
+  }
+  setState("Microphone changed.");
  }catch(e){fresh?.getTracks().forEach(t=>t.stop());setState("Could not switch microphone: "+e.message);}
 }
 async function applyAudioOutput(){
