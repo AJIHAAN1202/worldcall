@@ -451,11 +451,11 @@ function runGlobalSearch(query){
   if($("globalSearch")?.value.trim()===term)renderGlobalSearchResults(result.results||[],term);
  });
 }
-function notifyWorldCallMessage(tag){
+function notifyWorldCallMessage(tag,body="You have a new message."){
  if(!localStorage.getItem("worldcall_notifications_enabled")||document.visibilityState!=="hidden")return;
  if(!("Notification"in window)||Notification.permission!=="granted")return;
  try{
-  const notification=new Notification("WorldCall",{body:"You have a new message.",tag:"worldcall-"+String(tag||"message")});
+  const notification=new Notification("WorldCall",{body:String(body||"You have a new message."),tag:"worldcall-"+String(tag||"message")});
   notification.onclick=()=>{window.focus();notification.close();};
  }catch(error){}
 }
@@ -701,6 +701,7 @@ $("incomingCallAccept").addEventListener("click",acceptIncomingCall);
 $("incomingCallDecline").addEventListener("click",declineIncomingCall);
 socket.on("incoming-call",({from}={})=>{
  if(!from?.number)return;
+  notifyWorldCallMessage("incoming-call-"+from.number,"Incoming meeting from "+(from.name||"a WorldCall member")+". Open WorldCall to answer.");
  if(peer||incoming||groupCallId){socket.emit("hangup",{to:from.number});return;}
  ignoredIncomingCallSignals.delete(String(from.number));
  incoming=from;
@@ -2598,7 +2599,7 @@ $("createGameParty").onclick=()=>{const name=$("gamePartyName").value.trim(),gam
 $("joinGameParty").onclick=()=>{const inviteCode=$("joinGamePartyCode").value.trim().toUpperCase();if(!/^[A-F0-9]{8}$/.test(inviteCode))return setState("Enter the 8-character invite code.");$("joinGameParty").disabled=true;socket.timeout(10000).emit("join-game-party",{inviteCode},(e,r)=>{$("joinGameParty").disabled=false;if(e||!r?.ok)return setState(r?.error||"Could not join party.");$("joinGamePartyCode").value="";loadPlayTogether();setState("You joined "+r.party.name+".");});};
 socket.on("play-party-updated",()=>loadPlayTogether());
 socket.on("play-party-launch-countdown",data=>{if(data?.partyId){loadPlayTogether();setState("Party countdown started. Get ready to launch your game.");}});
-socket.on("play-party-invited",()=>{setState("You received a WorldCall gaming party invitation.");loadPlayTogether();});
+socket.on("play-party-invited",()=>{notifyWorldCallMessage("gaming-party-invite","You received a WorldCall gaming party invitation.");setState("You received a WorldCall gaming party invitation.");loadPlayTogether();});
 socket.on("play-party-message",m=>{if(m?.partyId)loadPlayTogether();});
 socket.on("play-party-event-updated",m=>{if(m?.partyId)loadPlayTogether();});
 socket.on("play-party-poll-updated",m=>{if(m?.partyId)loadPlayTogether();});
