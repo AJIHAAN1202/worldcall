@@ -2569,7 +2569,7 @@ function renderPlayParties(parties){
   const partyVoiceId="party:"+p.id;
    const voiceTools=document.createElement("div");voiceTools.className="play-party-voice-tools";
    const voiceJoin=document.createElement("button");voiceJoin.type="button";voiceJoin.className="secondary";voiceJoin.dataset.partyVoice=partyVoiceId;
-   voiceJoin.onclick=()=>{if(groupCallId===partyVoiceId)toggleWorldCallGroupMute();else startWorldCallGroupCall(partyVoiceId);};
+   voiceJoin.onclick=()=>{if(groupCallId===partyVoiceId){toggleWorldCallGroupMute();return;}document.querySelector('.wc-game-navigation [data-category="voice"]')?.click();startWorldCallGroupCall(partyVoiceId);};
    const voiceLeave=document.createElement("button");voiceLeave.type="button";voiceLeave.className="play-party-leave";voiceLeave.dataset.partyVoiceLeave=partyVoiceId;voiceLeave.textContent="Leave voice";
    voiceLeave.onclick=()=>{if(groupCallId===partyVoiceId)leaveWorldCallGroupCall();};
    voiceTools.append(voiceJoin,voiceLeave);card.append(voiceTools);
