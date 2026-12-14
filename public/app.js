@@ -812,7 +812,7 @@ async function startWorldCallGroupCall(groupId){
  if(!/^(?:[1-9][0-9]{0,17}|party:[1-9][0-9]{0,17})$/.test(String(groupId||"")))return groupCallStatus("Enter a valid group or gaming party ID.");
  $("groupCallJoin").disabled=true;groupCallStatus("Checking group membership and microphone access…");
  try{
-  groupCallLocalStream=await navigator.mediaDevices.getUserMedia({audio:true,video:false});
+  groupCallLocalStream=await getMic();
   socket.timeout(10000).emit("group-call-join",{groupId},async(error,result)=>{
    if(error||!result?.ok){
     groupCallLocalStream?.getTracks().forEach(track=>track.stop());groupCallLocalStream=null;
@@ -1811,7 +1811,7 @@ $("voiceNote").onclick=async()=>{
  if(!window.MediaRecorder)return setState("Voice notes are not supported in this browser.");
  let stream;
  try{
-  stream=await navigator.mediaDevices.getUserMedia({audio:true});
+  stream=await getMic();
   const type=["audio/webm;codecs=opus","audio/webm","audio/mp4"].find(t=>MediaRecorder.isTypeSupported(t));
   voiceChunks=[];voiceRecorder=new MediaRecorder(stream,type?{mimeType:type}:undefined);voiceStart=Date.now();
   voiceRecorder.ondataavailable=e=>{if(e.data?.size)voiceChunks.push(e.data);};
@@ -2313,7 +2313,7 @@ async function switchMicrophoneDevice(){
  let fresh=null;
  try{
   const id=$("audioInput").value;
-  fresh=await navigator.mediaDevices.getUserMedia({audio:id?{deviceId:{exact:id}}:true,video:false});
+  fresh=await getMic();
   const track=fresh.getAudioTracks()[0],sender=pc.getSenders().find(item=>item.track?.kind==="audio");
   if(!track||!sender)throw new Error("Microphone sender is not ready. Rejoin the meeting and try again.");
   // Rebuild the mixed microphone + shared-tab track around the newly selected mic.
@@ -2873,7 +2873,9 @@ socket.on("play-party-poll-updated",m=>{if(m?.partyId)loadPlayTogether();});
 
  const personal=el("section","wc-world-view");personal.dataset.worldView="personal";
  const organisation=el("section","wc-world-view organisation-view");organisation.dataset.worldView="organisation";organisation.hidden=true;
- organisation.innerHTML='<div class="organisation-card"><div class="organisation-symbol">▦</div><div class="eyebrow">WORLDCALL FOR TEAMS</div><h1>Your organisation space.</h1><p>Organisation accounts, team administration and shared workspaces are being prepared as a separate WorldCall experience.</p><span class="soon-label">COMING SOON</span></div>';
+ organisation.innerHTML='<div class="organisation-card"><div class="organisation-symbol">▦</div><div class="eyebrow">WORLDCALL FOR TEAMS</div><h1>Bring your team together.</h1><p>Create a shared Space for your team, organise channels, invite members and manage roles. Team Spaces use your existing WorldCall account.</p><div class="wc-org-actions"><button id="wcOpenTeamSpaces" type="button" class="primary">Open Team Spaces ↗</button><button id="wcCreateTeamSpace" type="button" class="secondary">＋ Create a Team Space</button></div><small class="wc-org-note">Team collaboration is powered by WorldCall Spaces. Dedicated organisation billing and managed company accounts are not enabled yet.</small></div>';
+ organisation.querySelector("#wcOpenTeamSpaces")?.addEventListener("click",()=>{tabs.querySelector('[data-world="personal"]')?.click();menu.querySelector('[data-category="spaces"]')?.click();});
+ organisation.querySelector("#wcCreateTeamSpace")?.addEventListener("click",()=>{tabs.querySelector('[data-world="personal"]')?.click();menu.querySelector('[data-category="spaces"]')?.click();byId("newSpace")?.click();});
  const gaming=el("section","wc-world-view gaming-world");gaming.dataset.worldView="gaming";gaming.hidden=true;
 
  const personalLayout=el("div","wc-personal-layout");
@@ -3287,7 +3289,7 @@ socket.on("play-party-poll-updated",m=>{if(m?.partyId)loadPlayTogether();});
     const title=document.createElement("h1");title.textContent="What are we figuring out today?";
     const desc=document.createElement("p");desc.textContent="Explore ideas, learn something new, solve problems or build something.";
     const suggestions=document.createElement("div");suggestions.className="wc-ai-suggestions";
-    [["Explain a topic","Explain a difficult topic in simple steps."],["Brainstorm ideas","Help me brainstorm creative ideas."],["Coding help","Help me understand and improve some code."]].forEach(([label,prompt])=>{const b=document.createElement("button");b.type="button";b.textContent=label;b.onclick=()=>{input.value=prompt;input.focus();};suggestions.append(b);});
+    [["Explain a topic","Explain a difficult topic in simple steps."],["Brainstorm ideas","Help me brainstorm creative ideas."],["Coding help","Help me understand and improve some code."],["Translate text","Translate the following text into the language I specify. Preserve its meaning and tone. Ask me for the target language if I have not specified one."],["Summarize meeting notes","Turn my notes into a clear meeting summary with decisions, action items and open questions. Do not invent details."]].forEach(([label,prompt])=>{const b=document.createElement("button");b.type="button";b.textContent=label;b.onclick=()=>{input.value=prompt;input.focus();};suggestions.append(b);});
     welcome.append(orb,kicker,title,desc,suggestions);messages.append(welcome);
    }else thread.forEach(item=>addMessage(item.role,item.text));
    messages.scrollTop=messages.scrollHeight;
