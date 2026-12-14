@@ -207,8 +207,8 @@
   if(finished)return;
   finished=true;clearTimeout(timer);
   const app=document.createElement("script");
-  app.src="/app.js?v=78";
-  app.onload=()=>{const productivity=document.createElement("script");productivity.src="/productivity.js?v=1";productivity.onerror=()=>console.error("WorldCall Productivity module could not be loaded.");document.body.appendChild(productivity);};
+  app.src="/app.js?v=79";
+  app.onload=()=>{const productivity=document.createElement("script");productivity.src="/productivity.js?v=2";productivity.onerror=()=>console.error("WorldCall Productivity module could not be loaded.");document.body.appendChild(productivity);};
   app.onerror=()=>{
    const net=document.getElementById("net"),state=document.getElementById("callState");
    if(net)net.textContent="Interface unavailable";
