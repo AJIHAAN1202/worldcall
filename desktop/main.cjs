@@ -91,6 +91,7 @@ function setWindowExternalNavigation(window) {
 }
 
 function createMainWindow() {
+  const startHidden = process.argv.includes("--hidden");
   mainWindow = new BrowserWindow({
     width: 1220,
     height: 820,
@@ -108,7 +109,11 @@ function createMainWindow() {
     }
   });
   setWindowExternalNavigation(mainWindow);
-  mainWindow.once("ready-to-show", () => mainWindow && mainWindow.show());
+  mainWindow.once("ready-to-show", () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    if (startHidden) mainWindow.hide();
+    else mainWindow.show();
+  });
   mainWindow.on("close", event => {
     if (!quitting) {
       event.preventDefault();
@@ -443,6 +448,17 @@ ipcMain.on("wc:game-prompt-response", (event, choice) => {
 
 app.whenReady().then(() => {
   settings = readSettings();
+  if (process.platform === "win32" && app.isPackaged) {
+    try {
+      app.setLoginItemSettings({
+        openAtLogin: true,
+        path: process.execPath,
+        args: ["--hidden"]
+      });
+    } catch (error) {
+      console.warn("WorldCall could not register Windows startup:", error.message);
+    }
+  }
   createMainWindow();
   createTray();
   startGameMonitor();
