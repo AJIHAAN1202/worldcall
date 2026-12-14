@@ -1098,3 +1098,57 @@ body[data-app-theme="emerald"] .wc-world-tab[aria-selected="true"],body[data-app
 .wc-owner-toolbar button:disabled{opacity:.55;cursor:wait}
 .wc-owner-stats{grid-template-columns:repeat(auto-fit,minmax(125px,1fr))}
 .wc-owner-stats article b{overflow-wrap:anywhere}
+
+/* WorldCall game companion setting */
+.wc-desktop-setting-card{display:flex;align-items:center;justify-content:space-between;gap:18px;max-width:760px;margin-top:16px;padding:18px;border:1px solid #394967;border-radius:16px;background:linear-gradient(135deg,#17243a,#111a2a)}
+.wc-desktop-setting-copy{min-width:0}
+.wc-desktop-setting-copy .eyebrow{font-size:9px;color:#b7a9ff;letter-spacing:1.5px;font-weight:900}
+.wc-desktop-setting-copy h2{margin:7px 0;font:800 18px Manrope,sans-serif;color:#edf2ff}
+.wc-desktop-setting-copy p{max-width:510px;margin:0;color:#aab8cc;font-size:11px;line-height:1.6}
+.wc-desktop-setting-copy small{display:block;margin-top:9px;color:#9db1cc;font-size:10px;line-height:1.5}
+.wc-desktop-setting-switch{display:flex;align-items:center;gap:9px;flex:0 0 auto;padding:10px 12px;border:1px solid #465978;border-radius:12px;background:#0d1726;color:#e7ecf9;font-size:10px;font-weight:850;cursor:pointer}
+.wc-desktop-setting-switch input{width:17px;height:17px;accent-color:#9281ff}
+.wc-desktop-setting-switch input:disabled{cursor:not-allowed}
+@media(max-width:650px){.wc-desktop-setting-card{align-items:flex-start;flex-direction:column}.wc-desktop-setting-switch{align-self:flex-start}}
+
+/* Standalone, transparent game overlay window */
+html:has(body.wc-desktop-overlay-mode),body.wc-desktop-overlay-mode{width:100%;height:100%;min-height:0;margin:0;padding:0;overflow:hidden!important;background:transparent!important}
+body.wc-desktop-overlay-mode .shell,body.wc-desktop-overlay-mode .ambient,body.wc-desktop-overlay-mode>footer{display:none!important}
+body.wc-desktop-overlay-mode #wcDesktopOverlayRoot [hidden]{display:none!important}
+#wcDesktopOverlayRoot{position:fixed;inset:0;z-index:2147483000;pointer-events:none;color:#edf3ff;font-family:"Segoe UI",Arial,sans-serif}
+#wcDesktopBubble{position:absolute;right:8px;bottom:8px;width:70px;height:70px;border:1px solid #b9a8ff;border-radius:50%;background:radial-gradient(circle at 28% 20%,#6f60c9,#302b5d 54%,#11182a);box-shadow:0 8px 28px #000b,0 0 0 5px #9b8aff25;color:#fff;cursor:pointer;pointer-events:auto;display:grid;place-items:center}
+.wc-desktop-bubble-mark{font:900 27px Manrope,sans-serif;letter-spacing:-2px}
+#wcDesktopBubble>i{position:absolute;right:13px;top:11px;font-size:13px;color:#e5cfff;font-style:normal}
+.wc-desktop-bubble-pulse{position:absolute;inset:-6px;border:1px solid #9b8aff70;border-radius:50%;animation:wc-desktop-pulse 2.6s ease-out infinite}
+@keyframes wc-desktop-pulse{0%{transform:scale(.91);opacity:.7}100%{transform:scale(1.25);opacity:0}}
+.wc-desktop-drawer{position:absolute;inset:0;display:flex;flex-direction:column;gap:10px;padding:13px;border:1px solid #687ba7aa;border-radius:19px;background:linear-gradient(150deg,#19263bfa,#0d1422f7 72%);box-shadow:0 16px 46px #000c;pointer-events:auto;overflow:hidden}
+.wc-desktop-drawer-head{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:42px;-webkit-app-region:drag}
+.wc-desktop-drag{display:flex;align-items:center;gap:9px}
+.wc-desktop-brand{display:grid;place-items:center;width:36px;height:36px;border-radius:12px;background:linear-gradient(135deg,#6e5bc5,#354b79);font:900 21px Manrope}
+.wc-desktop-brand span{font-size:9px;color:#e8d6ff}
+.wc-desktop-drag>div{display:grid;gap:2px}
+.wc-desktop-drag b{font-size:11px;letter-spacing:1.3px}
+.wc-desktop-drag small{font-size:8px;letter-spacing:1.5px;color:#a99be2}
+.wc-desktop-head-actions{display:flex;gap:5px;-webkit-app-region:no-drag}
+.wc-desktop-head-actions button{width:29px;height:28px;border:1px solid #465674;border-radius:8px;background:#18243a;color:#e5eaff;font-size:14px;cursor:pointer}
+.wc-desktop-live{display:flex;align-items:center;gap:7px;padding:7px 9px;border:1px solid #33445f;border-radius:9px;background:#111b2c;color:#aabbd2;font-size:9px;line-height:1.4}
+.wc-desktop-live-dot{width:7px;height:7px;border-radius:50%;background:#6ed6ae;box-shadow:0 0 9px #6ed6ae99;flex:0 0 auto}
+.wc-desktop-section{display:grid;gap:7px;padding:10px;border:1px solid #35445e;border-radius:12px;background:#121d2e}
+.wc-desktop-section-head{display:flex;align-items:center;justify-content:space-between;gap:7px}
+.wc-desktop-section-head b{font-size:9px;letter-spacing:1.1px;color:#e5eaff}
+.wc-desktop-section-head small{font-size:7px;letter-spacing:.8px;color:#998cc9}
+.wc-desktop-input-row{display:flex;gap:6px;min-width:0}
+.wc-desktop-input-row input,.wc-desktop-input-row select{min-width:0;width:100%;height:34px;padding:7px 9px;border:1px solid #40516d;border-radius:8px;background:#0a1423;color:#e9efff;font-size:10px;outline:none}
+.wc-desktop-input-row select{flex:0 0 105px}
+.wc-desktop-input-row input:focus,.wc-desktop-input-row select:focus{border-color:#9d8aff;box-shadow:0 0 0 2px #9d8aff27}
+.wc-desktop-input-row button,.wc-desktop-wide{min-height:34px;padding:7px 10px;border:1px solid #9585eb;border-radius:8px;background:linear-gradient(120deg,#6151a8,#3b587c);color:white;font-size:10px;font-weight:850;white-space:nowrap;cursor:pointer}
+.wc-desktop-wide{width:100%}
+.wc-desktop-control-grid,.wc-desktop-shortcuts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.wc-desktop-control-grid button,.wc-desktop-shortcuts button{min-width:0;min-height:34px;padding:7px 8px;border:1px solid #465675;border-radius:8px;background:#1a2940;color:#e6ecf8;font-size:9px;font-weight:800;cursor:pointer}
+.wc-desktop-control-grid button.wc-desktop-end{border-color:#82536a;background:#382333;color:#ffd8e3}
+.wc-desktop-control-grid button:disabled,.wc-desktop-input-row button:disabled{opacity:.4;cursor:not-allowed}
+.wc-desktop-drawer-foot{display:grid;gap:6px;margin-top:auto}
+.wc-desktop-drawer-foot button{min-height:34px;border:1px solid #7e70cb;border-radius:9px;background:#2c2a4a;color:#e9e3ff;font-size:10px;font-weight:850;cursor:pointer}
+.wc-desktop-drawer-foot small{text-align:center;color:#7f91ab;font-size:8px}
+body.wc-desktop-overlay-mode.wc-desktop-overlay-expanded #wcDesktopDrawer{display:flex}
+@media(prefers-reduced-motion:reduce){.wc-desktop-bubble-pulse{animation:none;opacity:.4}}
