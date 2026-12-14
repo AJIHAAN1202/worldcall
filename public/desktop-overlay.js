@@ -15,7 +15,8 @@
       '<h2>Game sidebar overlay</h2>' +
       '<p>When a game or full-screen app opens, WorldCall can ask whether to show a small floating bubble. Click the bubble for quick calls, group voice and gaming tools.</p>' +
       '<small id="wcDesktopSettingStatus" role="status">Checking desktop companion…</small></div>' +
-      '<label class="wc-desktop-setting-switch"><input id="wcDesktopOverlayEnabled" type="checkbox"><span></span><b>Enable game overlay</b></label>';
+      '<label class="wc-desktop-setting-switch"><input id="wcDesktopOverlayEnabled" type="checkbox"><span></span><b>Enable game overlay</b></label>' +
+      '<a class="wc-desktop-setting-download" href="https://github.com/AJIHAAN1202/worldcall/releases/latest/download/WorldCall-Setup.exe">↓ Download WorldCall Desktop for Windows</a>';
     profile.append(card);
 
     const toggle = card.querySelector("#wcDesktopOverlayEnabled");
