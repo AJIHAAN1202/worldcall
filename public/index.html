@@ -207,7 +207,7 @@
   if(finished)return;
   finished=true;clearTimeout(timer);
   const app=document.createElement("script");
-  app.src="/app.js?v=71";
+  app.src="/app.js?v=72";
   app.onerror=()=>{
    const net=document.getElementById("net"),state=document.getElementById("callState");
    if(net)net.textContent="Interface unavailable";
