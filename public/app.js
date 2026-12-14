@@ -761,12 +761,13 @@ function ensureGroupCallPanel(){
  const card=document.querySelector(".room-card");
  if(!card||$("groupCallPanel"))return;
  const panel=document.createElement("section");panel.id="groupCallPanel";panel.className="wc-group-call-panel";
- panel.innerHTML='<div class="wc-group-call-head"><div><small>WORLDCALL GROUP VOICE</small><h3>Bring your group into the room</h3><p>Start a live audio/video call from one of your existing group chats.</p></div><span id="groupCallBadge">READY · 4 MAX</span></div><div class="wc-group-call-join"><label for="groupCallId">GROUP ID</label><input id="groupCallId" inputmode="numeric" maxlength="18" placeholder="Enter group ID"><button id="groupCallUseSelected" type="button" class="wc-group-call-primary">Use open group</button><button id="groupCallJoin" type="button" class="wc-group-call-primary">Join group call ↗</button></div><div id="groupCallActivePanel" class="hidden"><div class="wc-group-call-live"><span><i></i> LIVE GROUP CALL</span><b id="groupCallTitle"></b></div><div id="groupCallTiles" class="wc-group-call-tiles"></div><div class="wc-group-call-controls"><button id="groupCallMute" type="button">Mute microphone</button><button id="groupCallCamera" type="button">Turn camera on</button><button id="groupCallLeave" type="button" class="wc-group-call-end">Leave group call</button></div></div><p id="groupCallStatus" class="wc-group-call-status" role="status">Choose a group chat ID to start or join its call.</p>';
+ panel.innerHTML='<div class="wc-group-call-head"><div><small>WORLDCALL GROUP VOICE</small><h3>Bring your group into the room</h3><p>Start a live audio/video call from one of your existing group chats.</p></div><span id="groupCallBadge">READY · 4 MAX</span></div><div class="wc-group-call-join"><label for="groupCallId">GROUP ID</label><input id="groupCallId" inputmode="numeric" maxlength="18" placeholder="Enter group ID"><button id="groupCallUseSelected" type="button" class="wc-group-call-primary">Use open group</button><button id="groupCallJoin" type="button" class="wc-group-call-primary">Join group call ↗</button></div><div id="groupCallActivePanel" class="hidden"><div class="wc-group-call-live"><span><i></i> LIVE GROUP CALL</span><b id="groupCallTitle"></b></div><div id="groupCallTiles" class="wc-group-call-tiles"></div><div class="wc-group-call-controls"><button id="groupCallMute" type="button">Mute microphone</button><button id="groupCallCamera" type="button">Turn camera on</button><button id="groupCallShare" type="button">Share screen</button><button id="groupCallLeave" type="button" class="wc-group-call-end">Leave group call</button></div></div><p id="groupCallStatus" class="wc-group-call-status" role="status">Choose a group chat ID to start or join its call.</p>';
  card.insertBefore(panel,card.querySelector(".stage"));
  $("groupCallUseSelected").onclick=()=>{if(!selectedGroupId){groupCallStatus("Open a group chat first, then use its group ID here.");return;} $("groupCallId").value=String(selectedGroupId);groupCallStatus("Ready to join "+(selectedGroupName||"your open group")+".");};
  $("groupCallJoin").onclick=()=>startWorldCallGroupCall($("groupCallId").value.trim());
  $("groupCallMute").onclick=toggleWorldCallGroupMute;
  $("groupCallCamera").onclick=toggleWorldCallGroupCamera;
+ $("groupCallShare").onclick=toggleWorldCallGroupScreenShare;
  $("groupCallLeave").onclick=leaveWorldCallGroupCall;
 }
 function groupCallStatus(message){const node=$("groupCallStatus");if(node)node.textContent=message;}
@@ -862,6 +863,31 @@ async function toggleWorldCallGroupCamera(){
   $("groupCallCamera").textContent="Turn camera off";$("groupCallCamera").classList.add("active");
  }catch(error){groupCallStatus(error.name==="NotAllowedError"?"Camera permission was blocked. Allow camera access in browser settings.":"Camera could not be started: "+error.message);}
 }
+let groupCallScreenStream=null;
+async function toggleWorldCallGroupScreenShare(){
+ if(!groupCallId)return;
+ if(groupCallScreenStream){
+  const cameraTrack=groupCallCameraOn?groupCallCameraStream?.getVideoTracks()[0]||null:null;
+  for(const state of groupCallPeers.values())await state.videoSender.replaceTrack(cameraTrack);
+  groupCallScreenStream.getTracks().forEach(track=>track.stop());groupCallScreenStream=null;
+  const localTile=$("groupCallTiles")?.querySelector('[data-group-call-user="'+me.number+'"]');
+  if(localTile){const video=localTile.querySelector("video");video.srcObject=groupCallCameraOn?groupCallCameraStream:null;if(!groupCallCameraOn)localTile.querySelector(".wc-group-call-avatar").classList.remove("hidden");}
+  $("groupCallShare").textContent="Share screen";$("groupCallShare").classList.remove("active");
+  groupCallStatus("Screen sharing stopped.");return;
+ }
+ if(!navigator.mediaDevices?.getDisplayMedia)return groupCallStatus("Screen sharing is not supported in this browser. Try Chrome or Edge on desktop.");
+ try{
+  const stream=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:{ideal:15,max:30}},audio:false});
+  const track=stream.getVideoTracks()[0];if(!track)throw new Error("No screen video track was selected.");
+  for(const state of groupCallPeers.values())await state.videoSender.replaceTrack(track);
+  groupCallScreenStream=stream;
+  const localTile=groupCallTile(me.number,me.name,true),video=localTile.querySelector("video");
+  video.srcObject=stream;video.play().catch(()=>{});localTile.querySelector(".wc-group-call-avatar").classList.add("hidden");
+  $("groupCallShare").textContent="Stop sharing";$("groupCallShare").classList.add("active");
+  track.onended=()=>{if(groupCallScreenStream)toggleWorldCallGroupScreenShare();};
+  groupCallStatus("Your screen is being shared with the group. Browser audio sharing is not included.");
+ }catch(error){groupCallStatus(error.name==="NotAllowedError"||error.name==="AbortError"?"Screen sharing was cancelled.":"Could not share your screen: "+error.message);}
+}
 function removeWorldCallGroupPeer(number){
  const state=groupCallPeers.get(number);if(state){state.pc.close();groupCallPeers.delete(number);}
  const tile=$("groupCallTiles")?.querySelector('[data-group-call-user="'+number+'"]');tile?.remove();
@@ -869,6 +895,7 @@ function removeWorldCallGroupPeer(number){
 }
 function leaveWorldCallGroupCall(){
  if(!groupCallId)return;
+ if(groupCallScreenStream){groupCallScreenStream.getTracks().forEach(track=>track.stop());groupCallScreenStream=null;}
  const id=groupCallId;socket.emit("group-call-leave",{groupId:id});
  for(const number of [...groupCallPeers.keys()])removeWorldCallGroupPeer(number);
  groupCallLocalStream?.getTracks().forEach(track=>track.stop());groupCallCameraStream?.getTracks().forEach(track=>track.stop());
