@@ -75,8 +75,10 @@
     if(state.ownerNumber!==currentOwner){state.ownerNumber=currentOwner;state.items=[];state.loaded=false;state.editingId=null;}
     if(!me||!me.number){setStatus("Sign in to load your private productivity workspace.",true);list.textContent="Sign in to view your items.";return;}
     state.loading=true;renderList();
+    const requestedOwner=currentOwner;
     emit("productivity:load",{},(error,result)=>{
       state.loading=false;
+      if(String(me?.number||"")!==requestedOwner){state.items=[];state.loaded=false;state.ownerNumber=String(me?.number||"");if(me?.number)loadItems();return;}
       if(error||!result||!result.ok){setStatus(result&&result.error||"Could not load your workspace. Try refreshing.",true);list.textContent=result&&result.error||"Your items could not be loaded.";return;}
       state.items=Array.isArray(result.items)?result.items:[];state.loaded=true;setStatus("Synced with your WorldCall account.");renderList();
     });
@@ -105,6 +107,7 @@
   form.addEventListener("submit",event=>{event.preventDefault();saveItem({id:state.editingId,kind:state.tab,title:title.value.trim(),body:body.value.trim(),dueAt:due.value?new Date(due.value).toISOString():null,completed:false});});
   byId("wcProdCancelEdit").addEventListener("click",()=>{clearEditor();setStatus("Edit cancelled.");});
   byId("wcProdRefresh").addEventListener("click",loadItems);
+  window.addEventListener("worldcall:authenticated",()=>{const current=String(me?.number||"");if(state.ownerNumber!==current){state.ownerNumber=current;state.items=[];state.loaded=false;state.editingId=null;}const page=root.closest('[data-category="productivity"]');if(page&&!page.hidden&&!state.loading)loadItems();});
   document.addEventListener("click",event=>{const nav=event.target.closest('.wc-nav-menu [data-category="productivity"]');if(nav&&!state.loading&&(state.ownerNumber!==String(me?.number||"")||!state.loaded))loadItems();});
   socket.on("connect",()=>{const page=root.closest('[data-category="productivity"]');if(page&&!page.hidden)loadItems();});
   syncTab();
