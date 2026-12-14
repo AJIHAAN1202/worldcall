@@ -1079,3 +1079,8 @@ body[data-app-theme="emerald"] .wc-world-tab[aria-selected="true"],body[data-app
 .play-party-voice-tools button{min-height:36px;font-size:10px}
 @media(max-width:900px){.wc-productivity-grid{grid-template-columns:1fr}.wc-productivity-editor,.wc-productivity-list-panel{padding:14px}}
 @media(max-width:600px){.wc-productivity-hero{align-items:flex-start;padding:16px}.wc-productivity-stat{min-width:76px;padding:9px}.wc-productivity-stat span{font-size:24px}.wc-productivity-hero p{font-size:11px}.wc-prod-item-heading{display:grid}.wc-prod-item-heading small{text-align:left}.wc-productivity-tabs button{flex:1}.wc-productivity-section-title h3{font-size:15px}}
+
+/* Organisation workspace shortcuts into account-backed Team Spaces */
+.wc-org-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+.wc-org-actions button{min-height:42px;padding:10px 15px;border-radius:11px;font-weight:850;cursor:pointer}
+.wc-org-note{display:block;max-width:560px;margin-top:14px;color:#94a3b8;font-size:10px;line-height:1.6}
