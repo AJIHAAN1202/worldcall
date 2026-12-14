@@ -1,6 +1,6 @@
 {
   "name": "worldcall-desktop",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "WorldCall Windows desktop companion and game overlay",
   "main": "main.cjs",
@@ -41,7 +41,9 @@
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
-      "createStartMenuShortcut": true
-    }
+      "createStartMenuShortcut": true,
+      "runAfterFinish": true
+    },
+    "artifactName": "WorldCall-Setup.${ext}"
   }
 }
