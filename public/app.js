@@ -809,7 +809,7 @@ async function startWorldCallGroupCall(groupId){
  if(!me||!socket.connected)return groupCallStatus("Sign in and reconnect before joining a group call.");
  if(peer||groupCallId)return groupCallStatus("End your current call before joining another.");
  if(!navigator.mediaDevices?.getUserMedia)return groupCallStatus("Microphone access requires a secure HTTPS connection.");
- if(!/^[1-9]\\d{0,17}$/.test(String(groupId||"")))return groupCallStatus("Enter a valid group ID.");
+ if(!/^(?:[1-9][0-9]{0,17}|party:[1-9][0-9]{0,17})$/.test(String(groupId||"")))return groupCallStatus("Enter a valid group or gaming party ID.");
  $("groupCallJoin").disabled=true;groupCallStatus("Checking group membership and microphone access…");
  try{
   groupCallLocalStream=await navigator.mediaDevices.getUserMedia({audio:true,video:false});
@@ -827,7 +827,7 @@ async function startWorldCallGroupCall(groupId){
    for(const item of result.peers||[])createWorldCallGroupPeer(String(item.number),item.name,true);
    groupCallStatus("Connected to the group room. Share the group ID only with members.");
    $("groupCallMute").textContent="Mute microphone";$("groupCallCamera").textContent="Turn camera on";
-   setState("Group call active · "+groupCallName);
+   setState("Group call active · "+groupCallName);window.wcRefreshPartyVoiceControls?.();
   });
  }catch(error){
   groupCallLocalStream?.getTracks().forEach(track=>track.stop());groupCallLocalStream=null;
@@ -873,17 +873,17 @@ function leaveWorldCallGroupCall(){
  groupCallLocalStream=null;groupCallCameraStream=null;groupCallId=null;groupCallName="";groupCallMuted=false;groupCallCameraOn=false;
  $("groupCallTiles")?.replaceChildren();$("groupCallActivePanel")?.classList.add("hidden");$("groupCallJoin")?.classList.remove("hidden");
  $("groupCallJoin").disabled=false;$("groupCallMute")?.classList.remove("active");$("groupCallCamera")?.classList.remove("active");
- updateMeetingWorkspaceLock(false);groupCallStatus("You left the group call.");setState("Group call ended.");
+ updateMeetingWorkspaceLock(false);groupCallStatus("You left the group call.");setState("Group call ended.");window.wcRefreshPartyVoiceControls?.();
 }
 socket.on("group-call-peer-joined",data=>{
  if(!groupCallId||String(data?.groupId)!==groupCallId||!data.participant)return;
  groupCallTile(String(data.participant.number),data.participant.name,false);
  if($("groupCallBadge"))$("groupCallBadge").textContent="LIVE · "+(groupCallPeers.size+2)+"/4";
- groupCallStatus((data.participant.name||"A member")+" joined the group call.");
+ groupCallStatus((data.participant.name||"A member")+" joined the group call.");window.wcRefreshPartyVoiceControls?.();
 });
 socket.on("group-call-peer-left",data=>{
  if(!groupCallId||String(data?.groupId)!==groupCallId)return;
- removeWorldCallGroupPeer(String(data.number));groupCallStatus("A participant left the group call.");
+ removeWorldCallGroupPeer(String(data.number));groupCallStatus("A participant left the group call.");window.wcRefreshPartyVoiceControls?.();
 });
 socket.on("group-call-signal",async({groupId,from,data}={})=>{
  if(!groupCallId||String(groupId)!==groupCallId||!from||!data)return;
@@ -2566,7 +2566,23 @@ function renderPlayParties(parties){
   (p.messages||[]).forEach(m=>{const line=document.createElement("p");const who=document.createElement("b");who.textContent=m.sender===me?.number?"You":m.name;const body=document.createElement("span");body.textContent=m.body;line.append(who,body);history.append(line);});
   const form=document.createElement("form");form.className="play-party-chat-form";const input=document.createElement("input");input.maxLength=500;input.placeholder="Message your party…";input.setAttribute("aria-label","Party chat message");const send=document.createElement("button");send.type="submit";send.textContent="Send";form.append(input,send);form.onsubmit=e=>{e.preventDefault();const body=input.value.trim();if(!body)return;send.disabled=true;socket.timeout(10000).emit("send-game-party-message",{partyId:p.id,body},(err,r)=>{send.disabled=false;if(err||!r?.ok)return setState(r?.error||"Could not send party message.");input.value="";});};chat.append(chatTitle,history,form);card.append(chat);
   if(p.owner===me?.number){const row=document.createElement("div");row.className="play-party-invite";const idInput=document.createElement("input");idInput.inputMode="numeric";idInput.maxLength=8;idInput.placeholder="Friend's 8-digit ID";const invite=document.createElement("button");invite.type="button";invite.className="secondary";invite.textContent="Invite";invite.onclick=()=>{const number=idInput.value.trim();if(!/^\d{8}$/.test(number))return setState("Enter a friend's 8-digit WorldCall ID.");invite.disabled=true;socket.timeout(10000).emit("invite-game-party-member",{partyId:p.id,number},(e,r)=>{invite.disabled=false;if(e||!r?.ok)return setState(r?.error||"Could not send invitation.");idInput.value="";setState(r.message);});};row.append(idInput,invite);card.append(row);}
-  const leave=document.createElement("button");leave.type="button";leave.className="play-party-leave";leave.textContent=p.owner===me?.number?"Close party":"Leave party";leave.onclick=()=>{if(!confirm(p.owner===me?.number?"Close this party for everyone?":"Leave this party?"))return;leave.disabled=true;socket.timeout(10000).emit("leave-game-party",{partyId:p.id},(e,r)=>{leave.disabled=false;if(e||!r?.ok)return setState(r?.error||"Could not update party.");loadPlayTogether();setState(r.closed?"Party closed.":"You left the party.");});};card.append(leave);root.append(card);
+  const partyVoiceId="party:"+p.id;
+   const voiceTools=document.createElement("div");voiceTools.className="play-party-voice-tools";
+   const voiceJoin=document.createElement("button");voiceJoin.type="button";voiceJoin.className="secondary";voiceJoin.dataset.partyVoice=partyVoiceId;
+   voiceJoin.onclick=()=>{if(groupCallId===partyVoiceId)toggleWorldCallGroupMute();else startWorldCallGroupCall(partyVoiceId);};
+   const voiceLeave=document.createElement("button");voiceLeave.type="button";voiceLeave.className="play-party-leave";voiceLeave.dataset.partyVoiceLeave=partyVoiceId;voiceLeave.textContent="Leave voice";
+   voiceLeave.onclick=()=>{if(groupCallId===partyVoiceId)leaveWorldCallGroupCall();};
+   voiceTools.append(voiceJoin,voiceLeave);card.append(voiceTools);
+   window.wcRefreshPartyVoiceControls=()=>{
+    document.querySelectorAll("[data-party-voice]").forEach(button=>{
+     const active=groupCallId===button.dataset.partyVoice;
+     button.textContent=active?(groupCallMuted?"Unmute party voice":"Mute party voice"):"Join party voice · 4 max";
+     button.disabled=Boolean(groupCallId&&!active);
+    });
+    document.querySelectorAll("[data-party-voice-leave]").forEach(button=>button.classList.toggle("hidden",groupCallId!==button.dataset.partyVoiceLeave));
+   };
+   window.wcRefreshPartyVoiceControls();
+   const leave=document.createElement("button");leave.type="button";leave.className="play-party-leave";leave.textContent=p.owner===me?.number?"Close party":"Leave party";leave.onclick=()=>{if(!confirm(p.owner===me?.number?"Close this party for everyone?":"Leave this party?"))return;leave.disabled=true;socket.timeout(10000).emit("leave-game-party",{partyId:p.id},(e,r)=>{leave.disabled=false;if(e||!r?.ok)return setState(r?.error||"Could not update party.");loadPlayTogether();setState(r.closed?"Party closed.":"You left the party.");});};card.append(leave);root.append(card);
  });
  const updateCountdowns=()=>$("playPartyList").querySelectorAll("[data-launch-at]").forEach(node=>{const target=Number(node.dataset.launchAt);if(!target){node.textContent="Ready check · waiting for the host";return;}const remaining=Math.max(0,Math.ceil((target-Date.now())/1000));node.textContent=remaining>0?"MATCH STARTS IN "+remaining+"…":"COUNTDOWN COMPLETE · Launch your game when ready.";});
  updateCountdowns();if($("playPartyList").querySelector("[data-launch-at]"))playPartyCountdownTimer=setInterval(updateCountdowns,250);
@@ -2873,9 +2889,11 @@ socket.on("play-party-poll-updated",m=>{if(m?.partyId)loadPlayTogether();});
  const toolsPage=page("tools","MEETING CONTROL CENTRE","Meeting tools","Connection diagnostics, room preferences and meeting utilities.");
  const aiPage=page("ai","WORLDCALL AI","AI Companion","A dedicated place for your AI assistant.");
  const profilePage=page("profile","YOUR ACCOUNT","Profile & appearance","Update your profile photo, username, display name and WorldCall theme.");
+  const productivityPage=page("productivity","YOUR PERSONAL WORKSPACE","Productivity","Tasks, notes and upcoming events. Your items are private to your account.");
+  const productivityRoot=el("div","wc-productivity-root");productivityRoot.id="wcProductivityRoot";productivityPage.append(productivityRoot);
  const profileForm=byId("profileSettingsForm");if(profileForm)profilePage.append(profileForm);
- const categories=[meetings,messages,contacts,groups,spaces,toolsPage,aiPage,profilePage];
- const navItems=[["Meetings","◉","meetings"],["Messages","✉","messages"],["Contacts","♡","contacts"],["Group chats","▤","groups"],["Spaces","◇","spaces"],["Meeting tools","⌘","tools"],["AI Companion","✧","ai"],["My profile","♙","profile"]];
+ const categories=[meetings,messages,contacts,groups,spaces,toolsPage,aiPage,profilePage,productivityPage];
+ const navItems=[["Meetings","◉","meetings"],["Messages","✉","messages"],["Contacts","♡","contacts"],["Group chats","▤","groups"],["Spaces","◇","spaces"],["Meeting tools","⌘","tools"],["AI Companion","✧","ai"],["My profile","♙","profile"],["Productivity","▣","productivity"]];
  navItems.forEach(([label,icon,key])=>menu.append(navButton(label,icon,key)));
  
  const messageLayout=el("div","wc-messages-layout");
