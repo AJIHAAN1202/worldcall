@@ -1,0 +1,39 @@
+name: WorldCall Windows desktop installer
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "desktop/**"
+      - "public/**"
+      - "package.json"
+      - ".github/workflows/desktop-windows.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    name: Build Windows desktop installer
+    runs-on: windows-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Install desktop build dependencies
+        working-directory: desktop
+        run: npm install
+      - name: Build WorldCall Windows installer
+        working-directory: desktop
+        run: npm run dist:win
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: WorldCall-Windows-Desktop
+          path: desktop/dist/*.exe
+          if-no-files-found: error
+          retention-days: 30
