@@ -3,7 +3,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#080909"><meta name="description" content="WorldCall — calls, collaboration and game nights in one place."><meta name="application-name" content="WorldCall"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="WorldCall"><meta name="mobile-web-app-capable" content="yes">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg" type="image/svg+xml">
-<title>WorldCall — Meet beyond borders</title><link rel="stylesheet" href="/style.css?v=67">
+<title>WorldCall — Meet beyond borders</title><link rel="stylesheet" href="/style.css?v=68">
 </head><body>
 <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
 <main class="shell">
@@ -207,7 +207,7 @@
   if(finished)return;
   finished=true;clearTimeout(timer);
   const app=document.createElement("script");
-  app.src="/app.js?v=77";
+  app.src="/app.js?v=78";
   app.onload=()=>{const productivity=document.createElement("script");productivity.src="/productivity.js?v=1";productivity.onerror=()=>console.error("WorldCall Productivity module could not be loaded.");document.body.appendChild(productivity);};
   app.onerror=()=>{
    const net=document.getElementById("net"),state=document.getElementById("callState");
