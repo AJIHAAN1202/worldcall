@@ -3347,9 +3347,11 @@ socket.on("play-party-poll-updated",m=>{if(m?.partyId)loadPlayTogether();});
    socket.timeout(12000).emit("owner:overview",{},(err,data)=>{
     if(err||!data?.ok){services.textContent=data?.error||"Owner console could not connect.";return;}
     const s=data.stats;stats.innerHTML="";
-    [["ACCOUNTS",s.accounts],["ONLINE",s.online],["NEW THIS WEEK",s.newThisWeek]].forEach(([label,value])=>{const card=document.createElement("article"),small=document.createElement("small"),b=document.createElement("b");small.textContent=label;b.textContent=value;card.append(small,b);stats.append(card);});
+     const uptime=Math.max(0,Number(s.uptimeSeconds)||0);
+     const uptimeLabel=uptime>=86400?Math.floor(uptime/86400)+"d "+Math.floor((uptime%86400)/3600)+"h":uptime>=3600?Math.floor(uptime/3600)+"h "+Math.floor((uptime%3600)/60)+"m":Math.floor(uptime/60)+"m";
+     [["ACCOUNTS",s.accounts],["VERIFIED",s.verified],["ONLINE",s.online],["NEW THIS WEEK",s.newThisWeek],["ACTIVE GROUP CALLS",s.activeGroupCalls],["CALL PARTICIPANTS",s.callParticipants],["SERVER UPTIME",uptimeLabel],["MEMORY RSS",String(s.memoryRssMb)+" MB"]].forEach(([label,value])=>{const card=document.createElement("article"),small=document.createElement("small"),b=document.createElement("b");small.textContent=label;b.textContent=value??"—";card.append(small,b);stats.append(card);});
 
-    services.textContent="Services · Database: "+data.environment.database+" · AI key: "+(data.environment.ai?"configured":"missing")+" · Email: "+(data.environment.email?"configured":"missing")+" · Voice: "+(data.environment.voice?"configured":"not configured");
+     services.textContent="Services · Database: "+data.environment.database+" · AI model endpoint: "+(data.environment.ai?"configured":"missing")+" · Email: "+(data.environment.email?"configured":"missing")+" · Phone voice: "+(data.environment.voice?"configured":"not configured")+" · TURN relay: "+(data.environment.turnRelay?"configured":"not configured");
    });
   };
   const loadUsers=()=>{
@@ -3363,6 +3365,8 @@ socket.on("play-party-poll-updated",m=>{if(m?.partyId)loadPlayTogether();});
     });
    });
   };
+   const refreshButton=$("wcOwnerRefresh");
+   refreshButton?.addEventListener("click",()=>{refreshButton.disabled=true;loadOverview();loadUsers();window.setTimeout(()=>{refreshButton.disabled=false;},1200);});
   let searchTimer;
   search.addEventListener("input",()=>{clearTimeout(searchTimer);searchTimer=setTimeout(loadUsers,250);});
   ownerButton.addEventListener("click",()=>{
