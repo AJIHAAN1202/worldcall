@@ -1152,3 +1152,9 @@ body.wc-desktop-overlay-mode #wcDesktopOverlayRoot [hidden]{display:none!importa
 .wc-desktop-drawer-foot small{text-align:center;color:#7f91ab;font-size:8px}
 body.wc-desktop-overlay-mode.wc-desktop-overlay-expanded #wcDesktopDrawer{display:flex}
 @media(prefers-reduced-motion:reduce){.wc-desktop-bubble-pulse{animation:none;opacity:.4}}
+
+/* Public Windows desktop download */
+.wc-desktop-download-top{display:inline-flex;align-items:center;gap:7px;text-decoration:none;white-space:nowrap}
+.wc-desktop-download-top:hover,.wc-desktop-setting-download:hover{filter:brightness(1.12);transform:translateY(-1px)}
+.wc-desktop-setting-download{display:inline-flex;align-items:center;justify-content:center;gap:7px;width:max-content;max-width:100%;padding:10px 13px;border:1px solid #8172d3;border-radius:10px;background:linear-gradient(120deg,#3d376e,#243b58);color:#f0edff;text-decoration:none;font-size:10px;font-weight:850;transition:filter .18s,transform .18s}
+@media(max-width:620px){.wc-desktop-download-top{font-size:0;padding:9px 11px}.wc-desktop-download-top span{font-size:14px}}
