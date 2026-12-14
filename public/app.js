@@ -3267,6 +3267,27 @@ socket.on("play-party-poll-updated",m=>{if(m?.partyId)loadPlayTogether();});
 })();
 
 
+// User-controlled AI writing help for the active chat draft. It never sends the message.
+(()=>{
+ const button=$("chatAiAssist"),input=$("chatInput");
+ if(!button||!input)return;
+ button.addEventListener("click",()=>{
+  const draft=input.value.trim();
+  if(!draft)return setState("Write a draft first, then ask WorldCall AI to improve it.");
+  if(!me?.number)return setState("Sign in to use AI Assist.");
+  button.disabled=true;button.textContent="✧ Working…";
+  socket.timeout(50000).emit("standalone-ai-ask",{
+   question:"Improve this message while keeping its original meaning, facts and intent. Make it clear and natural. Return only the revised message, without quotes or commentary. Do not add promises or details that were not in the draft.\n\n"+draft,
+   history:[]
+  },(error,result)=>{
+   button.disabled=false;button.textContent="✧ AI Assist";
+   if(error||!result?.ok)return setState(result?.error||"WorldCall AI could not improve this draft.");
+   input.value=String(result.answer||"").trim();input.focus();
+   setState("AI draft inserted. Review it before sending.");
+  });
+ });
+})();
+ 
 // WorldCall AI workspace and owner-only control center.
 (()=>{
  const ai=$("worldCallAIWorkspace"),owner=$("worldCallOwnerConsole"),launch=$("openWorldCallAI");
