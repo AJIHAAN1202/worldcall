@@ -12,7 +12,7 @@ The desktop companion is the native Windows part of the WorldCall game sidebar. 
 6. Click the bubble to expand the panel. It includes personal calls, group or party voice, in-call controls, Gaming, the session timer, VULCAN FX and Messages.
 7. Open Personal, then My profile, then Game sidebar overlay to turn game detection and the floating bubble off or on.
 
-The main WorldCall window shares its sign-in session with the overlay window. Sign in once in the desktop app.
+The main WorldCall window shares its sign-in session with the overlay window. Sign in once in the desktop app. The installer registers WorldCall to start with Windows; later starts run quietly in the notification area.
 
 ## Detection and compatibility notes
 
@@ -25,6 +25,6 @@ The main WorldCall window shares its sign-in session with the overlay window. Si
 
 ## Build
 
-From this folder, run npm install, then npm run dist:win.
+Users can download the current installer from the WorldCall header using **Windows app**, or directly from https://github.com/AJIHAAN1202/worldcall/releases/latest/download/WorldCall-Setup.exe.
 
-The installer is emitted under dist/. The GitHub Actions workflow builds the installer on a Windows runner and uploads it as the WorldCall-Windows-Desktop workflow artifact.
+For development, run npm install and then npm run dist:win from this folder. The installer is emitted under dist/. The GitHub Actions workflow builds the installer on a Windows runner, uploads a workflow artifact, and publishes the same installer as a public GitHub Release.
