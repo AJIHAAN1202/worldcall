@@ -5,7 +5,7 @@
   if (!root) return;
   const state = { items: [], tab: "task", editingId: null, loaded: false, loading: false };
   const byId = id => document.getElementById(id);
-  root.innerHTML = \x60
+  root.innerHTML = `
     <div class="wc-productivity-shell">
       <div class="wc-productivity-hero"><div><span class="wc-productivity-kicker">WORLDCALL / PERSONAL WORKSPACE</span><h2>Make room for what matters.</h2><p>Keep your tasks, notes and plans together. Your workspace is private to your WorldCall account.</p></div><div class="wc-productivity-stat"><span id="wcProdOpenCount">0</span><small>OPEN TASKS</small></div></div>
       <div class="wc-productivity-tabs" role="tablist" aria-label="Productivity sections"><button type="button" data-prod-tab="task" role="tab" aria-selected="true">✓ Tasks</button><button type="button" data-prod-tab="event" role="tab" aria-selected="false">▦ Calendar</button><button type="button" data-prod-tab="note" role="tab" aria-selected="false">▤ Notes</button></div>
@@ -17,7 +17,7 @@
         <section class="wc-productivity-list-panel"><div class="wc-productivity-section-title"><div><small id="wcProdListEyebrow">YOUR TASKS</small><h3 id="wcProdListTitle">Tasks</h3></div><button id="wcProdRefresh" class="wc-prod-quiet" type="button">↻ Refresh</button></div><div class="wc-productivity-summary" id="wcProdSummary"></div><div id="wcProdList" class="wc-productivity-list" aria-live="polite"><p class="wc-prod-empty">Loading your workspace…</p></div></section>
       </div>
       <p class="wc-productivity-foot">Up to 200 items per account · Dates display in your device's local time · No activity tracking</p>
-    </div>\x60;
+    </div>`;
   const tabs = [...root.querySelectorAll("[data-prod-tab]")];
   const form = byId("wcProdForm"), title = byId("wcProdTitle"), body = byId("wcProdBody"), due = byId("wcProdDue");
   const status = byId("wcProdStatus"), saveButton = byId("wcProdSave"), list = byId("wcProdList");
