@@ -105,7 +105,7 @@
   form.addEventListener("submit",event=>{event.preventDefault();saveItem({id:state.editingId,kind:state.tab,title:title.value.trim(),body:body.value.trim(),dueAt:due.value?new Date(due.value).toISOString():null,completed:false});});
   byId("wcProdCancelEdit").addEventListener("click",()=>{clearEditor();setStatus("Edit cancelled.");});
   byId("wcProdRefresh").addEventListener("click",loadItems);
-  document.addEventListener("click",event=>{const nav=event.target.closest('.wc-nav-menu [data-category="productivity"]');if(nav&&(state.ownerNumber!==String(me?.number||"")||!state.loaded||!state.loading))loadItems();});
+  document.addEventListener("click",event=>{const nav=event.target.closest('.wc-nav-menu [data-category="productivity"]');if(nav&&!state.loading&&(state.ownerNumber!==String(me?.number||"")||!state.loaded))loadItems();});
   socket.on("connect",()=>{const page=root.closest('[data-category="productivity"]');if(page&&!page.hidden)loadItems();});
   syncTab();
 })();
