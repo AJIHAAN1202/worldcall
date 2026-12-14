@@ -14,7 +14,7 @@ document.addEventListener("click",event=>{
 let mode="register",me=null,authPassword=null,peer=null,peerName=null,selectedChatId=null,selectedChatType="direct",selectedGroupId=null,selectedGroupName="",selectedSpaceId=null,selectedChannelId=null,selectedChannelName="",currentSpaceRole="member",replyingToMessage=null,editingMessageId=null,typingStopTimer=null,remoteTypingTimer=null,lastTypingSentAt=0,pendingReadMessageIds=new Set(),pc=null,localStream=null,cameraStream=null,screenStream=null,screenSender=null,incoming=null,muted=false,videoEnabled=false,pendingCandidates=[];
 let screenAudioContext=null,screenAudioDestination=null,screenAudioSources=[];
 let accessPanelOpen=false;
-let pendingAvatarData=null,profileSetupActive=false,friendNicknames={};
+let pendingAvatarData=null,profileSetupActive=false,profileEditorLoadedFor="",friendNicknames={};
 let meetingLockedWorkspace=null,meetingLockedCategory=null;
 let peerSetupPromise=null,peerSetupGeneration=0;
 /* Incoming calls open on a visible meeting page before navigation is locked. */
@@ -2958,6 +2958,14 @@ socket.on("play-party-poll-updated",m=>{if(m?.partyId)loadPlayTogether();});
 
  function setPersonalCategory(key){
   if(peer&&(meetingLockedWorkspace!=="personal"||key!==meetingLockedCategory)){setState("Your meeting is active. End it before opening another section.");return;}
+  if(key==="profile"&&me&&profileEditorLoadedFor!==String(me.number)){
+   $("profileDisplayName").value=me.name||"";
+   $("profileUsername").value=(me.username||("player_"+me.number)).toLowerCase();
+   $("profileTheme").value=me.theme||"aurora";
+   pendingAvatarData=me.avatarData||null;
+   profileEditorLoadedFor=String(me.number);
+   renderProfileAvatar();
+  }
   if(key==="messages"&&messageLayout.parentElement!==messages)messages.append(messageLayout);
   categories.forEach(node=>node.hidden=node.dataset.category!==key);
   menu.querySelectorAll("[data-category]").forEach(button=>button.setAttribute("aria-current",String(button.dataset.category===key)?"page":"false"));
