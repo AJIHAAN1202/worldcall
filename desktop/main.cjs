@@ -273,7 +273,7 @@ const excludedProcesses = new Set([
   "telegram", "whatsapp", "radeonsoftware", "nvidia"
 ]);
 
-const gameNameHints = /(game|valorant|counter.?strike|\\bcs2\\b|\\bcsgo\\b|dota|league.?of.?legends|fortnite|grand.?theft|\\bgta\\b|red.?dead|minecraft|apex.?legends|overwatch|rocket.?league|rainbow.?six|destiny|forza|pubg|elden.?ring|cyberpunk|helldivers|roblox|warframe|palworld|terraria|dayz|tarkov|assassin.?s.?creed|witcher|starfield|f1.?[0-9]*|ea.?sports.?fc|fifa)/i;
+const gameNameHints = /(game|valorant|counter.?strike|\bcs2\b|\bcsgo\b|dota|league.?of.?legends|fortnite|grand.?theft|\bgta\b|red.?dead|minecraft|apex.?legends|overwatch|rocket.?league|rainbow.?six|destiny|forza|pubg|elden.?ring|cyberpunk|helldivers|roblox|warframe|palworld|terraria|dayz|tarkov|assassin.?s.?creed|witcher|starfield|f1.?[0-9]*|ea.?sports.?fc|fifa)/i;
 
 function isGameWindow(info) {
   const name = String(info.name || "").toLowerCase();
@@ -363,7 +363,7 @@ function startGameMonitor() {
     });
     monitorProcess.stdout.on("data", chunk => {
       monitorBuffer += chunk.toString("utf8");
-      const lines = monitorBuffer.split(/\\r?\\n/);
+      const lines = monitorBuffer.split(/\r?\n/);
       monitorBuffer = lines.pop() || "";
       for (const line of lines) if (line.trim()) handleForegroundRecord(line.trim());
     });
