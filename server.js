@@ -1761,6 +1761,63 @@ io.on("connection", socket => {
     }catch(e){console.error("PlayTogether party message error:",e.message);reply({ok:false,error:"Could not send party message."});}
   });
 
+  // Personal productivity items: private, account-scoped tasks, notes and calendar events.
+  socket.on("productivity:load",async (_payload={},reply=()=>{})=>{
+    try{
+      const from=sessions.get(socket.id);if(!from)return reply({ok:false,error:"Sign in first."});
+      const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
+      const result=await pool.query(
+        "SELECT id,kind,title,body,due_at,completed,created_at,updated_at FROM worldcall_productivity_items WHERE owner=$1 ORDER BY CASE kind WHEN 'task' THEN 0 WHEN 'event' THEN 1 ELSE 2 END,completed ASC,due_at ASC NULLS LAST,updated_at DESC LIMIT 200",
+        [from]);
+      reply({ok:true,items:result.rows.map(row=>({id:String(row.id),kind:row.kind,title:row.title,body:row.body,dueAt:row.due_at,completed:row.completed===true,createdAt:row.created_at,updatedAt:row.updated_at}))});
+    }catch(error){console.error("WorldCall productivity load error:",error.message);reply({ok:false,error:"Your productivity workspace could not be loaded."});}
+  });
+  socket.on("productivity:save",async ({id,kind,title,body="",dueAt=null,completed=false}={},reply=()=>{})=>{
+    try{
+      const from=sessions.get(socket.id);if(!from)return reply({ok:false,error:"Sign in first."});
+      const cleanKind=String(kind||"");
+      const cleanTitle=String(title||"").trim().replace(/\s+/g," ").slice(0,120);
+      const cleanBody=String(body||"").trim().slice(0,5000);
+      if(!["task","note","event"].includes(cleanKind)||cleanTitle.length<1)return reply({ok:false,error:"Choose a valid item type and enter a title."});
+      let parsedDue=null;
+      if(dueAt!==null&&dueAt!==undefined&&String(dueAt).trim()!==""){
+        const date=new Date(dueAt);
+        if(!Number.isFinite(date.getTime()))return reply({ok:false,error:"Choose a valid date and time."});
+        parsedDue=date.toISOString();
+      }
+      const done=cleanKind==="task"&&completed===true;
+      const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
+      let saved;
+      if(id!==undefined&&id!==null&&String(id)!==""){
+        const itemId=String(id);
+        if(!/^[1-9]\d{0,17}$/.test(itemId))return reply({ok:false,error:"Choose a valid item."});
+        saved=await pool.query(
+          "UPDATE worldcall_productivity_items SET kind=$3,title=$4,body=$5,due_at=$6,completed=$7,updated_at=NOW() WHERE id=$1 AND owner=$2 RETURNING id,kind,title,body,due_at,completed,created_at,updated_at",
+          [itemId,from,cleanKind,cleanTitle,cleanBody,parsedDue,done]);
+      }else{
+        const count=await pool.query("SELECT COUNT(*)::int AS count FROM worldcall_productivity_items WHERE owner=$1",[from]);
+        if(Number(count.rows[0]?.count)>=200)return reply({ok:false,error:"Your workspace has reached its 200-item limit. Delete an old item to make room."});
+        saved=await pool.query(
+          "INSERT INTO worldcall_productivity_items(owner,kind,title,body,due_at,completed) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,kind,title,body,due_at,completed,created_at,updated_at",
+          [from,cleanKind,cleanTitle,cleanBody,parsedDue,done]);
+      }
+      if(!saved.rowCount)return reply({ok:false,error:"That item could not be found in your account."});
+      const row=saved.rows[0];
+      reply({ok:true,item:{id:String(row.id),kind:row.kind,title:row.title,body:row.body,dueAt:row.due_at,completed:row.completed===true,createdAt:row.created_at,updatedAt:row.updated_at}});
+    }catch(error){console.error("WorldCall productivity save error:",error.message);reply({ok:false,error:"Your item could not be saved."});}
+  });
+  socket.on("productivity:delete",async ({id}={},reply=()=>{})=>{
+    try{
+      const from=sessions.get(socket.id),itemId=String(id||"");
+      if(!from)return reply({ok:false,error:"Sign in first."});
+      if(!/^[1-9]\d{0,17}$/.test(itemId))return reply({ok:false,error:"Choose a valid item."});
+      const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
+      const removed=await pool.query("DELETE FROM worldcall_productivity_items WHERE id=$1 AND owner=$2 RETURNING id",[itemId,from]);
+      if(!removed.rowCount)return reply({ok:false,error:"That item was not found in your account."});
+      reply({ok:true,id:itemId});
+    }catch(error){console.error("WorldCall productivity delete error:",error.message);reply({ok:false,error:"Your item could not be deleted."});}
+  });
+
   socket.on("global-search", async ({query} = {}, reply = () => {}) => {
     try {
       const from = sessions.get(socket.id);
