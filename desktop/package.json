@@ -1,6 +1,6 @@
 {
   "name": "worldcall-desktop",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "private": true,
   "description": "WorldCall Windows desktop companion and game overlay",
   "main": "main.cjs",
@@ -34,6 +34,9 @@
             "x64"
           ]
         }
+      ],
+      "publisherName": [
+        "WorldCall"
       ]
     },
     "nsis": {
