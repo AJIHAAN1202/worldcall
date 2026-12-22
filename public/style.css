@@ -1211,3 +1211,10 @@ body.wc-desktop-overlay-mode.wc-desktop-overlay-expanded #wcDesktopDrawer{displa
 .wc-maintenance-card>small{color:#9b8cff;font-size:10px;letter-spacing:2px;font-weight:800}.wc-maintenance-card h1{font:800 clamp(25px,5vw,38px)/1.15 Manrope;letter-spacing:-1.3px;margin:16px 0 12px}.wc-maintenance-card p{color:var(--muted);font-size:14px;line-height:1.7;margin:0 0 26px}.wc-maintenance-card button{border:1px solid #475a78;border-radius:10px;padding:11px 16px;background:#1a2940;color:#f4f6ff;font:700 12px 'DM Sans';cursor:pointer}
 .wc-maintenance-admin{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px;margin:0 0 16px;border:1px solid #34445e;border-radius:14px;background:#0c1523}.wc-maintenance-admin b,.wc-maintenance-admin small{display:block}.wc-maintenance-admin b{font-size:13px}.wc-maintenance-admin small{font-size:11px;color:var(--muted);margin-top:5px}.wc-maintenance-admin button{white-space:nowrap}
 @media(max-width:560px){.wc-maintenance-card{padding:34px 22px}.wc-maintenance-admin{align-items:flex-start;flex-direction:column}}
+
+/* Revocable developer support diagnostics */
+.wc-support-access-admin{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;margin:0 0 16px;padding:16px;border:1px solid #34445e;border-radius:14px;background:#0c1523}
+.wc-support-access-copy b,.wc-support-access-copy small{display:block}.wc-support-access-copy b{font-size:13px}.wc-support-access-copy small,.wc-support-access-copy p{color:#aab5ca;font-size:11px;line-height:1.6}.wc-support-access-copy small{margin-top:5px}.wc-support-access-copy p{margin:8px 0 0}
+.wc-support-access-admin button{white-space:nowrap}.wc-support-report{grid-column:1/-1;max-height:240px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;border:1px solid #34415c;border-radius:10px;background:#080f1b;color:#cfe6dc;font-size:10px}
+.wc-support-history{grid-column:1/-1;color:#aab5ca;font-size:10px;line-height:1.8}.wc-support-history b{display:block;color:#e1e8f5;margin-bottom:4px}
+@media(max-width:560px){.wc-support-access-admin{grid-template-columns:1fr}.wc-support-access-admin button{width:100%}}
