@@ -1167,3 +1167,27 @@ body.wc-desktop-overlay-mode.wc-desktop-overlay-expanded #wcDesktopDrawer{displa
 .wc-auth-desktop-download b{font-size:12px;letter-spacing:.1px}
 .wc-auth-desktop-download small{font-size:9px;color:#b7c4d9}
 .wc-auth-desktop-download>strong{font-size:21px;color:#a7f0d7}
+
+/* Private multi-person Personal calling (LiveKit SFU) */
+.wc-private-call-panel{margin:18px 0;padding:19px;border:1px solid #3c4d69;border-radius:17px;background:linear-gradient(145deg,#18263b,#101827);color:#edf3ff}
+.wc-private-call-head{display:flex;justify-content:space-between;gap:14px;align-items:flex-start}
+.wc-private-call-head small{font-size:9px;font-weight:900;letter-spacing:1.5px;color:#b8a7ff}
+.wc-private-call-head h3{margin:6px 0;font-size:18px}.wc-private-call-head p{margin:0;color:#aab8cc;font-size:11px;line-height:1.5}
+.wc-private-call-head>span{flex:0 0 auto;padding:7px 9px;border:1px solid #6375a0;border-radius:9px;color:#c7d2ff;font-size:9px;font-weight:900}
+.wc-private-call-invite{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-top:15px}
+.wc-private-call-invite label{grid-column:1/-1;color:#aab9d0;font-size:9px;font-weight:900;letter-spacing:1px}
+.wc-private-call-invite textarea{min-width:0;padding:11px;border:1px solid #40516d;border-radius:10px;background:#0b1423;color:#f2f5ff;font:12px inherit;resize:vertical}
+.wc-private-call-invite button,.wc-private-call-controls button,.wc-private-call-invite-card button{min-height:40px;padding:9px 12px;border:1px solid #8375d1;border-radius:10px;background:linear-gradient(120deg,#554a91,#345b78);color:#fff;font-size:10px;font-weight:850;cursor:pointer}
+.wc-private-call-invite-card{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:11px;border:1px solid #8d7bc8;border-radius:11px;background:#252342}
+.wc-private-call-invite-card p{flex:1 1 220px;margin:0;color:#e8e5ff;font-size:11px}
+.wc-private-call-invite-card button:last-child{border-color:#5d6a7d;background:#1b2638}
+.wc-private-call-live{display:flex;justify-content:space-between;gap:12px;margin:16px 0 10px;color:#e9efff;font-size:12px}.wc-private-call-live span{color:#9fcfbd;font-size:10px}
+.wc-private-call-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:9px;max-height:440px;overflow:auto}
+.wc-private-call-tile{position:relative;display:flex;min-height:125px;align-items:center;justify-content:center;overflow:hidden;border:1px solid #3a4a65;border-radius:12px;background:#0b1423}
+.wc-private-call-tile b{position:absolute;right:8px;bottom:8px;left:8px;z-index:2;overflow:hidden;color:#f1f5ff;font-size:10px;text-overflow:ellipsis;white-space:nowrap;text-shadow:0 1px 4px #000}
+.wc-private-call-avatar{display:grid;place-items:center;width:48px;height:48px;border:1px solid #6d6b9b;border-radius:50%;background:#282a4b;color:#e5e2ff;font-size:18px}
+.wc-private-call-video{width:100%;height:100%;min-height:125px;object-fit:cover}
+.wc-private-call-roster{margin:10px 0;color:#aab8cc;font-size:10px;line-height:1.6;overflow-wrap:anywhere}
+.wc-private-call-controls{display:flex;gap:8px;flex-wrap:wrap}.wc-private-call-controls button{flex:1 1 130px;border-color:#475a78;background:#1a2940}.wc-private-call-controls .wc-private-call-end{border-color:#86576d;background:#382333}
+.wc-private-call-status{min-height:18px;margin:11px 0 0;color:#aabbd0;font-size:10px;line-height:1.5}
+@media(max-width:560px){.wc-private-call-panel{padding:14px}.wc-private-call-head{flex-direction:column}.wc-private-call-invite{grid-template-columns:1fr}.wc-private-call-invite label{grid-column:auto}.wc-private-call-invite button{width:100%}.wc-private-call-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
