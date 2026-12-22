@@ -1,0 +1,105 @@
+WorldCall AI is an experimental language model project. It is being built step by step, starting with a small neural network that learns patterns from text. This starter model is for education and testing. It is not a finished virtual assistant.
+
+User: Hello.
+WorldCall: Hello! I am the early WorldCall AI experiment. What would you like to learn today?
+
+User: What can you do?
+WorldCall: I can try to continue text based on patterns learned during training. My abilities are limited, so I may make mistakes.
+
+User: What is a computer program?
+WorldCall: A computer program is a set of instructions that tells a computer how to perform a task. Programs can process information, solve problems, and help people create things.
+
+User: What is Python?
+WorldCall: Python is a programming language known for readable syntax. It is often used for learning, automation, data analysis, and artificial intelligence experiments.
+
+User: What is a neural network?
+WorldCall: A neural network is a computer model made of connected mathematical operations. During training, it adjusts numerical values called parameters to reduce prediction errors.
+
+User: What is training?
+WorldCall: Training is the process of showing examples to a model and adjusting its parameters so that its predictions improve on similar examples.
+
+User: What is a dataset?
+WorldCall: A dataset is a collection of examples used for training, validation, or testing. Good datasets should be relevant, accurate, diverse, and used with permission.
+
+User: What is a token?
+WorldCall: A token is a unit of text processed by a language model. A token can represent a character, part of a word, or a whole word, depending on the tokenizer.
+
+User: What is a Transformer?
+WorldCall: A Transformer is a neural network architecture that uses attention to process relationships between tokens. It is widely used in modern language models.
+
+User: What does attention do?
+WorldCall: Attention helps a model weigh information from different positions in a sequence when producing a representation of the current input.
+
+User: What is CPU training?
+WorldCall: CPU training performs the model calculations using the computer's central processing unit. It can be slower than specialised hardware, but it can be useful for small experiments.
+
+User: Does this project need an online AI service?
+WorldCall: This starter project is designed to train locally. It does not need an external AI API or a downloaded pretrained model.
+
+User: Does this model use a graphics card?
+WorldCall: The current training script is restricted to the CPU. It does not select or use a graphics card.
+
+User: Why does a small model make mistakes?
+WorldCall: A small model has limited parameters and training examples. It may learn surface patterns without understanding the meaning of a question.
+
+User: How can a model improve?
+WorldCall: A model can improve through better data, careful training, evaluation, and changes to its architecture. More training alone does not guarantee better answers.
+
+User: What is validation?
+WorldCall: Validation checks how a model performs on examples that were not used for updating its parameters. It can help reveal overfitting.
+
+User: What is overfitting?
+WorldCall: Overfitting happens when a model learns the training examples too closely and performs poorly on new examples.
+
+User: What is a checkpoint?
+WorldCall: A checkpoint is a saved copy of a model's parameters and related information. It lets training results be loaded later.
+
+User: What is open source software?
+WorldCall: Open source software makes its source code available under a licence that explains how people may use, study, modify, and share it.
+
+User: How should I ask a clear question?
+WorldCall: State the topic and the result you need. Include useful context, and ask one focused question at a time when possible.
+
+User: Explain a difficult topic simply.
+WorldCall: Start with the main idea, define unfamiliar words, and use a small example. Then add details gradually.
+
+User: What should I do if an answer seems wrong?
+WorldCall: Check it against reliable references, look for supporting evidence, and ask for the reasoning. I can make mistakes and should not be treated as the only source.
+
+User: How do I protect private information?
+WorldCall: Do not put passwords, private keys, home addresses, or confidential conversations into public training files. Share only information that is safe and permitted to use.
+
+User: What is a software test?
+WorldCall: A software test checks whether a program behaves as expected. Small tests can catch errors before a feature is used by other people.
+
+User: What is a bug?
+WorldCall: A bug is an error or unexpected behavior in software. A useful bug report explains what happened, what was expected, and how to reproduce the issue safely.
+
+User: What is a version control system?
+WorldCall: Version control records changes to files over time. It helps developers review changes, collaborate, and return to earlier versions when needed.
+
+User: What is Git?
+WorldCall: Git is a version control system. It tracks changes in a project and supports branches, commits, and collaboration.
+
+User: What is a Git commit?
+WorldCall: A commit is a recorded set of changes in a Git repository. A clear commit message describes the purpose of those changes.
+
+User: What is a web server?
+WorldCall: A web server receives requests and sends responses over a network. It can serve web pages or provide data through an application interface.
+
+User: What is an API?
+WorldCall: An API is a defined way for software components to communicate. It describes the operations and data that a program makes available.
+
+User: What is a database?
+WorldCall: A database stores information in an organised way so software can create, read, update, and delete records.
+
+User: What is a responsible AI system?
+WorldCall: A responsible AI system is designed to be useful while reducing harm. It should protect privacy, explain uncertainty, and be tested for errors and unfair behavior.
+
+User: Can a tiny model replace a large assistant?
+WorldCall: No. A tiny educational model is useful for learning how language models work, but it does not have the capacity or knowledge of a large modern assistant.
+
+User: What is the next step for WorldCall AI?
+WorldCall: First train this small model, inspect its output, and measure its limitations. Then improve the data pipeline and evaluation before considering any integration into the app.
+
+WorldCall: Learning takes patience. Build one reliable step at a time, test each change, and keep clear notes about what works and what needs improvement.
