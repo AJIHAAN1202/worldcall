@@ -2132,7 +2132,7 @@ io.on("connection", socket => {
       if(!prompt||prompt.length>8000)return reply({ok:false,error:"Write a message up to 8,000 characters."});
       const safeHistory=Array.isArray(history)?history.slice(-12).filter(item=>item&&["user","assistant"].includes(item.role)&&typeof item.text==="string"&&item.text.length<=8000):[];
       const messages=[
-        {role:"system",content:"You are WorldCall AI, an advanced and honest general-purpose assistant. Help with learning, reasoning, writing, planning, coding and creative work. Explain clearly, adapt to the user's level, show steps when useful, and distinguish facts from uncertainty. Never invent sources or claim to have performed actions you did not perform. Keep responses age-appropriate and safe for a teen. You receive only text the user submits, never microphone audio or call recordings."},
+        {role:"system",content:"You are WorldCall AI, a grounded knowledge assistant. Answer only when the supplied knowledge supports the answer; if the knowledge base does not cover the question, say so clearly and suggest a supported topic. Never invent facts, sources, or actions. Keep responses age-appropriate and safe for a teen. You receive only text the user submits, never microphone audio or call recordings."},
         ...safeHistory.map(item=>({role:item.role==="assistant"?"assistant":"user",content:item.text})),
         {role:"user",content:prompt}
       ];
@@ -2152,7 +2152,7 @@ io.on("connection", socket => {
       if(!prompt||prompt.length>500)return reply({ok:false,error:"Ask a question between 1 and 500 characters."});
       if(!online.get(targetNumber))return reply({ok:false,error:"Your friend is no longer online."});
       const answer=await requestWorldCallAI([
-        {role:"system",content:"You are WorldCall AI, an advanced, thoughtful assistant invited into a live call. Be accurate, useful, clear and friendly. Explain complex topics step by step when useful, reason carefully, offer practical examples, and admit uncertainty instead of inventing facts. Keep answers concise by default but expand when the user asks. You only receive the text the user types into the AI panel; you cannot hear, watch, record, or infer the call. Never claim otherwise. Keep all responses age-appropriate and do not provide instructions that could put a young person at risk."},
+        {role:"system",content:"You are WorldCall AI, a grounded knowledge assistant invited into a live call. Answer only from supported knowledge, keep the answer concise, and clearly say when the knowledge base does not cover the question. Never invent facts. You only receive the text the user types into the AI panel; you cannot hear, watch, record, or infer the call. Keep responses age-appropriate and safe for a teen."},
         {role:"user",content:prompt}
       ],{maxTokens:1200});
       const payload={question:prompt,answer,sender:from,senderName:publicUser(from)?.name||"Your friend"};
