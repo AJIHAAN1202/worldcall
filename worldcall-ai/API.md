@@ -1,45 +1,55 @@
 # WorldCall AI API service
 
-This service wraps the experimental from-scratch WorldCall GPT in an OpenAI-compatible HTTP API. It runs inference on CPU and does not call an outside AI provider.
+WorldCall AI currently uses a small, reviewed knowledge base with transparent retrieval. It runs on the separate WorldCall AI service, uses Python's standard library only, and does not call an external AI provider or use your laptop's GPU/storage.
 
-## Required model file
+## How it works
 
-The service expects `worldcall-small.pt` beside `api.py`. The GitHub Actions training workflow creates this as an artifact named `worldcall-ai-first-checkpoint`. Download that artifact and place the checkpoint in this folder before starting the service.
+- The service loads `knowledge.json` at startup.
+- It matches a question against reviewed questions and keywords using a lightweight relevance score.
+- It returns the matching reviewed answer when confidence is sufficient.
+- If no entry matches, it clearly says it does not know instead of generating random text.
+
+This is a useful CPU-friendly first milestone, not a ChatGPT-equivalent generative model. Add and review knowledge entries to expand its coverage.
 
 ## Run locally
 
 ```bash
-python -m pip install -r requirements.txt
 python api.py
 ```
 
-The server listens on `PORT` (default 8000).
+No third-party Python packages are required. The server listens on `PORT` (default 8000).
 
 ## Endpoints
 
-- `GET /health` — readiness and model-loaded status
+- `GET /health` — readiness, engine type, and knowledge-entry count
 - `GET /v1/models` — lists the configured model ID
 - `POST /v1/chat/completions` — OpenAI-compatible chat completion
 
-Example request:
+Example:
 
 ```bash
 curl http://localhost:8000/v1/chat/completions \
   -H "Content-Type: application/json" \
-  -d '{"model":"worldcall-small","messages":[{"role":"user","content":"What is a neural network?"}],"max_tokens":80}'
+  -d '{"model":"worldcall-small","messages":[{"role":"user","content":"What is a neural network?"}]}'
 ```
 
-Set `WORLDCALL_AI_API_KEY` to require a bearer token. If enabled, set the same value as `WORLDCALL_AI_API_KEY` in the WorldCall app's server environment. Never put this key in browser code or commit it to Git.
+Set `WORLDCALL_AI_API_KEY` to require a bearer token. If enabled, set the same value in the main WorldCall server environment. Never put this key in browser code or commit it to Git.
 
 ## Deploying
 
-The root `Dockerfile.worldcall-ai` builds this service as a separate container. Deploy it as a separate web service with that Dockerfile, then set the service's `PORT` (provided by most hosts), `WORLDCALL_AI_MODEL=worldcall-small`, and optionally `WORLDCALL_AI_API_KEY`. Add the deployed service's HTTPS base URL and matching model ID to the WorldCall app's server environment:
+Deploy the separate service using the root `Dockerfile.worldcall-ai`. Set:
 
-- `WORLDCALL_AI_BASE_URL=https://YOUR-AI-SERVICE-HOST`
 - `WORLDCALL_AI_MODEL=worldcall-small`
+- Optional `WORLDCALL_AI_API_KEY`
 
-The base URL should be the service origin, not the full `/v1/chat/completions` path. The WorldCall app appends that path automatically.
+In the main WorldCall web service, set:
 
-## Important limitations
+- `WORLDCALL_AI_BASE_URL=https://YOUR-AI-SERVICE-HOST` (origin only; no endpoint path)
+- `WORLDCALL_AI_MODEL=worldcall-small`
+- Optional matching `WORLDCALL_AI_API_KEY`
 
-This is a tiny character-level prototype trained on a very small starter corpus. It may produce incoherent or inaccurate text and is not production-ready. The API makes the model reachable; it does not make the model more capable. CPU inference may be slow, and free hosting may sleep, restart, or run out of memory. Keep it separate from the main WorldCall service until it has been tested.
+The main app appends `/v1/chat/completions` automatically. No environment variable changes should be needed if the existing values are correct.
+
+## Limitations
+
+This version is retrieval-based, not a generative language model. It only answers topics represented in its reviewed knowledge base. It is fast and small enough for modest CPU hosting, but it will say when it cannot find a supported answer. A capable open-ended model would require a suitable pretrained model or substantial training data and compute.
