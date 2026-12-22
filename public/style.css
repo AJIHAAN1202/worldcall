@@ -1203,3 +1203,11 @@ body.wc-desktop-overlay-mode.wc-desktop-overlay-expanded #wcDesktopDrawer{displa
 /* WorldCall Windows installer entry point */
 .wc-windows-download-link{background:linear-gradient(120deg,#c6ed69,#a9d95b);color:#10160b;text-decoration:none}
 .wc-windows-download-link:hover{color:#10160b}
+
+/* Developer-controlled maintenance mode */
+.wc-maintenance-screen{position:fixed;inset:0;z-index:10000;display:grid;place-items:center;padding:24px;background:radial-gradient(ellipse at 50% 10%,#1a2840 0%,#080b12 58%,#05070b 100%)}
+.wc-maintenance-card{width:min(560px,100%);padding:42px 34px;text-align:center;border:1px solid #293951;border-radius:24px;background:linear-gradient(145deg,#121c2c,#0b111c);box-shadow:0 24px 90px #0009}
+.wc-maintenance-mark{width:58px;height:58px;margin:0 auto 22px;border-radius:18px;display:grid;place-items:center;background:linear-gradient(140deg,#a18cff,#657eff);font:800 30px Manrope}.wc-maintenance-mark span{font-size:12px;color:var(--mint)}
+.wc-maintenance-card>small{color:#9b8cff;font-size:10px;letter-spacing:2px;font-weight:800}.wc-maintenance-card h1{font:800 clamp(25px,5vw,38px)/1.15 Manrope;letter-spacing:-1.3px;margin:16px 0 12px}.wc-maintenance-card p{color:var(--muted);font-size:14px;line-height:1.7;margin:0 0 26px}.wc-maintenance-card button{border:1px solid #475a78;border-radius:10px;padding:11px 16px;background:#1a2940;color:#f4f6ff;font:700 12px 'DM Sans';cursor:pointer}
+.wc-maintenance-admin{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px;margin:0 0 16px;border:1px solid #34445e;border-radius:14px;background:#0c1523}.wc-maintenance-admin b,.wc-maintenance-admin small{display:block}.wc-maintenance-admin b{font-size:13px}.wc-maintenance-admin small{font-size:11px;color:var(--muted);margin-top:5px}.wc-maintenance-admin button{white-space:nowrap}
+@media(max-width:560px){.wc-maintenance-card{padding:34px 22px}.wc-maintenance-admin{align-items:flex-start;flex-direction:column}}
