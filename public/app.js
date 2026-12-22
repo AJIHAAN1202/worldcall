@@ -830,8 +830,14 @@ function createWorldCallGroupPeer(number,name,initiator){
  if(groupCallPeers.has(number))return groupCallPeers.get(number);
  const connection=new RTCPeerConnection(rtcConfig);
  groupCallLocalStream?.getAudioTracks().forEach(track=>connection.addTrack(track,groupCallLocalStream));
- const videoTransceiver=connection.addTransceiver("video",{direction:"sendrecv"});
- const state={pc:connection,name,videoSender:videoTransceiver.sender,remoteStream:new MediaStream(),candidateQueue:[]};
+ // A participant who joins while camera/screen sharing is already active must
+ // receive that existing video track in the initial SDP negotiation.
+ const activeVideoStream=groupCallScreenStream||groupCallCameraStream;
+ const activeVideoTrack=activeVideoStream?.getVideoTracks()[0]||null;
+ const videoSender=activeVideoTrack
+  ? connection.addTrack(activeVideoTrack,activeVideoStream)
+  : connection.addTransceiver("video",{direction:"sendrecv"}).sender;
+ const state={pc:connection,name,videoSender,remoteStream:new MediaStream(),candidateQueue:[]};
  groupCallPeers.set(number,state);
  connection.ontrack=event=>{
   const tile=groupCallTile(number,name,false),video=tile?.querySelector("video"),audio=tile?.querySelector("audio");
@@ -950,7 +956,8 @@ function leaveWorldCallGroupCall(){
 socket.on("group-call-peer-joined",data=>{
  if(!groupCallId||String(data?.groupId)!==groupCallId||!data.participant)return;
  groupCallTile(String(data.participant.number),data.participant.name,false);
- if($("groupCallBadge"))$("groupCallBadge").textContent="LIVE · "+(groupCallPeers.size+2)+"/4";
+ const participantCount=$("groupCallTiles")?.querySelectorAll("[data-group-call-user]").length||1;
+ if($("groupCallBadge"))$("groupCallBadge").textContent="LIVE · "+participantCount+"/4";
  groupCallStatus((data.participant.name||"A member")+" joined the group call.");window.wcRefreshPartyVoiceControls?.();
 });
 socket.on("group-call-peer-left",data=>{
