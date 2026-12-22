@@ -1,10 +1,11 @@
-name: Test WorldCall AI (CPU)
+name: Test WorldCall AI (Local Qwen3)
 
 on:
   push:
     branches: [main]
     paths:
       - "worldcall-ai/**"
+      - "Dockerfile.worldcall-ai"
       - ".github/workflows/worldcall-ai-train.yml"
   workflow_dispatch:
 
@@ -14,7 +15,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 20
     steps:
       - name: Check out WorldCall
         uses: actions/checkout@v4
@@ -24,5 +25,25 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Validate and test the grounded AI engine
+      - name: Install CPU inference runtime
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --prefer-binary "llama-cpp-python==0.3.38" --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
+
+      - name: Download and verify the open model weights
+        run: |
+          mkdir -p /tmp/worldcall-model
+          curl --fail --location --retry 5 --retry-all-errors \
+            "https://huggingface.co/unsloth/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q2_K.gguf" \
+            --output /tmp/worldcall-model/qwen3-0.6b-q2.gguf
+          echo "26d035ea15c4a2853e8d20ffc56a76f6164e17dbb6c9e532c5766700c404519d  /tmp/worldcall-model/qwen3-0.6b-q2.gguf" | sha256sum --check
+
+      - name: Run retrieval tests
         run: python -m unittest discover -s worldcall-ai -p "test_retrieval.py" -v
+
+      - name: Run real local-model generation tests
+        env:
+          WORLDCALL_LLM_MODEL_PATH: /tmp/worldcall-model/qwen3-0.6b-q2.gguf
+          WORLDCALL_LLM_CONTEXT: "1024"
+          WORLDCALL_LLM_THREADS: "2"
+        run: python -m unittest discover -s worldcall-ai -p "test_llm_runtime.py" -v
