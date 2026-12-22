@@ -1,17 +1,27 @@
 # WorldCall AI
 
-WorldCall AI's current live engine is a CPU-friendly, grounded knowledge assistant. It retrieves reviewed answers from `knowledge.json` and declines unsupported questions instead of producing gibberish.
+A self-hosted AI assistant for WorldCall, using a small local generative model plus reviewed knowledge retrieval.
 
-## Current design
+## Current engine
 
-- Python standard library only; no PyTorch runtime dependency.
-- No external commercial AI API.
-- Runs on the separate WorldCall AI service, not on the user's laptop GPU or storage.
-- OpenAI-compatible `/v1/chat/completions` endpoint for the existing WorldCall server integration.
-- Unknown questions receive an honest limitation message.
-- GitHub Actions runs quick tests when AI files change.
+- Qwen3-0.6B-Instruct, quantized to Q2_K GGUF.
+- Runs locally inside the separate WorldCall AI service through llama.cpp.
+- CPU-only; does not use the user's laptop GPU or storage.
+- Prompts are not forwarded to an external AI inference API.
+- Relevant reviewed WorldCall notes are supplied as context.
+- Can generate original answers outside the starter FAQ, but is much smaller and less reliable than large assistants.
+
+The Qwen3 model is pretrained open-weight software under Apache 2.0. WorldCall owns the application code and serving setup; this is not a model trained from scratch by WorldCall. The image build downloads model weights from https://huggingface.co/unsloth/Qwen3-0.6B-GGUF and verifies their SHA-256 checksum.
 
 ## Run locally
+
+Install the CPU runtime:
+
+```bash
+python -m pip install -r worldcall-ai/requirements.txt
+```
+
+Download the documented GGUF file to `/app/models/qwen3-0.6b-q2.gguf` or set `WORLDCALL_LLM_MODEL_PATH` to its location, then run:
 
 ```bash
 cd worldcall-ai
@@ -20,16 +30,22 @@ python api.py
 
 ## Test
 
-From the repository root:
+Run retrieval tests:
 
 ```bash
 python -m unittest discover -s worldcall-ai -p "test_retrieval.py" -v
 ```
 
-## Expand its knowledge
+With the model weights present, also run:
 
-Add reviewed entries to `knowledge.json`. Each entry has a question, keywords, and answer. Use accurate material that WorldCall has permission to use. Never add passwords, private messages, personal data, or confidential conversations.
+```bash
+python -m unittest discover -s worldcall-ai -p "test_llm_runtime.py" -v
+```
 
-## Important limitation
+## Expand WorldCall knowledge
 
-This is not yet a ChatGPT-level generative model. Retrieval can answer supported questions reliably, but it cannot freely reason or write about every topic. A strong open-ended model needs a capable pretrained open-weight model or substantial data and compute; free CPU hosting alone is not enough.
+Add reviewed entries to `knowledge.json` with a question, keywords, and answer. The language model can answer beyond those entries; retrieved material is only supporting context. Never add passwords, private messages, personal data, or confidential conversations.
+
+## Limitations
+
+A 0.6B model can generate its own answers but will still make mistakes, especially in complex reasoning, current events, and detailed coding. It has no live web access. Larger, more capable models require substantially more RAM/compute than a free 512 MB Render instance can provide.
