@@ -124,13 +124,15 @@ def answer_messages(messages, entries):
         query = str(query)
     history = user_messages[:-1]
     normalized = query.strip().lower()
-    if re.search(r"\\b(hello|hi|hey|good morning|good afternoon)\\b", normalized) and re.search(r"\\b(introduce|who are you|what can you do)\\b", normalized):
+    is_greeting = any(word in normalized for word in ("hello", "hi", "hey", "good morning", "good afternoon"))
+    wants_intro = any(phrase in normalized for phrase in ("introduce", "who are you", "what can you do"))
+    if is_greeting and wants_intro:
         for entry in entries:
             if entry["question"].lower() == "what can worldcall ai do?":
                 return "Hello! " + entry["answer"]
-    if re.fullmatch(r"(hi|hello|hey|good morning|good afternoon)[!. ]*", normalized):
+    if normalized.strip("!. ") in ("hi", "hello", "hey", "good morning", "good afternoon"):
         return "Hello! I'm WorldCall AI, an early knowledge assistant. Ask me about WorldCall, computers, programming, AI basics, or study skills."
-    if re.search(r"\\b(introduce yourself|who are you|what can (you|worldcall ai) do)\\b", normalized):
+    if wants_intro:
         for entry in entries:
             if entry["question"].lower() == "what can worldcall ai do?":
                 return entry["answer"]
