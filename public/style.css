@@ -1191,3 +1191,7 @@ body.wc-desktop-overlay-mode.wc-desktop-overlay-expanded #wcDesktopDrawer{displa
 .wc-private-call-controls{display:flex;gap:8px;flex-wrap:wrap}.wc-private-call-controls button{flex:1 1 130px;border-color:#475a78;background:#1a2940}.wc-private-call-controls .wc-private-call-end{border-color:#86576d;background:#382333}
 .wc-private-call-status{min-height:18px;margin:11px 0 0;color:#aabbd0;font-size:10px;line-height:1.5}
 @media(max-width:560px){.wc-private-call-panel{padding:14px}.wc-private-call-head{flex-direction:column}.wc-private-call-invite{grid-template-columns:1fr}.wc-private-call-invite label{grid-column:auto}.wc-private-call-invite button{width:100%}.wc-private-call-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* WorldCall Windows installer entry point */
+.wc-windows-download-link{background:linear-gradient(120deg,#c6ed69,#a9d95b);color:#10160b;text-decoration:none}
+.wc-windows-download-link:hover{color:#10160b}
