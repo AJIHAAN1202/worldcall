@@ -935,6 +935,105 @@ socket.on("group-call-signal",async({groupId,from,data}={})=>{
 });
 ensureGroupCallPanel();
 
+// Private Personal calls: LiveKit SFU, invitations, and participant controls.
+let privateCallLiveRoom=null,privateCallRoomId=null,privateCallMuted=false,privateCallCameraOn=false,privateCallScreenOn=false;
+function privateCallStatus(message){const node=$("privateCallStatus");if(node)node.textContent=message;setState(message);}
+function ensurePrivateCallPanel(){
+ const group=$("groupCallPanel");if(!group||$("privateCallPanel"))return;
+ const panel=document.createElement("section");panel.id="privateCallPanel";panel.className="wc-private-call-panel";
+ panel.innerHTML='<div class="wc-private-call-head"><div><small>PERSONAL · PRIVATE LIVE ROOM</small><h3>Multi-person private call</h3><p>Enter WorldCall IDs separated by commas. Everyone who accepts can speak and turn on their camera.</p></div><span>UP TO 100</span></div><div class="wc-private-call-invite"><label for="privateCallIds">WORLDCALL IDs</label><textarea id="privateCallIds" rows="2" maxlength="1100" placeholder="12345678, 87654321"></textarea><button id="privateCallStart" type="button">Start private call ↗</button></div><div id="privateCallIncoming" class="wc-private-call-incoming" aria-live="polite"></div><div id="privateCallActive" class="hidden"><div class="wc-private-call-live"><b id="privateCallTitle">Personal call</b><span id="privateCallCount">1/100 participants</span></div><div id="privateCallTiles" class="wc-private-call-tiles"></div><div id="privateCallRoster" class="wc-private-call-roster"></div><div class="wc-private-call-controls"><button id="privateCallMute" type="button">Mute microphone</button><button id="privateCallCamera" type="button">Turn camera on</button><button id="privateCallScreen" type="button">Share screen</button><button id="privateCallLeave" type="button" class="wc-private-call-end">Leave call</button></div></div><p id="privateCallStatus" class="wc-private-call-status" role="status">Your existing one-to-one and Group Calls remain separate.</p>';
+ group.insertAdjacentElement("afterend",panel);
+ $("privateCallStart").onclick=startPrivateCall;$("privateCallMute").onclick=togglePrivateCallMute;
+ $("privateCallCamera").onclick=togglePrivateCallCamera;$("privateCallScreen").onclick=togglePrivateCallScreen;$("privateCallLeave").onclick=leavePrivateCall;
+}
+function privateCallTile(identity,name){
+ const root=$("privateCallTiles");if(!root)return null;
+ let tile=root.querySelector('[data-private-call-user="'+CSS.escape(String(identity))+'"]');if(tile)return tile;
+ tile=document.createElement("article");tile.className="wc-private-call-tile";tile.dataset.privateCallUser=String(identity);
+ const caption=document.createElement("b");caption.textContent=(String(identity)===String(me?.number)?"You · ":"")+String(name||"Participant");
+ const avatar=document.createElement("span");avatar.className="wc-private-call-avatar";avatar.textContent=String(name||"WC").slice(0,1).toUpperCase();
+ tile.append(avatar,caption);root.append(tile);return tile;
+}
+function renderPrivateCallRoster(participants){
+ const list=Array.isArray(participants)?participants:[];$("privateCallCount").textContent=list.length+"/100 participants";
+ $("privateCallRoster").textContent="In this call: "+list.map(p=>p.name+" ("+p.number+")").join(" · ");
+ list.forEach(p=>privateCallTile(p.number,p.name));
+}
+async function connectPrivateCall(data){
+ const sdk=window.LivekitClient;if(!sdk?.Room)throw new Error("LiveKit video service did not load. Refresh WorldCall and try again.");
+ const room=new sdk.Room({adaptiveStream:true,dynacast:true});privateCallLiveRoom=room;privateCallRoomId=data.roomId;
+ privateCallMuted=false;privateCallCameraOn=false;privateCallScreenOn=false;$("privateCallActive").classList.remove("hidden");
+ $("privateCallStart").disabled=true;$("privateCallTiles").replaceChildren();privateCallTile(me.number,me.name);
+ room.on(sdk.RoomEvent.TrackSubscribed,(track,publication,participant)=>{
+  const tile=privateCallTile(participant.identity,participant.name||participant.identity),element=track.attach();element.autoplay=true;element.playsInline=true;
+  if(track.kind==="video"){element.classList.add("wc-private-call-video");tile.querySelector(".wc-private-call-avatar")?.classList.add("hidden");}
+  tile.insertBefore(element,tile.querySelector("b"));
+ });
+ room.on(sdk.RoomEvent.TrackUnsubscribed,track=>track.detach().forEach(element=>element.remove()));
+ room.on(sdk.RoomEvent.ParticipantDisconnected,participant=>$("privateCallTiles").querySelector('[data-private-call-user="'+CSS.escape(participant.identity)+'"]')?.remove());
+ room.on(sdk.RoomEvent.LocalTrackPublished,publication=>{
+  if(publication.track){const tile=privateCallTile(me.number,me.name),element=publication.track.attach();element.autoplay=true;element.playsInline=true;element.muted=true;element.classList.add("wc-private-call-video");tile.insertBefore(element,tile.querySelector("b"));tile.querySelector(".wc-private-call-avatar")?.classList.add("hidden");}
+ });
+ await room.connect(data.url,data.token);await room.localParticipant.setMicrophoneEnabled(true);
+ renderPrivateCallRoster(data.participants||[{number:me.number,name:me.name}]);updateMeetingWorkspaceLock(true);
+ privateCallStatus("Connected. Your microphone is on; camera and screen sharing are off until enabled.");
+}
+async function startPrivateCall(){
+ if(!me||!socket.connected)return privateCallStatus("Sign in and reconnect before starting a private call.");
+ if(peer||groupCallId||privateCallLiveRoom)return privateCallStatus("End your current call before starting another.");
+ const ids=String($("privateCallIds").value||"").split(/[,\s;]+/).map(x=>x.trim()).filter(Boolean);
+ if(!ids.length||ids.length>99||ids.some(id=>!/^\d{8}$/.test(id)||id===String(me.number))||new Set(ids).size!==ids.length)
+  return privateCallStatus("Enter 1–99 unique 8-digit IDs, separated by commas. Do not include your own ID.");
+ $("privateCallStart").disabled=true;privateCallStatus("Checking IDs and sending invitations…");
+ socket.timeout(15000).emit("private-call-start",{ids},async(error,result)=>{
+  if(error||!result?.ok){$("privateCallStart").disabled=false;return privateCallStatus(result?.error||"WorldCall did not respond. Try again.");}
+  try{await connectPrivateCall(result);}catch(e){socket.emit("private-call-leave",{roomId:result.roomId});$("privateCallStart").disabled=false;privateCallStatus("Could not connect to the call: "+e.message);}
+ });
+}
+function showPrivateCallInvitation(invite){
+ const root=$("privateCallIncoming");if(!root)return;
+ const card=document.createElement("div");card.className="wc-private-call-invite-card";
+ const copy=document.createElement("p");copy.textContent=(invite.from?.name||"A WorldCall member")+" ("+(invite.from?.number||"")+") invited you to a private call.";
+ const accept=document.createElement("button");accept.type="button";accept.textContent="Accept";
+ const decline=document.createElement("button");decline.type="button";decline.textContent="Decline";
+ accept.onclick=()=>respondPrivateCallInvite(invite.inviteId,true,card,accept,decline);
+ decline.onclick=()=>respondPrivateCallInvite(invite.inviteId,false,card,accept,decline);
+ card.append(copy,accept,decline);root.append(card);
+}
+function respondPrivateCallInvite(inviteId,accepted,card,accept,decline){
+ if(accepted&&(peer||groupCallId||privateCallLiveRoom)){privateCallStatus("End your current call before accepting this invitation.");return;}
+ accept.disabled=true;decline.disabled=true;
+ socket.timeout(15000).emit("private-call-respond",{inviteId,accepted},async(error,result)=>{
+  if(error||!result?.ok){accept.disabled=false;decline.disabled=false;privateCallStatus(result?.error||"The invitation could not be answered.");return;}
+  card.remove();if(!accepted){privateCallStatus("Invitation declined.");return;}
+  try{await connectPrivateCall(result);}catch(e){socket.emit("private-call-leave",{roomId:result.roomId});privateCallStatus("Could not join the call: "+e.message);}
+ });
+}
+async function togglePrivateCallMute(){if(!privateCallLiveRoom)return;privateCallMuted=!privateCallMuted;await privateCallLiveRoom.localParticipant.setMicrophoneEnabled(!privateCallMuted);$("privateCallMute").textContent=privateCallMuted?"Unmute microphone":"Mute microphone";}
+async function togglePrivateCallCamera(){
+ if(!privateCallLiveRoom)return;
+ try{privateCallCameraOn=!privateCallCameraOn;await privateCallLiveRoom.localParticipant.setCameraEnabled(privateCallCameraOn);$("privateCallCamera").textContent=privateCallCameraOn?"Turn camera off":"Turn camera on";}
+ catch(error){privateCallCameraOn=false;privateCallStatus("Camera could not be started: "+error.message);}
+}
+async function togglePrivateCallScreen(){
+ if(!privateCallLiveRoom)return;
+ try{privateCallScreenOn=!privateCallScreenOn;await privateCallLiveRoom.localParticipant.setScreenShareEnabled(privateCallScreenOn);$("privateCallScreen").textContent=privateCallScreenOn?"Stop sharing":"Share screen";}
+ catch(error){privateCallScreenOn=false;privateCallStatus("Screen sharing could not start: "+error.message);}
+}
+function leavePrivateCall(){
+ if(!privateCallLiveRoom&&!privateCallRoomId)return;const roomId=privateCallRoomId;socket.emit("private-call-leave",{roomId});
+ privateCallLiveRoom?.disconnect();privateCallLiveRoom=null;privateCallRoomId=null;$("privateCallActive").classList.add("hidden");
+ $("privateCallTiles").replaceChildren();$("privateCallStart").disabled=false;$("privateCallMute").textContent="Mute microphone";
+ $("privateCallCamera").textContent="Turn camera on";$("privateCallScreen").textContent="Share screen";
+ privateCallMuted=false;privateCallCameraOn=false;privateCallScreenOn=false;updateMeetingWorkspaceLock(false);privateCallStatus("You left the private call.");
+}
+socket.on("private-call-invitation",showPrivateCallInvitation);
+socket.on("private-call-roster",({roomId,participants}={})=>{if(roomId===privateCallRoomId)renderPrivateCallRoster(participants);});
+socket.on("private-call-host-left",({roomId}={})=>{if(roomId===privateCallRoomId)privateCallStatus("The call creator left. You can leave this room.");});
+socket.on("private-call-invite-status",({number,status}={})=>privateCallStatus(number+" "+status+" the invitation."));
+ensurePrivateCallPanel();
+
+
 
 
 function updateControlUI(){
