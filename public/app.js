@@ -2848,7 +2848,7 @@ document.addEventListener("click",event=>{
    return;
   }
   const number=$("gamePartyFriendId")?.value.trim()||"",partyId=panel.dataset.partyId||"";
-  if(!/^\\d{8}$/.test(number))return setGamePartyStatus("Enter your friend's 8-digit WorldCall ID.","error");
+  if(!/^\d{8}$/.test(number))return setGamePartyStatus("Enter your friend's 8-digit WorldCall ID.","error");
   target.disabled=true;
   socket.timeout(10000).emit("invite-game-party-member",{partyId,number},(err,res)=>{
    target.disabled=false;
