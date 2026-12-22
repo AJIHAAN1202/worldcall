@@ -3526,7 +3526,7 @@ socket.on("play-party-poll-updated",m=>{if(m?.partyId)loadPlayTogether();});
   if(!draft)return setState("Write a draft first, then ask WorldCall AI to improve it.");
   if(!me?.number)return setState("Sign in to use AI Assist.");
   button.disabled=true;button.textContent="✧ Working…";
-  socket.timeout(50000).emit("standalone-ai-ask",{
+  socket.timeout(130000).emit("standalone-ai-ask",{
    question:"Improve this message while keeping its original meaning, facts and intent. Make it clear and natural. Return only the revised message, without quotes or commentary. Do not add promises or details that were not in the draft.\n\n"+draft,
    history:[]
   },(error,result)=>{
@@ -3580,7 +3580,7 @@ socket.on("play-party-poll-updated",m=>{if(m?.partyId)loadPlayTogether();});
    if(!me?.number){status.textContent="Sign in to use WorldCall AI.";return;}
    const previous=thread.slice(-12).map(x=>({role:x.role,text:x.text}));
    thread.push({role:"user",text:prompt});render();input.value="";send.disabled=true;input.disabled=true;status.textContent="WorldCall AI is thinking…";
-   socket.timeout(50000).emit("standalone-ai-ask",{question:prompt,history:previous},(error,result)=>{
+   socket.timeout(130000).emit("standalone-ai-ask",{question:prompt,history:previous},(error,result)=>{
     send.disabled=false;input.disabled=false;
     if(error||!result?.ok){thread.pop();render();status.textContent=result?.error||"AI took too long. Please try again.";return;}
     thread.push({role:"assistant",text:result.answer});thread=thread.slice(-40);persist();render();status.textContent="Answered by WorldCall AI.";input.focus();
