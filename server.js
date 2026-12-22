@@ -26,6 +26,7 @@ function isWorldCallDeveloperSocket(socket){
 
 const env = process.env;
 const DEVELOPER_EMAIL = "tyagiraghav.1212@gmail.com";
+let maintenanceMode = false;
 const pstnReady = Boolean(env.TWILIO_ACCOUNT_SID && env.TWILIO_API_KEY_SID &&
   env.TWILIO_API_KEY_SECRET && env.TWILIO_TWIML_APP_SID);
 
@@ -156,6 +157,9 @@ async function initialiseAccountTables() {
   await pool.query("CREATE INDEX IF NOT EXISTS worldcall_game_party_poll_votes_option_idx ON worldcall_game_party_poll_votes(option_id)");
   await pool.query("CREATE TABLE IF NOT EXISTS worldcall_productivity_items (id BIGSERIAL PRIMARY KEY,owner CHAR(8) NOT NULL REFERENCES worldcall_users(number) ON DELETE CASCADE,kind VARCHAR(12) NOT NULL,title VARCHAR(120) NOT NULL,body VARCHAR(5000) NOT NULL DEFAULT '',due_at TIMESTAMPTZ,completed BOOLEAN NOT NULL DEFAULT FALSE,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
   await pool.query("CREATE INDEX IF NOT EXISTS worldcall_productivity_owner_kind_due_idx ON worldcall_productivity_items(owner,kind,completed,due_at,updated_at DESC)");
+  await pool.query("CREATE TABLE IF NOT EXISTS worldcall_app_settings (setting_key VARCHAR(60) PRIMARY KEY, setting_value TEXT NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
+  const maintenanceSetting = await pool.query("SELECT setting_value FROM worldcall_app_settings WHERE setting_key=$1",["maintenance_mode"]);
+  maintenanceMode = maintenanceSetting.rows[0]?.setting_value === "true";
   databaseReady = true;
   console.log("WorldCall account database is ready.");
 }
@@ -299,6 +303,7 @@ async function markGroupMessagesRead(groupId,reader) {
 }
 
 app.get("/api/config", (_req, res) => res.json({ pstnReady }));
+app.get("/api/maintenance", (_req, res) => res.set("Cache-Control","no-store").json({enabled:maintenanceMode,message:"WorldCall is currently under development."}));
 app.post("/api/voice-token", (req, res) => {
   if (!pstnReady) return res.status(503).json({
     error: "Calling ordinary phone numbers is not configured yet. A telecom provider account, paid voice service, and verified phone number are required."
@@ -325,6 +330,10 @@ app.post("/voice/outbound", express.urlencoded({ extended: false }), (req, res) 
 });
 
 io.on("connection", socket => {
+  socket.use((packet,next)=>{
+    if(maintenanceMode && sessions.has(socket.id) && !isWorldCallDeveloperSocket(socket)) return next(new Error("WorldCall is currently under development."));
+    next();
+  });
   socket.on("rtc-config",(_payload={},reply=()=>{})=>{
     const from=sessions.get(socket.id);
     if(!from)return reply({ok:false,error:"Sign in first."});
@@ -368,6 +377,8 @@ io.on("connection", socket => {
     try {
       const dbError=await databaseSetupError(); if(dbError)return reply({ok:false,error:dbError});
       const mailError=emailSetupError(); if(mailError)return reply({ok:false,error:mailError});
+      const requestedEmail=normaliseEmail(payload.email);
+      if(maintenanceMode && requestedEmail!==DEVELOPER_EMAIL)return reply({ok:false,error:"WorldCall is currently under development. Please check back later."});
       const name=String(payload.name||"").trim().slice(0,30);
       const email=normaliseEmail(payload.email);
       const password=String(payload.password||"");
@@ -487,6 +498,7 @@ io.on("connection", socket => {
       if(!found.rowCount)return reply({ok:false,error:"Saved login expired. Please sign in again."});
       const number=String(found.rows[0].user_number).trim(), user=await loadUserByNumber(number);
       if(!user)return reply({ok:false,error:"This account could not be restored. Please sign in again."});
+      if(maintenanceMode && normaliseEmail(user.email)!==DEVELOPER_EMAIL)return reply({ok:false,error:"WorldCall is currently under development. Please check back later."});
       const old=online.get(number); if(old&&old!==socket.id)io.to(old).emit("session-ended");
       users.set(number,user);online.set(number,socket.id);sessions.set(socket.id,number);joinPresence(number);
       reply({ok:true,user:publicUser(number)});
@@ -522,6 +534,7 @@ io.on("connection", socket => {
       const user=await findUserByLoginIdentifier(identifier);
       if(!user||!verifyPassword(payload.password,user))
         return reply({ok:false,error:"WorldCall ID or email, or password, is incorrect."});
+      if(maintenanceMode && normaliseEmail(user.email)!==DEVELOPER_EMAIL)return reply({ok:false,error:"WorldCall is currently under development. Please check back later."});
       let number=identifier;
       if(!/^[0-9]{8}$/.test(identifier)) {
         const found=await pool.query("SELECT number FROM worldcall_users WHERE email=$1 OR LOWER(username)=LOWER($2)",[normaliseEmail(identifier),identifier]);
@@ -1942,6 +1955,24 @@ io.on("connection", socket => {
     }
   });
 
+  socket.on("owner:maintenance:get",(_payload={},reply=()=>{})=>{
+    if(!isWorldCallDeveloperSocket(socket))return reply({ok:false,error:"Developer access required."});
+    reply({ok:true,enabled:maintenanceMode});
+  });
+  socket.on("owner:maintenance:set",async ({enabled}={},reply=()=>{})=>{
+    try{
+      if(!isWorldCallDeveloperSocket(socket))return reply({ok:false,error:"Developer access required."});
+      const next=enabled===true;
+      const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
+      await pool.query("INSERT INTO worldcall_app_settings (setting_key,setting_value,updated_at) VALUES ($1,$2,NOW()) ON CONFLICT (setting_key) DO UPDATE SET setting_value=EXCLUDED.setting_value,updated_at=NOW()",["maintenance_mode",String(next)]);
+      maintenanceMode=next;
+      io.emit("maintenance-mode",{enabled:maintenanceMode,message:"WorldCall is currently under development."});
+      if(maintenanceMode){
+        setTimeout(()=>{for(const client of io.sockets.sockets.values()){if(sessions.has(client.id)&&!isWorldCallDeveloperSocket(client))client.disconnect(true);}},1200);
+      }
+      reply({ok:true,enabled:maintenanceMode});
+    }catch(error){console.error("WorldCall maintenance mode update error:",error.message);reply({ok:false,error:"Maintenance mode could not be updated."});}
+  });
   socket.on("owner:overview",async (_payload={},reply=()=>{})=>{
     try{
       if(!isWorldCallDeveloperSocket(socket))return reply({ok:false,error:"Developer access required."});
