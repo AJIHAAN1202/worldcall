@@ -25,7 +25,7 @@ class RetrievalTests(unittest.TestCase):
 
     def test_worldcall_ai_scope_is_clear(self):
         answer = answer_messages([{"role": "user", "content": "What can WorldCall AI do?"}], KNOWLEDGE)
-        self.assertIn("does not yet generate open-ended answers", answer)
+        self.assertIn("do not yet generate open-ended answers", answer)
 
 
 if __name__ == "__main__":
