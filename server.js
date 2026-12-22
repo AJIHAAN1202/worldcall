@@ -305,6 +305,7 @@ async function markGroupMessagesRead(groupId,reader) {
 app.get("/api/config", (_req, res) => res.json({ pstnReady }));
 app.get("/api/maintenance", (_req, res) => res.set("Cache-Control","no-store").json({enabled:maintenanceMode,message:"WorldCall is currently under development."}));
 app.post("/api/voice-token", (req, res) => {
+  if (maintenanceMode) return res.status(503).json({error:"WorldCall is currently under development."});
   if (!pstnReady) return res.status(503).json({
     error: "Calling ordinary phone numbers is not configured yet. A telecom provider account, paid voice service, and verified phone number are required."
   });
@@ -418,7 +419,9 @@ io.on("connection", socket => {
     try {
       const dbError=await databaseSetupError(); if(dbError)return reply({ok:false,error:dbError});
       const mailError=emailSetupError(); if(mailError)return reply({ok:false,error:mailError});
-      const email=normaliseEmail(payload.email),code=String(payload.code||"").trim();
+      const email=normaliseEmail(payload.email);
+      if(maintenanceMode && email!==DEVELOPER_EMAIL)return reply({ok:false,error:"WorldCall is currently under development. Please check back later."});
+      const code=String(payload.code||"").trim();
       if(!/^[0-9]{6}$/.test(code))return reply({ok:false,error:"Enter the 6-digit verification code from your email."});
       const result=await pool.query("SELECT * FROM worldcall_pending_signups WHERE email=$1",[email]);
       if(!result.rowCount)return reply({ok:false,error:"No pending signup was found. Start registration again."});
