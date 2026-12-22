@@ -23,6 +23,7 @@ class LocalModelTests(unittest.TestCase):
             max_tokens=96,
         )
         print("CPU MODEL ANSWER:", repr(answer))
+        self.assertNotIn("<think>", answer.lower())
         self.assertGreater(len(answer), 8)
         self.assertRegex(answer.lower(), r"cpu|processor|instruction")
 
@@ -34,6 +35,7 @@ class LocalModelTests(unittest.TestCase):
             max_tokens=120,
         )
         print("RAINBOW MODEL ANSWER:", repr(answer))
+        self.assertNotIn("<think>", answer.lower())
         self.assertGreater(len(answer), 8)
         self.assertRegex(answer.lower(), r"rainbow|light|water|raindrop|colour|color")
         self.assertNotRegex(answer.lower(), r"i don't have a reliable answer")
