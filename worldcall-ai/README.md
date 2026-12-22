@@ -17,6 +17,16 @@ This folder is an isolated, from-scratch research starter for WorldCall AI. It d
 
 The script deliberately supports CPU only in this starter version. It does not download a model or dataset. Your laptop's GPU is not used.
 
+## Run the CPU smoke tests
+
+From the repository root:
+
+\`\`\`bash
+python -m unittest discover -s worldcall-ai -p "test_*.py"
+\`\`\`
+
+These tests check tensor shapes, finite loss calculation, and token generation. They do not claim that the model is already useful as a conversational assistant.
+
 ## Prepare training text
 
 Create `worldcall-ai/data.txt` with at least 1,000 characters of original or properly licensed text. Do not put passwords, private messages, personal data, or other people's confidential conversations into training data.
