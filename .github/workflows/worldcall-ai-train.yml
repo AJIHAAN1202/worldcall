@@ -42,7 +42,9 @@ jobs:
           git add worldcall-ai/worldcall-small.pt
           if ! git diff --cached --quiet; then
             git commit -m "Add WorldCall AI model checkpoint [skip ci]"
-            git push
+            git fetch origin main
+            git rebase origin/main
+            git push origin HEAD:main
           else
             echo "Checkpoint is already up to date."
           fi
