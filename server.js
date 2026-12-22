@@ -71,6 +71,8 @@ async function initialiseAccountTables() {
   await pool.query("CREATE UNIQUE INDEX IF NOT EXISTS worldcall_users_username_lower_unique_idx ON worldcall_users (LOWER(username))");
   await pool.query("CREATE TABLE IF NOT EXISTS worldcall_contact_nicknames (owner_number CHAR(8) NOT NULL REFERENCES worldcall_users(number) ON DELETE CASCADE,friend_number CHAR(8) NOT NULL REFERENCES worldcall_users(number) ON DELETE CASCADE,nickname VARCHAR(30) NOT NULL,updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),PRIMARY KEY(owner_number,friend_number),CHECK(owner_number<>friend_number))");
   await pool.query("CREATE INDEX IF NOT EXISTS worldcall_contact_nicknames_friend_idx ON worldcall_contact_nicknames(friend_number)");
+  await pool.query("CREATE TABLE IF NOT EXISTS worldcall_password_resets (user_number CHAR(8) PRIMARY KEY REFERENCES worldcall_users(number) ON DELETE CASCADE, token_hash CHAR(64) NOT NULL, expires_at TIMESTAMPTZ NOT NULL, last_sent_at TIMESTAMPTZ NOT NULL, attempts INTEGER NOT NULL DEFAULT 0)");
+  await pool.query("CREATE INDEX IF NOT EXISTS worldcall_password_resets_expiry_idx ON worldcall_password_resets(expires_at)");
   await pool.query("CREATE TABLE IF NOT EXISTS worldcall_pending_signups (" +
     "email VARCHAR(254) PRIMARY KEY, name VARCHAR(30) NOT NULL, password_salt VARCHAR(64) NOT NULL, " +
     "password_hash VARCHAR(128) NOT NULL, age_band VARCHAR(12) NOT NULL, verification_hash VARCHAR(64) NOT NULL, " +
@@ -233,6 +235,27 @@ async function sendVerificationCode(email,name,code) {
     throw new Error("Brevo email API request failed with status " + response.status);
   }
 }
+async function sendPasswordResetLink(email,name,token) {
+  const safeName=escapeEmailHtml(name);
+  const base=String(env.PUBLIC_APP_URL||"https://worldcall.onrender.com").replace(/\\/$/,"");
+  const link=base+"/reset-password.html?token="+encodeURIComponent(token);
+  const response=await fetch("https://api.brevo.com/v3/smtp/email",{
+    method:"POST",
+    headers:{"accept":"application/json","api-key":env.BREVO_API_KEY,"content-type":"application/json"},
+    body:JSON.stringify({
+      sender:{name:"WorldCall",email:env.EMAIL_FROM},
+      to:[{email}],
+      subject:"Reset your WorldCall password",
+      textContent:"Hi "+name+", use this link to reset your WorldCall password: "+link+" . It expires in 20 minutes. If you did not request this, ignore this email.",
+      htmlContent:"<div style='font-family:Arial,sans-serif;background:#0b0d0b;color:#f1f3eb;padding:28px'><h2 style='color:#c6ed69'>Reset your WorldCall password</h2><p>Hi "+safeName+",</p><p>We received a request to change your WorldCall password.</p><p><a href='"+link+"' style='display:inline-block;padding:14px 20px;background:#c6ed69;color:#10140d;text-decoration:none;border-radius:10px;font-weight:bold'>Accept & create new password</a></p><p>This secure link expires in 20 minutes and can be used only once.</p><p>If you did not request this, ignore this email. Your password will remain unchanged.</p></div>"
+    })
+  });
+  if(!response.ok){
+    const details=await response.text();
+    console.error("Brevo password reset email error:",response.status,details.slice(0,1000));
+    throw new Error("Password reset email delivery failed.");
+  }
+}
 async function generateUniqueWorldCallNumber() {
   for (let i=0;i<25;i++) {
     const number=String(10000000+crypto.randomInt(0,90000000));
@@ -302,6 +325,67 @@ async function markGroupMessagesRead(groupId,reader) {
   return reads;
 }
 
+app.post("/api/password-reset/request", async (req,res)=>{
+  try{
+    const dbError=await databaseSetupError();
+    if(dbError)return res.status(503).json({ok:false,error:dbError});
+    const identifier=String(req.body?.identifier||"").trim();
+    if(!identifier||identifier.length>254)return res.status(400).json({ok:false,error:"Enter your WorldCall ID, username or registered email."});
+    const user=await findUserByLoginIdentifier(identifier);
+    // Always return the same public response so account existence is not disclosed.
+    const generic={ok:true,message:"If an account matches those details, a password reset link will be sent to its registered email."};
+    if(!user)return res.json(generic);
+    const number=String((await pool.query("SELECT number FROM worldcall_users WHERE email=$1",[normaliseEmail(user.email)])).rows[0]?.number||"").trim();
+    if(!/^\\d{8}$/.test(number))return res.json(generic);
+    const prior=await pool.query("SELECT last_sent_at FROM worldcall_password_resets WHERE user_number=$1",[number]);
+    if(prior.rowCount&&Date.now()-new Date(prior.rows[0].last_sent_at).getTime()<60000)return res.json(generic);
+    const token=crypto.randomBytes(32).toString("base64url");
+    await pool.query("INSERT INTO worldcall_password_resets(user_number,token_hash,expires_at,last_sent_at,attempts) VALUES($1,$2,NOW()+INTERVAL '20 minutes',NOW(),0) ON CONFLICT(user_number) DO UPDATE SET token_hash=EXCLUDED.token_hash,expires_at=EXCLUDED.expires_at,last_sent_at=EXCLUDED.last_sent_at,attempts=0",[number,sessionTokenHash(token)]);
+    try{await sendPasswordResetLink(user.email,user.name,token);}
+    catch(error){
+      await pool.query("DELETE FROM worldcall_password_resets WHERE user_number=$1",[number]);
+      console.error("WorldCall password reset email failed:",error.message);
+      return res.status(503).json({ok:false,error:"WorldCall could not send the reset email. Please try again later."});
+    }
+    return res.json(generic);
+  }catch(error){
+    console.error("WorldCall password reset request error:",error.message);
+    return res.status(500).json({ok:false,error:"Could not start password recovery. Please try again."});
+  }
+});
+app.post("/api/password-reset/confirm",async(req,res)=>{
+  const client=pool?await pool.connect():null;
+  try{
+    const dbError=await databaseSetupError();
+    if(dbError)return res.status(503).json({ok:false,error:dbError});
+    const token=String(req.body?.token||"");
+    const password=String(req.body?.password||"");
+    if(!/^[A-Za-z0-9_-]{40,60}$/.test(token))return res.status(400).json({ok:false,error:"This reset link is invalid or has expired. Request a new one."});
+    if(password.length<8||password.length>128)return res.status(400).json({ok:false,error:"Use a password between 8 and 128 characters."});
+    await client.query("BEGIN");
+    const found=await client.query("SELECT user_number FROM worldcall_password_resets WHERE token_hash=$1 AND expires_at>NOW() FOR UPDATE",[sessionTokenHash(token)]);
+    if(!found.rowCount){
+      await client.query("ROLLBACK");
+      return res.status(400).json({ok:false,error:"This reset link is invalid or has expired. Request a new one."});
+    }
+    const number=String(found.rows[0].user_number).trim();
+    const salt=crypto.randomBytes(16).toString("hex");
+    const hash=passwordHash(password,salt);
+    await client.query("UPDATE worldcall_users SET password_salt=$2,password_hash=$3 WHERE number=$1",[number,salt,hash]);
+    await client.query("DELETE FROM worldcall_password_resets WHERE user_number=$1",[number]);
+    await client.query("DELETE FROM worldcall_sessions WHERE user_number=$1",[number]);
+    await client.query("COMMIT");
+    const user=await loadUserByNumber(number);
+    if(user){user.salt=salt;user.hash=hash;users.set(number,user);}
+    const activeSocket=online.get(number);
+    if(activeSocket)io.to(activeSocket).emit("session-ended");
+    return res.json({ok:true,message:"Your WorldCall password has been changed. Please log in with your new password."});
+  }catch(error){
+    if(client)try{await client.query("ROLLBACK");}catch(_){}
+    console.error("WorldCall password reset confirmation error:",error.message);
+    return res.status(500).json({ok:false,error:"The password could not be changed. Please request a new link and try again."});
+  }finally{client?.release();}
+});
 app.get("/api/config", (_req, res) => res.json({ pstnReady }));
 app.get("/api/maintenance", (_req, res) => res.set("Cache-Control","no-store").json({enabled:maintenanceMode,message:"WorldCall is currently under development."}));
 app.post("/api/voice-token", (req, res) => {
