@@ -1,9 +1,7 @@
 #!/usr/bin/env python3
-"""Lightweight, grounded WorldCall AI knowledge API.
+"""Self-hosted WorldCall AI: local Qwen3 generation + reviewed knowledge retrieval.
 
-This service intentionally uses retrieval rather than pretending a tiny random
-language model can reason. It returns reviewed answers for supported topics and
-clearly says when the knowledge base does not contain an answer.
+The model runs inside this service. Requests are not forwarded to an AI API.
 """
 import hmac
 import json
@@ -15,13 +13,21 @@ import uuid
 from collections import Counter
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from threading import Lock
 
 ROOT = Path(__file__).resolve().parent
 KNOWLEDGE_PATH = Path(os.environ.get("WORLDCALL_KNOWLEDGE_PATH", ROOT / "knowledge.json"))
+MODEL_PATH = Path(os.environ.get("WORLDCALL_LLM_MODEL_PATH", "/app/models/qwen3-0.6b-q2.gguf"))
 MODEL_ID = os.environ.get("WORLDCALL_AI_MODEL", "worldcall-small")
 API_KEY = os.environ.get("WORLDCALL_AI_API_KEY", "")
 MAX_BODY = 32_000
-MAX_ANSWER_CHARS = 4_000
+MAX_OUTPUT_TOKENS = 192
+MODEL_CONTEXT = max(512, min(int(os.environ.get("WORLDCALL_LLM_CONTEXT", "1024")), 2048))
+MODEL_THREADS = max(1, int(os.environ.get("WORLDCALL_LLM_THREADS", "1")))
+inference_lock = Lock()
+llm = None
+model_load_error = None
+
 STOP_WORDS = {
     "a", "an", "the", "is", "are", "was", "were", "be", "been", "being",
     "to", "of", "in", "on", "at", "for", "from", "with", "and", "or",
@@ -72,7 +78,6 @@ def load_knowledge():
 
 def retrieve_answer(query, history, entries):
     query_terms = tokenize(query)
-    # Short follow-ups such as "explain more" need the preceding user topic.
     if len(query_terms) < 3 and history:
         previous = " ".join(
             str(item.get("content", "")) for item in history[-6:]
@@ -97,7 +102,6 @@ def retrieve_answer(query, history, entries):
                 matched += 1
                 inverse_frequency = math.log(1 + (total + 1) / (1 + document_frequency[term]))
                 score += inverse_frequency * min(frequency, 1) * min(qcount, 2)
-        # Prefer answers that match several distinct query terms.
         coverage = matched / max(1, len(query_counts))
         score *= (0.55 + 0.9 * coverage)
         if query.strip().lower() == entry["question"].lower():
@@ -107,46 +111,135 @@ def retrieve_answer(query, history, entries):
     if not ranked:
         return None, 0.0
     score, coverage, best = ranked[0]
-    # Require multiple meaningful matches, or a very strong exact-ish match.
     if score < 1.45 or (len(query_counts) >= 3 and coverage < 0.34):
         return None, score
-    return best["answer"][:MAX_ANSWER_CHARS], score
+    return best["answer"], score
 
-def answer_messages(messages, entries):
-    recent = [m for m in messages[-12:] if isinstance(m, dict)]
-    user_messages = [m for m in recent if m.get("role") == "user"]
-    if not user_messages:
-        return "Please send a question so I can look for a relevant answer."
-    query = user_messages[-1].get("content", "")
-    if isinstance(query, list):
-        query = " ".join(str(x.get("text", "")) for x in query if isinstance(x, dict))
-    if not isinstance(query, str):
-        query = str(query)
-    history = user_messages[:-1]
-    normalized = query.strip().lower()
-    is_greeting = any(word in normalized for word in ("hello", "hi", "hey", "good morning", "good afternoon"))
-    wants_intro = any(phrase in normalized for phrase in ("introduce", "who are you", "what can you do"))
-    if is_greeting and wants_intro:
-        for entry in entries:
-            if entry["question"].lower() == "what can worldcall ai do?":
-                return "Hello! " + entry["answer"]
-    if normalized.strip("!. ") in ("hi", "hello", "hey", "good morning", "good afternoon"):
-        return "Hello! I'm WorldCall AI, an early knowledge assistant. Ask me about WorldCall, computers, programming, AI basics, or study skills."
-    if wants_intro:
-        for entry in entries:
-            if entry["question"].lower() == "what can worldcall ai do?":
-                return entry["answer"]
-    answer, _score = retrieve_answer(query[:8000], history, entries)
-    if answer:
-        return answer
-    return (
-        "I don't have a reliable answer for that topic in my current knowledge base yet. "
-        "I'm improving WorldCall AI step by step, and I don't want to make something up. "
-        "Try asking about WorldCall basics, computers, programming, AI concepts, or study skills."
+def message_text(value):
+    if isinstance(value, list):
+        return " ".join(
+            str(item.get("text", "")) for item in value if isinstance(item, dict)
+        )
+    return value if isinstance(value, str) else str(value or "")
+
+def build_prompt_messages(messages, entries):
+    valid = [item for item in messages[-16:] if isinstance(item, dict)]
+    user_turns = [item for item in valid if item.get("role") == "user"]
+    if not user_turns:
+        raise ValueError("A user message is required.")
+    question = message_text(user_turns[-1].get("content", "")).strip()
+    if not question:
+        raise ValueError("The user message is empty.")
+
+    history_users = user_turns[:-1]
+    reference, score = retrieve_answer(question[:5000], history_users, entries)
+    system_text = (
+        "You are WorldCall AI, a helpful general-purpose assistant built into WorldCall. "
+        "Generate original answers in natural language; do not restrict yourself to a fixed FAQ. "
+        "Use your trained model knowledge and any relevant reference note below. "
+        "Explain clearly, adapt to the user's level, and show concise steps or examples when useful. "
+        "Never invent citations, live search results, current scores, or actions. "
+        "You do not have live internet access. For recent or uncertain facts, say so. "
+        "Be honest about uncertainty and correct mistakes when challenged. "
+        "Keep responses age-appropriate and safe for a teen. "
+        "Do not reveal private reasoning; provide the useful conclusion and a brief explanation."
     )
+    app_system = next(
+        (message_text(item.get("content", ""))[:450] for item in valid if item.get("role") == "system"),
+        ""
+    )
+    if app_system:
+        system_text += "\nWorldCall app instructions: " + app_system
+    if reference and score >= 1.65:
+        compact_reference = reference.replace("\n", " ")[:520]
+        system_text += (
+            "\nRelevant reviewed reference (use only when it fits the question): "
+            + compact_reference
+        )
+
+    turns = []
+    conversation = [item for item in valid if item.get("role") in ("user", "assistant")]
+    for index, item in enumerate(conversation[-5:]):
+        content = message_text(item.get("content", "")).strip()
+        if not content:
+            continue
+        is_latest_user = item.get("role") == "user" and item is user_turns[-1]
+        limit = 1150 if is_latest_user else 280
+        content = content[-limit:]
+        if is_latest_user:
+            content += "\n/no_think"
+        turns.append({"role": item["role"], "content": content})
+    return [{"role": "system", "content": system_text}] + turns
+
+def load_llm():
+    """Load the quantized open-weight model using CPU and memory mapping."""
+    if not MODEL_PATH.is_file():
+        raise FileNotFoundError(f"Local model file not found: {MODEL_PATH}")
+    from llama_cpp import Llama
+    print(
+        f"Loading local Qwen3 model from {MODEL_PATH.name}; "
+        f"context={MODEL_CONTEXT}, threads={MODEL_THREADS}",
+        flush=True
+    )
+    model = Llama(
+        model_path=str(MODEL_PATH),
+        n_ctx=MODEL_CONTEXT,
+        n_batch=32,
+        n_threads=MODEL_THREADS,
+        n_threads_batch=MODEL_THREADS,
+        n_gpu_layers=0,
+        use_mmap=True,
+        use_mlock=False,
+        verbose=False,
+    )
+    print("Local Qwen3 model loaded successfully.", flush=True)
+    return model
+
+def answer_messages(messages, entries, model_instance=None, max_tokens=160, temperature=0.65):
+    if model_instance is None:
+        user_messages = [item for item in messages if isinstance(item, dict) and item.get("role") == "user"]
+        query = message_text(user_messages[-1].get("content", "")) if user_messages else ""
+        history = user_messages[:-1]
+        fallback, _ = retrieve_answer(query[:5000], history, entries)
+        if fallback:
+            return fallback
+        raise RuntimeError("The local generative model is not loaded. Check the AI service health status.")
+
+    prompt_messages = build_prompt_messages(messages, entries)
+    count = max(48, min(int(max_tokens or 160), MAX_OUTPUT_TOKENS))
+    temp = max(0.1, min(float(temperature), 1.0))
+    with inference_lock:
+        try:
+            response = model_instance.create_chat_completion(
+                messages=prompt_messages,
+                max_tokens=count,
+                temperature=temp,
+                top_p=0.9,
+                repeat_penalty=1.08,
+                stop=["<|im_end|>", "<|endoftext|>"],
+                chat_template_kwargs={"enable_thinking": False},
+            )
+        except TypeError:
+            # Compatibility with llama-cpp-python versions without template kwargs.
+            response = model_instance.create_chat_completion(
+                messages=prompt_messages,
+                max_tokens=count,
+                temperature=temp,
+                top_p=0.9,
+                repeat_penalty=1.08,
+                stop=["<|im_end|>", "<|endoftext|>"],
+            )
+    choices = response.get("choices", [])
+    content = choices[0].get("message", {}).get("content", "") if choices else ""
+    content = message_text(content).strip()
+    content = re.sub(r"<think>.*?</think>", "", content, flags=re.IGNORECASE | re.DOTALL)
+    content = content.replace("<|im_end|>", "").replace("<|endoftext|>", "").strip()
+    if not content:
+        raise RuntimeError("The local language model returned an empty answer. Please try again.")
+    return content[:4_000]
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "WorldCallAI/1.0"
+    server_version = "WorldCallAI/2.0"
 
     def log_message(self, fmt, *args):
         print("%s - %s" % (self.address_string(), fmt % args), flush=True)
@@ -163,10 +256,13 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/health":
             self.send_json(200, {
-                "ok": True, "service": "worldcall-ai",
-                "model_loaded": KNOWLEDGE is not None,
-                "model": MODEL_ID, "engine": "grounded-retrieval",
-                "knowledge_entries": len(KNOWLEDGE)
+                "ok": True,
+                "service": "worldcall-ai",
+                "model_loaded": llm is not None,
+                "model": MODEL_ID,
+                "engine": "local-qwen3-0.6b+retrieval" if llm is not None else "retrieval-fallback",
+                "knowledge_entries": len(KNOWLEDGE),
+                "device": "cpu",
             })
         elif self.path == "/v1/models":
             self.send_json(200, {"object": "list", "data": [
@@ -198,7 +294,15 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(404, {"error": {"message": "Unknown model", "type": "model_not_found"}})
                 return
             started = time.time()
-            content = answer_messages(messages, KNOWLEDGE)
+            content = answer_messages(
+                messages,
+                KNOWLEDGE,
+                model_instance=llm,
+                max_tokens=payload.get("max_tokens", 160),
+                temperature=payload.get("temperature", 0.65),
+            )
+            elapsed = round(time.time() - started, 3)
+            print(f"WorldCall AI generated a response in {elapsed:.2f}s", flush=True)
             self.send_json(200, {
                 "id": "chatcmpl-" + uuid.uuid4().hex[:24],
                 "object": "chat.completion",
@@ -209,24 +313,36 @@ class Handler(BaseHTTPRequestHandler):
                     "message": {"role": "assistant", "content": content},
                     "finish_reason": "stop"
                 }],
-                "usage": {"prompt_tokens": 0, "completion_tokens": len(content), "total_tokens": len(content)},
-                "x_worldcall_latency_seconds": round(time.time() - started, 3)
+                "usage": {
+                    "prompt_tokens": 0,
+                    "completion_tokens": len(content),
+                    "total_tokens": len(content)
+                },
+                "x_worldcall_latency_seconds": elapsed,
             })
         except (ValueError, TypeError, json.JSONDecodeError) as exc:
             self.send_json(400, {"error": {"message": "Invalid request: " + str(exc), "type": "invalid_request_error"}})
         except Exception as exc:
             print("WorldCall AI request error:", str(exc), flush=True)
-            self.send_json(503, {"error": {"message": "WorldCall AI is temporarily unavailable", "type": "server_error"}})
+            self.send_json(503, {"error": {"message": str(exc)[:300], "type": "server_error"}})
 
 KNOWLEDGE = load_knowledge()
 
 def main():
+    global llm, model_load_error
     host = os.environ.get("HOST", "0.0.0.0")
     port = int(os.environ.get("PORT", "8000"))
-    print(
-        f"WorldCall AI {MODEL_ID} loaded {len(KNOWLEDGE)} grounded knowledge entries; "
-        f"listening on {host}:{port}", flush=True
-    )
+    try:
+        llm = load_llm()
+    except Exception as exc:
+        model_load_error = str(exc)
+        print(
+            "WARNING: local generative model could not be loaded; "
+            "the retrieval fallback remains available: " + model_load_error,
+            flush=True
+        )
+    mode = "local Qwen3 generative model" if llm is not None else "knowledge fallback only"
+    print(f"WorldCall AI {MODEL_ID} started using {mode}; listening on {host}:{port}", flush=True)
     ThreadingHTTPServer((host, port), Handler).serve_forever()
 
 if __name__ == "__main__":
