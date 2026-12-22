@@ -1495,6 +1495,19 @@ function loadSpaceChannels(spaceId){
   $("spaceChannelName").value="";
  });
 }
+$("createSpaceChannel").onclick=()=>{
+ if(!selectedSpaceId)return setState("Choose a space first.");
+ const name=$("spaceChannelName").value.trim();
+ if(name.length<2)return setState("Enter a channel name with at least 2 characters.");
+ $("createSpaceChannel").disabled=true;
+ socket.timeout(12000).emit("create-space-channel",{spaceId:selectedSpaceId,name},(err,result)=>{
+  $("createSpaceChannel").disabled=false;
+  if(err||!result?.ok)return setState(result?.error||"Channel could not be created.");
+  $("spaceChannelName").value="";
+  loadSpaceChannels(selectedSpaceId);
+  setState("Channel #"+result.channel.name+" created.");
+ });
+};
 function loadSpaceMembers(){
  if(!selectedSpaceId)return;
  socket.timeout(10000).emit("load-space-members",{spaceId:selectedSpaceId},(err,result)=>{
