@@ -213,8 +213,8 @@ def answer_messages(messages, entries, model_instance=None, max_tokens=160, temp
     for item in prompt_messages:
         role = item["role"]
         text = message_text(item.get("content", ""))
-        prompt_parts.append(f"<|im_start|>{role}\\n{text}<|im_end|>\\n")
-    prompt_parts.append("<|im_start|>assistant\\n<think>\\n\\n</think>\\n\\n")
+        prompt_parts.append(f"<|im_start|>{role}\n{text}<|im_end|>\n")
+    prompt_parts.append("<|im_start|>assistant\n<think>\n\n</think>\n\n")
     rendered_prompt = "".join(prompt_parts)
 
     with inference_lock:
