@@ -3607,6 +3607,48 @@ socket.on("play-party-poll-updated",m=>{if(m?.partyId)loadPlayTogether();});
   $("wcOwnerClose").addEventListener("click",close);owner.addEventListener("click",e=>{if(e.target===owner)close();});
   const stats=$("wcOwnerStats"),services=$("wcOwnerServices"),users=$("wcOwnerUsers"),search=$("wcOwnerSearch");
   const maintenanceButton=$("wcMaintenanceToggle"),maintenanceLabel=$("wcMaintenanceStatus");
+  const supportToggle=$("wcSupportAccessToggle"),supportStatus=$("wcSupportAccessStatus"),supportReport=$("wcSupportAccessReport"),supportOutput=$("wcSupportAccessReportOutput"),supportHistory=$("wcSupportAccessHistory");
+  let supportEnabled=false;
+  const renderSupportHistory=items=>{
+   if(!supportHistory)return;
+   supportHistory.replaceChildren();
+   if(!items?.length){supportHistory.textContent="No access changes recorded.";return;}
+   const heading=document.createElement("b");heading.textContent="Recent consent changes";supportHistory.append(heading);
+   items.forEach(item=>{const row=document.createElement("div");const date=new Date(item.at);row.textContent=(item.enabled?"Enabled":"Disabled")+" · "+(Number.isNaN(date.getTime())?"time unavailable":date.toLocaleString());supportHistory.append(row);});
+  };
+  const loadSupportAccess=()=>{
+   socket.timeout(10000).emit("owner:support-access:get",{},(err,data)=>{
+    if(err||!data?.ok){if(supportStatus)supportStatus.textContent=data?.error||"Consent setting unavailable.";return;}
+    supportEnabled=data.enabled===true;
+    if(supportStatus)supportStatus.textContent=supportEnabled?"ON · redacted technical report generation is permitted only after an explicit request.":"OFF · no support diagnostics can be generated.";
+    if(supportToggle)supportToggle.textContent=supportEnabled?"Revoke support access":"Enable support diagnostics";
+    if(supportReport)supportReport.disabled=!supportEnabled;
+    renderSupportHistory(data.history);
+   });
+  };
+  supportToggle?.addEventListener("click",()=>{
+   if(me?.isDeveloper!==true||me?.role!=="developer")return;
+   const next=!supportEnabled;
+   if(!confirm(next?"Enable limited technical diagnostics? This does not grant access to email, messages, contacts, recordings, passwords or files.":"Revoke support diagnostics now?"))return;
+   supportToggle.disabled=true;
+   socket.timeout(12000).emit("owner:support-access:set",{enabled:next},(err,data)=>{
+    supportToggle.disabled=false;
+    if(err||!data?.ok){if(supportStatus)supportStatus.textContent=data?.error||"Could not update support access.";return;}
+    supportEnabled=data.enabled===true;loadSupportAccess();
+    if(supportOutput){supportOutput.classList.add("hidden");supportOutput.textContent="";}
+   });
+  });
+  supportReport?.addEventListener("click",()=>{
+   if(!supportEnabled||me?.isDeveloper!==true||me?.role!=="developer")return;
+   supportReport.disabled=true;if(supportStatus)supportStatus.textContent="Generating approved technical report…";
+   socket.timeout(12000).emit("owner:support-access:report",{},(err,data)=>{
+    supportReport.disabled=!supportEnabled;
+    if(err||!data?.ok){if(supportStatus)supportStatus.textContent=data?.error||"Report could not be generated.";return;}
+    if(supportOutput){supportOutput.textContent=JSON.stringify(data.report,null,2);supportOutput.classList.remove("hidden");}
+    if(supportStatus)supportStatus.textContent="Report generated. Review it before sharing; it contains technical service and runtime information only.";
+   });
+  });
+
   let maintenanceEnabled=false;
   const loadMaintenance=()=>{
    socket.timeout(10000).emit("owner:maintenance:get",{},(err,data)=>{
