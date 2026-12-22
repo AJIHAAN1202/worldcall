@@ -37,12 +37,12 @@ The main WorldCall window shares its sign-in session with the overlay window. Si
 
 Run `npm install` and then `npm run dist:win` from this folder. The installer is emitted under `dist/`.
 
-The GitHub Actions workflow builds a Windows x64 preview on pushes to `main` and uploads it as a short-lived Actions artifact. It does **not** publish an unsigned executable as the public download.
+The existing GitHub Actions workflow `.github/workflows/desktop-windows.yml` builds the Windows x64 installer and Download Center on pushes to `main`. Without a signing certificate it uploads unsigned QA-only artifacts for testing; it does **not** publish them as public downloads.
 
 To publish a public installer, configure the repository Actions secrets:
-- `WINDOWS_CERTIFICATE_BASE64`: base64-encoded trusted code-signing certificate (.pfx).
-- `WINDOWS_CERTIFICATE_PASSWORD`: password for that certificate.
+- `WINDOWS_SIGNING_CERTIFICATE_BASE64`: base64-encoded trusted code-signing certificate (.pfx).
+- `WINDOWS_SIGNING_CERTIFICATE_PASSWORD`: password for that certificate.
 
-Then push a version tag such as `v1.0.3`. The workflow signs the installer through electron-builder and publishes the setup executable plus SHA-256 checksum as a GitHub Release. A trusted certificate helps establish publisher identity; SmartScreen reputation may still take time to build and no installer can guarantee zero warnings.
+The workflow signs both Windows executables with SignTool, verifies their Authenticode signatures, and then publishes the setup executable plus SHA-256 checksum as a GitHub Release. A trusted certificate helps establish publisher identity; SmartScreen reputation may still take time to build and no installer can guarantee zero warnings.
 
 The public download page remains the official entry point: https://worldcall.onrender.com/download.html
