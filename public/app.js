@@ -1,5 +1,18 @@
 const socket=io();
 const $=id=>document.getElementById(id);
+let maintenanceActive=false;
+function applyMaintenanceScreen(enabled){
+ maintenanceActive=enabled===true;
+ const screen=$("wcMaintenanceScreen");
+ if(!screen)return;
+ const developer=me?.isDeveloper===true&&me?.role==="developer";
+ screen.classList.toggle("hidden",!maintenanceActive||developer);
+ if(maintenanceActive&&!developer){$("app")?.classList.add("hidden");$("auth")?.classList.add("hidden");}
+ else if(!maintenanceActive){$("auth")?.classList.remove("hidden");}
+}
+function refreshMaintenanceStatus(){
+ fetch("/api/maintenance",{cache:"no-store"}).then(r=>r.ok?r.json():null).then(data=>{if(data)applyMaintenanceScreen(data.enabled);}).catch(()=>{});
+}
 // Install the two meeting-room actions before the rest of the workspace initialises.
 document.addEventListener("click",event=>{
  const button=event.target?.closest?.("#call, #shareInvite");
@@ -80,6 +93,7 @@ function loadRtcConfig(){
  return rtcConfigPromise;
 }
 socket.on("connect",()=>{
+ refreshMaintenanceStatus();
  $("net").textContent="Online";
  updateControlUI();
  const savedToken=localStorage.getItem("worldcall_remember_token");
@@ -96,11 +110,16 @@ socket.on("connect",()=>{
  }
 });
 socket.on("disconnect",()=>{$("net").textContent="Reconnecting…";updateControlUI();});
+socket.on("maintenance-mode",payload=>applyMaintenanceScreen(payload?.enabled===true));
 socket.on("connect_error",()=>{
  $("net").textContent="Server unavailable";
  if(!peer)setState("WorldCall server is not reachable. The meeting buttons are active, but calls need the server connection.");
 });
 function setState(t){$("callState").textContent=t;}
+$("wcMaintenanceDeveloperLogin")?.addEventListener("click",()=>{
+ $("wcMaintenanceScreen")?.classList.add("hidden");$("auth")?.classList.remove("hidden");$("app")?.classList.add("hidden");
+ document.querySelector("[data-mode=login]")?.click();
+});
 function isCallConnected(){
  return !!pc&&(pc.connectionState==="connected"||pc.iceConnectionState==="connected"||pc.iceConnectionState==="completed");
 }
@@ -365,6 +384,8 @@ $("profileSettingsForm").onsubmit=event=>{
 };
 function enterAuthenticatedWorkspace(){
  const developer=me?.isDeveloper===true&&me?.role==="developer";
+ if(developer)applyMaintenanceScreen(false);
+ else if(maintenanceActive){applyMaintenanceScreen(true);return;}
  $("developerBadge")?.classList.toggle("hidden",!developer);
  $("developerConsoleButton")?.classList.toggle("hidden",!developer);
  profileSetupActive=false;
@@ -3550,6 +3571,29 @@ socket.on("play-party-poll-updated",m=>{if(m?.partyId)loadPlayTogether();});
   const close=()=>owner.classList.add("hidden");
   $("wcOwnerClose").addEventListener("click",close);owner.addEventListener("click",e=>{if(e.target===owner)close();});
   const stats=$("wcOwnerStats"),services=$("wcOwnerServices"),users=$("wcOwnerUsers"),search=$("wcOwnerSearch");
+  const maintenanceButton=$("wcMaintenanceToggle"),maintenanceLabel=$("wcMaintenanceStatus");
+  let maintenanceEnabled=false;
+  const loadMaintenance=()=>{
+   socket.timeout(10000).emit("owner:maintenance:get",{},(err,data)=>{
+    if(err||!data?.ok){if(maintenanceLabel)maintenanceLabel.textContent=data?.error||"Maintenance status unavailable.";return;}
+    maintenanceEnabled=data.enabled===true;
+    if(maintenanceLabel)maintenanceLabel.textContent=maintenanceEnabled?"Maintenance is ON · customers are blocked":"Maintenance is OFF · customers can use WorldCall";
+    if(maintenanceButton)maintenanceButton.textContent=maintenanceEnabled?"Turn maintenance OFF":"Turn maintenance ON";
+   });
+  };
+  maintenanceButton?.addEventListener("click",()=>{
+   if(me?.isDeveloper!==true||me?.role!=="developer")return;
+   const next=!maintenanceEnabled;
+   if(!confirm(next?"Turn on maintenance? Customers will be blocked and see the development screen.":"Turn off maintenance? Customers will be able to use WorldCall again."))return;
+   maintenanceButton.disabled=true;
+   socket.timeout(12000).emit("owner:maintenance:set",{enabled:next},(err,data)=>{
+    maintenanceButton.disabled=false;
+    if(err||!data?.ok){if(maintenanceLabel)maintenanceLabel.textContent=data?.error||"Could not update maintenance mode.";return;}
+    maintenanceEnabled=data.enabled===true;
+    if(maintenanceLabel)maintenanceLabel.textContent=maintenanceEnabled?"Maintenance is ON · customers are blocked":"Maintenance is OFF · customers can use WorldCall";
+    maintenanceButton.textContent=maintenanceEnabled?"Turn maintenance OFF":"Turn maintenance ON";
+   });
+  });
   const loadOverview=()=>{
    socket.timeout(12000).emit("owner:overview",{},(err,data)=>{
     if(err||!data?.ok){services.textContent=data?.error||"Owner console could not connect.";return;}
@@ -3578,7 +3622,7 @@ socket.on("play-party-poll-updated",m=>{if(m?.partyId)loadPlayTogether();});
   search.addEventListener("input",()=>{clearTimeout(searchTimer);searchTimer=setTimeout(loadUsers,250);});
   ownerButton.addEventListener("click",()=>{
    if(me?.isDeveloper!==true||me?.role!=="developer")return;
-   owner.classList.remove("hidden");stats.textContent="Loading…";services.textContent="Checking services…";users.textContent="Loading accounts…";loadOverview();loadUsers();
+   owner.classList.remove("hidden");stats.textContent="Loading…";services.textContent="Checking services…";users.textContent="Loading accounts…";loadOverview();loadUsers();loadMaintenance();
   });
  }
 })();
