@@ -2,6 +2,16 @@
 
 The desktop companion is the native Windows part of the WorldCall game sidebar. The regular browser/PWA cannot observe other desktop applications or keep a window above another program.
 
+## Included installer experience
+
+- Windows x64 NSIS setup wizard (not a portable executable).
+- Per-user installation by default; the user can choose the install folder.
+- Start Menu and Desktop shortcuts.
+- Launch WorldCall after setup finishes.
+- WorldCall can start with Windows and stay in the notification area; closing its window hides it rather than quitting.
+- Optional local game detection and a floating sidebar, controlled in WorldCall profile settings.
+- Normal uninstaller entry in Windows Installed Apps.
+
 ## How it works
 
 1. Install and open WorldCall Desktop.
@@ -23,8 +33,16 @@ The main WorldCall window shares its sign-in session with the overlay window. Si
 - This first version targets Windows x64. It does not inject into games, read game memory, capture game input, or modify game files.
 - Group voice is subject to the existing WorldCall group-call participant limit and network requirements.
 
-## Build
+## Build and publish
 
-Users can download the current installer from the WorldCall header using **Windows app**, or directly from https://github.com/AJIHAAN1202/worldcall/releases/latest/download/WorldCall-Setup.exe.
+Run `npm install` and then `npm run dist:win` from this folder. The installer is emitted under `dist/`.
 
-For development, run npm install and then npm run dist:win from this folder. The installer is emitted under dist/. The GitHub Actions workflow builds the installer on a Windows runner, uploads a workflow artifact, and publishes the same installer as a public GitHub Release.
+The GitHub Actions workflow builds a Windows x64 preview on pushes to `main` and uploads it as a short-lived Actions artifact. It does **not** publish an unsigned executable as the public download.
+
+To publish a public installer, configure the repository Actions secrets:
+- `WINDOWS_CERTIFICATE_BASE64`: base64-encoded trusted code-signing certificate (.pfx).
+- `WINDOWS_CERTIFICATE_PASSWORD`: password for that certificate.
+
+Then push a version tag such as `v1.0.3`. The workflow signs the installer through electron-builder and publishes the setup executable plus SHA-256 checksum as a GitHub Release. A trusted certificate helps establish publisher identity; SmartScreen reputation may still take time to build and no installer can guarantee zero warnings.
+
+The public download page remains the official entry point: https://worldcall.onrender.com/download.html
