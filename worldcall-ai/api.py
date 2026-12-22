@@ -123,6 +123,17 @@ def answer_messages(messages, entries):
     if not isinstance(query, str):
         query = str(query)
     history = user_messages[:-1]
+    normalized = query.strip().lower()
+    if re.search(r"\\b(hello|hi|hey|good morning|good afternoon)\\b", normalized) and re.search(r"\\b(introduce|who are you|what can you do)\\b", normalized):
+        for entry in entries:
+            if entry["question"].lower() == "what can worldcall ai do?":
+                return "Hello! " + entry["answer"]
+    if re.fullmatch(r"(hi|hello|hey|good morning|good afternoon)[!. ]*", normalized):
+        return "Hello! I'm WorldCall AI, an early knowledge assistant. Ask me about WorldCall, computers, programming, AI basics, or study skills."
+    if re.search(r"\\b(introduce yourself|who are you|what can (you|worldcall ai) do)\\b", normalized):
+        for entry in entries:
+            if entry["question"].lower() == "what can worldcall ai do?":
+                return entry["answer"]
     answer, _score = retrieve_answer(query[:8000], history, entries)
     if answer:
         return answer
