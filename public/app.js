@@ -597,6 +597,19 @@ $("changeSignupEmail").onclick=()=>{
  showAuthMessage("You can correct your signup details and request a new code.");
 };
 
+$("forgotPassword").onclick=async()=>{
+ const identifier=$("loginIdentifier").value.trim();
+ if(!identifier){showAuthMessage("Enter your WorldCall ID, username or registered email first.");$("loginIdentifier").focus();return;}
+ const button=$("forgotPassword");
+ button.disabled=true;button.textContent="Sending reset link…";
+ showAuthMessage("Requesting a secure password reset link…");
+ try{
+  const response=await fetch("/api/password-reset/request",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({identifier})});
+  const result=await response.json().catch(()=>({}));
+  showAuthMessage(result.message||result.error||"Could not request a reset link.");
+ }catch(error){showAuthMessage("WorldCall could not contact the server. Please try again.");}
+ finally{button.disabled=false;button.textContent="Forgot / Change password?";}
+};
 $("loginForm").onsubmit=event=>{
  event.preventDefault();
  if(!socket.connected)return showAuthMessage("Not connected to WorldCall. Check your internet and try again.");
