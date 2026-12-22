@@ -237,7 +237,7 @@ async function sendVerificationCode(email,name,code) {
 }
 async function sendPasswordResetLink(email,name,token) {
   const safeName=escapeEmailHtml(name);
-  const base=String(env.PUBLIC_APP_URL||"https://worldcall.onrender.com").replace(/\\/$/,"");
+  const base=String(env.PUBLIC_APP_URL||"https://worldcall.onrender.com").replace(/\/$/,"");
   const link=base+"/reset-password.html?token="+encodeURIComponent(token);
   const response=await fetch("https://api.brevo.com/v3/smtp/email",{
     method:"POST",
@@ -336,7 +336,7 @@ app.post("/api/password-reset/request", async (req,res)=>{
     const generic={ok:true,message:"If an account matches those details, a password reset link will be sent to its registered email."};
     if(!user)return res.json(generic);
     const number=String((await pool.query("SELECT number FROM worldcall_users WHERE email=$1",[normaliseEmail(user.email)])).rows[0]?.number||"").trim();
-    if(!/^\\d{8}$/.test(number))return res.json(generic);
+    if(!/^\d{8}$/.test(number))return res.json(generic);
     const prior=await pool.query("SELECT last_sent_at FROM worldcall_password_resets WHERE user_number=$1",[number]);
     if(prior.rowCount&&Date.now()-new Date(prior.rows[0].last_sent_at).getTime()<60000)return res.json(generic);
     const token=crypto.randomBytes(32).toString("base64url");
