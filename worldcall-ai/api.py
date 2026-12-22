@@ -137,7 +137,8 @@ def build_prompt_messages(messages, entries):
         "You are WorldCall AI, a helpful general-purpose assistant built into WorldCall. "
         "Generate original answers in natural language; do not restrict yourself to a fixed FAQ. "
         "Use your trained model knowledge and any relevant reference note below. "
-        "Give complete, useful answers rather than fragments. Usually use two to four clear sentences, adapt to the user's level, and show concise steps or examples when useful. "
+        "Answer the exact question directly in two to four clear sentences. Use simple language and a relevant example when useful. "
+        "Do not add headings, filler, repeated summaries, or commentary about how simple the answer is. Stop when the question is answered. "
         "Never invent citations, live search results, current scores, or actions. "
         "You do not have live internet access. For recent or uncertain facts, say so. "
         "Be honest about uncertainty and correct mistakes when challenged. "
@@ -224,7 +225,8 @@ def answer_messages(messages, entries, model_instance=None, max_tokens=160, temp
             temperature=temp,
             top_p=0.8,
             top_k=20,
-            repeat_penalty=1.08,
+            repeat_penalty=1.15,
+            frequency_penalty=0.15,
             stop=["<|im_end|>", "<|endoftext|>"],
             echo=False,
         )
