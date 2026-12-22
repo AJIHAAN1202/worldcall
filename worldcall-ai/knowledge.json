@@ -1,0 +1,254 @@
+[
+  {
+    "question": "What is WorldCall?",
+    "keywords": [
+      "worldcall app communication platform"
+    ],
+    "answer": "WorldCall is a communication app project with personal accounts, chats, voice and video calls, group meetings, and gaming-related features. Some features are still being developed, so availability can change."
+  },
+  {
+    "question": "What can WorldCall AI do?",
+    "keywords": [
+      "worldcall assistant capabilities"
+    ],
+    "answer": "I am the early WorldCall AI knowledge assistant. I can answer questions covered by my reviewed knowledge base, especially about WorldCall basics, computers, programming, AI concepts, and study skills. I do not yet generate open-ended answers like a large language model."
+  },
+  {
+    "question": "Why does WorldCall AI sometimes say it does not know?",
+    "keywords": [
+      "unknown answer knowledge base limitation"
+    ],
+    "answer": "WorldCall AI currently searches a small set of reviewed question-and-answer entries. If the question does not match those entries well enough, I say I do not know instead of guessing. The knowledge base can be expanded with accurate, tested material."
+  },
+  {
+    "question": "What is a computer?",
+    "keywords": [
+      "pc laptop desktop hardware"
+    ],
+    "answer": "A computer is an electronic device that takes input, processes information using instructions, stores data, and produces output. A laptop and a desktop PC are both computers."
+  },
+  {
+    "question": "What is a CPU?",
+    "keywords": [
+      "processor central processing unit"
+    ],
+    "answer": "The CPU, or central processing unit, executes program instructions and coordinates many operations in a computer. It is often called the computer's main processor."
+  },
+  {
+    "question": "What is a GPU?",
+    "keywords": [
+      "graphics processing unit graphics card"
+    ],
+    "answer": "A GPU, or graphics processing unit, is designed to process many visual or mathematical operations in parallel. It is commonly used for graphics, video work, and some AI workloads."
+  },
+  {
+    "question": "What is RAM?",
+    "keywords": [
+      "memory random access"
+    ],
+    "answer": "RAM is short-term working memory used by programs while a computer is running. More available RAM can help with multitasking, but it does not replace long-term storage."
+  },
+  {
+    "question": "What is storage?",
+    "keywords": [
+      "ssd hdd disk files"
+    ],
+    "answer": "Storage keeps files and programs even when a computer is turned off. SSDs and hard disk drives are common storage devices; an SSD is generally faster."
+  },
+  {
+    "question": "What is a computer program?",
+    "keywords": [
+      "software instructions code"
+    ],
+    "answer": "A computer program is a set of instructions that tells a computer how to perform a task. Programs can process information, solve problems, and help people create things."
+  },
+  {
+    "question": "What is programming?",
+    "keywords": [
+      "coding write software"
+    ],
+    "answer": "Programming, also called coding, is the process of writing and testing instructions that a computer can execute. Programmers use languages such as Python, JavaScript, and Java."
+  },
+  {
+    "question": "What is Python?",
+    "keywords": [
+      "programming language beginner"
+    ],
+    "answer": "Python is a programming language known for readable syntax. It is used for learning, automation, data analysis, web development, and artificial intelligence experiments."
+  },
+  {
+    "question": "What is JavaScript?",
+    "keywords": [
+      "web programming language browser node"
+    ],
+    "answer": "JavaScript is a programming language widely used to make websites interactive. It also runs on servers through environments such as Node.js."
+  },
+  {
+    "question": "What is an API?",
+    "keywords": [
+      "application programming interface software communication"
+    ],
+    "answer": "An API is a defined way for software components to communicate. It describes the operations and data that one program makes available to another."
+  },
+  {
+    "question": "What is a web server?",
+    "keywords": [
+      "website backend http hosting"
+    ],
+    "answer": "A web server receives requests over a network and sends responses. It can serve web pages or provide data through an API."
+  },
+  {
+    "question": "What is a database?",
+    "keywords": [
+      "postgres sql storage records"
+    ],
+    "answer": "A database stores information in an organised way so software can create, read, update, and delete records. PostgreSQL is an example of a relational database."
+  },
+  {
+    "question": "What is Git?",
+    "keywords": [
+      "version control github repository"
+    ],
+    "answer": "Git is a version-control system. It records changes to project files and helps developers collaborate, review history, and return to earlier versions."
+  },
+  {
+    "question": "What is GitHub?",
+    "keywords": [
+      "git hosting repository code"
+    ],
+    "answer": "GitHub is a platform for hosting Git repositories and collaborating on software. It includes tools for code review, issues, pull requests, and automated workflows."
+  },
+  {
+    "question": "What is a bug in software?",
+    "keywords": [
+      "error issue troubleshooting"
+    ],
+    "answer": "A software bug is an error or unexpected behaviour. A useful bug report describes what happened, what was expected, and the steps that reproduce the issue."
+  },
+  {
+    "question": "What is artificial intelligence?",
+    "keywords": [
+      "AI machine intelligence"
+    ],
+    "answer": "Artificial intelligence is a broad field of computing focused on systems that perform tasks associated with abilities such as language processing, pattern recognition, prediction, and decision support. AI systems can make mistakes and should be checked."
+  },
+  {
+    "question": "What is a neural network?",
+    "keywords": [
+      "machine learning model neurons"
+    ],
+    "answer": "A neural network is a machine-learning model made of connected mathematical operations. During training, it adjusts numerical parameters to reduce prediction errors on examples."
+  },
+  {
+    "question": "What is a Transformer model?",
+    "keywords": [
+      "attention language model GPT"
+    ],
+    "answer": "A Transformer is a neural-network architecture that uses attention to process relationships between tokens in a sequence. It is widely used in modern language models."
+  },
+  {
+    "question": "What is a token in AI?",
+    "keywords": [
+      "tokenization text language model"
+    ],
+    "answer": "A token is a unit of text processed by a language model. Depending on the tokenizer, a token may represent a whole word, part of a word, or punctuation."
+  },
+  {
+    "question": "What is AI model training?",
+    "keywords": [
+      "train dataset parameters learning"
+    ],
+    "answer": "Training is the process of showing examples to a model and adjusting its parameters so its predictions improve on similar examples. More training alone does not guarantee accurate or useful answers."
+  },
+  {
+    "question": "What is a dataset?",
+    "keywords": [
+      "data examples training validation"
+    ],
+    "answer": "A dataset is a collection of examples used for training, validation, or testing. It should be relevant, accurate, diverse, and used with permission."
+  },
+  {
+    "question": "What is validation in machine learning?",
+    "keywords": [
+      "testing evaluation unseen examples"
+    ],
+    "answer": "Validation measures how a model performs on examples that were not used to update its parameters. It helps developers compare changes and detect overfitting."
+  },
+  {
+    "question": "What is overfitting?",
+    "keywords": [
+      "machine learning memorization generalization"
+    ],
+    "answer": "Overfitting happens when a model learns its training examples too closely and performs poorly on new examples. A separate validation set helps reveal it."
+  },
+  {
+    "question": "What is CPU training?",
+    "keywords": [
+      "processor train model no GPU"
+    ],
+    "answer": "CPU training performs model calculations using the computer's central processing unit. It can be useful for small experiments, but training large language models on CPUs is generally impractical."
+  },
+  {
+    "question": "Does WorldCall AI use my laptop GPU?",
+    "keywords": [
+      "gpu laptop graphics card local hardware"
+    ],
+    "answer": "The current WorldCall AI service runs on its hosted server and does not use your laptop's GPU or local storage for inference. Your browser sends text to the WorldCall AI service."
+  },
+  {
+    "question": "Does WorldCall AI use an external AI provider?",
+    "keywords": [
+      "third party api outside provider"
+    ],
+    "answer": "The current WorldCall AI service is designed to run its own code on the separate WorldCall AI server. It does not forward prompts to an external commercial AI API."
+  },
+  {
+    "question": "How do I ask a clear question?",
+    "keywords": [
+      "prompt better question"
+    ],
+    "answer": "State the topic and the result you need. Include useful context, and ask one focused question at a time when possible. If the answer is unclear, ask for a simpler explanation or an example."
+  },
+  {
+    "question": "How should I study for an exam?",
+    "keywords": [
+      "school revision preparation learning"
+    ],
+    "answer": "Break the syllabus into small topics, learn the main idea, practise questions without looking at notes, and review mistakes. Use short focused sessions and include breaks. Check important facts against your textbook or teacher's guidance."
+  },
+  {
+    "question": "How can I remember what I study?",
+    "keywords": [
+      "memory revision recall practice"
+    ],
+    "answer": "Try active recall: close your notes and explain the topic from memory, then check what you missed. Spaced revision—returning to a topic after increasing intervals—can also improve long-term remembering."
+  },
+  {
+    "question": "What should I do if an AI answer seems wrong?",
+    "keywords": [
+      "accuracy verify fact check hallucination"
+    ],
+    "answer": "Check the claim against reliable references such as your textbook, official documentation, or a trusted source. Ask the AI to clarify its reasoning, and do not treat an AI answer as automatically correct."
+  },
+  {
+    "question": "How do I protect my account?",
+    "keywords": [
+      "security password privacy login"
+    ],
+    "answer": "Use a unique, hard-to-guess password, keep it private, and never share verification codes. Sign out on devices you do not control and use account recovery options only through the official app."
+  },
+  {
+    "question": "What is a strong password?",
+    "keywords": [
+      "account security passphrase"
+    ],
+    "answer": "A strong password is long, unique, and difficult to guess. Do not reuse it across services or share it with anyone. A reputable password manager can help you keep unique passwords."
+  },
+  {
+    "question": "What is an internet connection?",
+    "keywords": [
+      "network wifi data online"
+    ],
+    "answer": "An internet connection links a device to other networks so it can exchange data with online services. Wi-Fi connects a device wirelessly to a local router; the router then provides internet access if its connection is working."
+  }
+]
