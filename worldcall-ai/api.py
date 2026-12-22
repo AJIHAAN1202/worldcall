@@ -166,8 +166,6 @@ def build_prompt_messages(messages, entries):
         is_latest_user = item.get("role") == "user" and item is user_turns[-1]
         limit = 1150 if is_latest_user else 280
         content = content[-limit:]
-        if is_latest_user:
-            content += "\n/no_think"
         turns.append({"role": item["role"], "content": content})
     return [{"role": "system", "content": system_text}] + turns
 
@@ -208,31 +206,37 @@ def answer_messages(messages, entries, model_instance=None, max_tokens=160, temp
     prompt_messages = build_prompt_messages(messages, entries)
     count = max(48, min(int(max_tokens or 160), MAX_OUTPUT_TOKENS))
     temp = max(0.1, min(float(temperature), 1.0))
+
+    # Explicit Qwen3 ChatML template. The empty completed think block is the
+    # model's documented non-thinking mode and avoids library template drift.
+    prompt_parts = []
+    for item in prompt_messages:
+        role = item["role"]
+        text = message_text(item.get("content", ""))
+        prompt_parts.append(f"<|im_start|>{role}\\n{text}<|im_end|>\\n")
+    prompt_parts.append("<|im_start|>assistant\\n<think>\\n\\n</think>\\n\\n")
+    rendered_prompt = "".join(prompt_parts)
+
     with inference_lock:
-        try:
-            response = model_instance.create_chat_completion(
-                messages=prompt_messages,
-                max_tokens=count,
-                temperature=temp,
-                top_p=0.9,
-                repeat_penalty=1.08,
-                stop=["<|im_end|>", "<|endoftext|>"],
-                chat_template_kwargs={"enable_thinking": False},
-            )
-        except TypeError:
-            # Compatibility with llama-cpp-python versions without template kwargs.
-            response = model_instance.create_chat_completion(
-                messages=prompt_messages,
-                max_tokens=count,
-                temperature=temp,
-                top_p=0.9,
-                repeat_penalty=1.08,
-                stop=["<|im_end|>", "<|endoftext|>"],
-            )
+        response = model_instance.create_completion(
+            prompt=rendered_prompt,
+            max_tokens=count,
+            temperature=temp,
+            top_p=0.8,
+            top_k=20,
+            repeat_penalty=1.08,
+            stop=["<|im_end|>", "<|endoftext|>"],
+            echo=False,
+        )
     choices = response.get("choices", [])
-    content = choices[0].get("message", {}).get("content", "") if choices else ""
-    content = message_text(content).strip()
+    content = choices[0].get("text", "") if choices else ""
+    content = str(content or "").strip()
+
+    # Never expose hidden reasoning markers if a quantized model emits them.
     content = re.sub(r"<think>.*?</think>", "", content, flags=re.IGNORECASE | re.DOTALL)
+    if re.search(r"<think>", content, flags=re.IGNORECASE):
+        content = re.sub(r"<think>.*$", "", content, flags=re.IGNORECASE | re.DOTALL)
+    content = re.sub(r"</?think>", "", content, flags=re.IGNORECASE)
     content = content.replace("<|im_end|>", "").replace("<|endoftext|>", "").strip()
     if not content:
         raise RuntimeError("The local language model returned an empty answer. Please try again.")
