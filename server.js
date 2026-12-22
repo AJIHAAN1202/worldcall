@@ -332,7 +332,7 @@ app.post("/voice/outbound", express.urlencoded({ extended: false }), (req, res) 
 
 io.on("connection", socket => {
   socket.use((packet,next)=>{
-    if(maintenanceMode && sessions.has(socket.id) && !isWorldCallDeveloperSocket(socket)) return next(new Error("WorldCall is currently under development."));
+    if(maintenanceMode && sessions.has(socket.id) && packet[0]!=="restore-session" && !isWorldCallDeveloperSocket(socket)) return next(new Error("WorldCall is currently under development."));
     next();
   });
   socket.on("rtc-config",(_payload={},reply=()=>{})=>{
@@ -501,7 +501,6 @@ io.on("connection", socket => {
       if(!found.rowCount)return reply({ok:false,error:"Saved login expired. Please sign in again."});
       const number=String(found.rows[0].user_number).trim(), user=await loadUserByNumber(number);
       if(!user)return reply({ok:false,error:"This account could not be restored. Please sign in again."});
-      if(maintenanceMode && normaliseEmail(user.email)!==DEVELOPER_EMAIL)return reply({ok:false,error:"WorldCall is currently under development. Please check back later."});
       const old=online.get(number); if(old&&old!==socket.id)io.to(old).emit("session-ended");
       users.set(number,user);online.set(number,socket.id);sessions.set(socket.id,number);joinPresence(number);
       reply({ok:true,user:publicUser(number)});
@@ -1970,9 +1969,6 @@ io.on("connection", socket => {
       await pool.query("INSERT INTO worldcall_app_settings (setting_key,setting_value,updated_at) VALUES ($1,$2,NOW()) ON CONFLICT (setting_key) DO UPDATE SET setting_value=EXCLUDED.setting_value,updated_at=NOW()",["maintenance_mode",String(next)]);
       maintenanceMode=next;
       io.emit("maintenance-mode",{enabled:maintenanceMode,message:"WorldCall is currently under development."});
-      if(maintenanceMode){
-        setTimeout(()=>{for(const client of io.sockets.sockets.values()){if(sessions.has(client.id)&&!isWorldCallDeveloperSocket(client))client.disconnect(true);}},1200);
-      }
       reply({ok:true,enabled:maintenanceMode});
     }catch(error){console.error("WorldCall maintenance mode update error:",error.message);reply({ok:false,error:"Maintenance mode could not be updated."});}
   });
