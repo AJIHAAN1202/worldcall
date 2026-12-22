@@ -15,6 +15,8 @@ const users = new Map();       // Cache for signed-in accounts; PostgreSQL is th
 const online = new Map();
 const presenceStates = new Map();
 const groupCallRooms = new Map();
+const privateCallRooms = new Map();
+const pendingPrivateCallInvites = new Map();
 const sessions = new Map();
 function isWorldCallDeveloperSocket(socket){
   const number=sessions.get(socket.id);
@@ -718,6 +720,85 @@ io.on("connection", socket => {
       if(room.size===0)groupCallRooms.delete(groupId);
     }
   }
+
+  // Private Personal calls use LiveKit SFU; separate from saved Group Calls.
+  async function issuePrivateCallToken(roomId, number) {
+    const { AccessToken } = require("livekit-server-sdk");
+    const token = new AccessToken(env.LIVEKIT_API_KEY, env.LIVEKIT_API_SECRET, {
+      identity: String(number), name: publicUser(number)?.name || "WorldCall member"
+    });
+    token.addGrant({ roomJoin:true, room:roomId, canPublish:true, canSubscribe:true, canPublishData:true });
+    return token.toJwt();
+  }
+  function privateCallRoster(room) {
+    return [...room.participants.values()].map(p => ({ number:p.number, name:p.name }));
+  }
+  function broadcastPrivateCallRoster(room) {
+    const participants=privateCallRoster(room);
+    for(const p of room.participants.values()) if(p.socketId) io.to(p.socketId).emit("private-call-roster",{roomId:room.id,participants});
+  }
+  function leavePrivateCallSocket(socketToLeave,roomId) {
+    const room=privateCallRooms.get(String(roomId||""));if(!room)return;
+    const number=[...room.participants.values()].find(p=>p.socketId===socketToLeave.id)?.number;if(!number)return;
+    room.participants.delete(number);socketToLeave.leave("worldcall-private-call:"+room.id);
+    if(room.participants.size===0){
+      privateCallRooms.delete(room.id);
+      for(const [inviteId,invite] of pendingPrivateCallInvites)if(invite.roomId===room.id)pendingPrivateCallInvites.delete(inviteId);
+      return;
+    }
+    broadcastPrivateCallRoster(room);
+    if(room.owner===number)for(const p of room.participants.values())io.to(p.socketId).emit("private-call-host-left",{roomId:room.id});
+  }
+  function leaveAllPrivateCallsForSocket(socketToLeave) {
+    for(const roomId of [...privateCallRooms.keys()])leavePrivateCallSocket(socketToLeave,roomId);
+    for(const [inviteId,invite] of pendingPrivateCallInvites)if(invite.toSocketId===socketToLeave.id)pendingPrivateCallInvites.delete(inviteId);
+  }
+  socket.on("private-call-start",async ({ids}={},reply=()=>{})=>{
+    try{
+      const from=sessions.get(socket.id);
+      if(!from)return reply({ok:false,error:"Sign in first."});
+      if(!env.LIVEKIT_URL||!env.LIVEKIT_API_KEY||!env.LIVEKIT_API_SECRET)return reply({ok:false,error:"LiveKit is not configured on the WorldCall server yet."});
+      const raw=Array.isArray(ids)?ids.map(x=>String(x).trim()):[],targets=[...new Set(raw)];
+      if(!targets.length||targets.length>99||targets.some(id=>!/^\d{8}$/.test(id)||id===from))return reply({ok:false,error:"Enter 1–99 other unique 8-digit WorldCall IDs."});
+      if([...privateCallRooms.values()].some(room=>room.participants.has(from)))return reply({ok:false,error:"Leave your current private call first."});
+      const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
+      const found=await pool.query("SELECT number FROM worldcall_users WHERE number=ANY($1::char(8)[])",[targets]);
+      if(found.rows.length!==targets.length)return reply({ok:false,error:"One or more WorldCall IDs were not found. Check the IDs."});
+      const offline=targets.filter(id=>!online.has(id));if(offline.length)return reply({ok:false,error:"These users are offline: "+offline.join(", ")});
+      const roomId="wc-"+crypto.randomUUID(),room={id:roomId,owner:from,participants:new Map(),createdAt:Date.now()};
+      room.participants.set(from,{number:from,name:publicUser(from)?.name||"WorldCall member",socketId:socket.id});privateCallRooms.set(roomId,room);
+      try{
+        for(const to of targets){
+          const inviteId=crypto.randomUUID(),targetSocket=online.get(to);
+          pendingPrivateCallInvites.set(inviteId,{inviteId,roomId,from,to,toSocketId:targetSocket,createdAt:Date.now()});
+          io.to(targetSocket).emit("private-call-invitation",{inviteId,roomId,from:publicUser(from),expiresIn:60000});
+        }
+        const token=await issuePrivateCallToken(roomId,from);socket.join("worldcall-private-call:"+roomId);
+        reply({ok:true,roomId,roomName:"Personal call",url:env.LIVEKIT_URL,token,participants:privateCallRoster(room)});
+      }catch(error){
+        privateCallRooms.delete(roomId);
+        for(const [inviteId,invite] of pendingPrivateCallInvites)if(invite.roomId===roomId)pendingPrivateCallInvites.delete(inviteId);
+        throw error;
+      }
+    }catch(error){console.error("WorldCall private call start failed:",error.message);reply({ok:false,error:"Could not start the private call. Check LiveKit configuration and try again."});}
+  });
+  socket.on("private-call-respond",async ({inviteId,accepted}={},reply=()=>{})=>{
+    const from=sessions.get(socket.id),invite=pendingPrivateCallInvites.get(String(inviteId||""));
+    if(!from||!invite||invite.to!==from||invite.toSocketId!==socket.id)return reply({ok:false,error:"This invitation is no longer available."});
+    pendingPrivateCallInvites.delete(invite.inviteId);
+    if(Date.now()-invite.createdAt>60000)return reply({ok:false,error:"This invitation has expired."});
+    const room=privateCallRooms.get(invite.roomId);if(!room)return reply({ok:false,error:"The caller has ended this call."});
+    if(accepted!==true){const caller=room.participants.get(invite.from);if(caller?.socketId)io.to(caller.socketId).emit("private-call-invite-status",{number:from,status:"declined"});return reply({ok:true,declined:true});}
+    if(room.participants.size>=100)return reply({ok:false,error:"This private call has reached its 100-participant limit."});
+    if([...privateCallRooms.values()].some(other=>other!==room&&other.participants.has(from)))return reply({ok:false,error:"Leave your current call before accepting this invitation."});
+    try{
+      room.participants.set(from,{number:from,name:publicUser(from)?.name||"WorldCall member",socketId:socket.id});
+      const token=await issuePrivateCallToken(room.id,from);socket.join("worldcall-private-call:"+room.id);broadcastPrivateCallRoster(room);
+      reply({ok:true,roomId:room.id,roomName:"Personal call",url:env.LIVEKIT_URL,token,participants:privateCallRoster(room)});
+    }catch(error){room.participants.delete(from);console.error("WorldCall private call accept failed:",error.message);reply({ok:false,error:"Could not join the private call. Please try again."});}
+  });
+  socket.on("private-call-leave",({roomId}={})=>leavePrivateCallSocket(socket,roomId));
+
   socket.on("group-call-join",async ({groupId}={},reply=()=>{})=>{
     const from=sessions.get(socket.id),id=String(groupId||"");
     if(!from)return reply({ok:false,error:"Sign in first."});
@@ -1971,6 +2052,7 @@ io.on("connection", socket => {
   });
 
   socket.on("disconnect",()=>{
+    leaveAllPrivateCallsForSocket(socket);
     leaveGroupCallsForSocket();
     const n=sessions.get(socket.id);
     if(n && online.get(n)===socket.id){
