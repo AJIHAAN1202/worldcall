@@ -27,6 +27,10 @@ class RetrievalTests(unittest.TestCase):
         answer = answer_messages([{"role": "user", "content": "What can WorldCall AI do?"}], KNOWLEDGE)
         self.assertIn("do not yet generate open-ended answers", answer)
 
+    def test_greeting_and_introduction_are_supported(self):
+        answer = answer_messages([{"role": "user", "content": "Hello, introduce yourself"}], KNOWLEDGE)
+        self.assertIn("early WorldCall AI knowledge assistant", answer)
+
 
 if __name__ == "__main__":
     unittest.main()
