@@ -6,9 +6,18 @@ function applyMaintenanceScreen(enabled){
  const screen=$("wcMaintenanceScreen");
  if(!screen)return;
  const developer=me?.isDeveloper===true&&me?.role==="developer";
- screen.classList.toggle("hidden",!maintenanceActive||developer);
- if(maintenanceActive&&!developer){$("app")?.classList.add("hidden");$("auth")?.classList.add("hidden");}
- else if(!maintenanceActive){$("auth")?.classList.remove("hidden");}
+ const customerBlocked=maintenanceActive&&!developer;
+ screen.classList.toggle("hidden",!customerBlocked);
+ if(customerBlocked){
+  $("app")?.classList.add("hidden");
+  $("auth")?.classList.add("hidden");
+ }else if(me){
+  $("auth")?.classList.add("hidden");
+  $("app")?.classList.remove("hidden");
+ }else{
+  $("app")?.classList.add("hidden");
+  $("auth")?.classList.remove("hidden");
+ }
 }
 function refreshMaintenanceStatus(){
  fetch("/api/maintenance",{cache:"no-store"}).then(r=>r.ok?r.json():null).then(data=>{if(data)applyMaintenanceScreen(data.enabled);}).catch(()=>{});
