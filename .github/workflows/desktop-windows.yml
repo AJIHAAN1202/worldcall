@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   build-windows:
-    name: Build WorldCall Windows apps
+    name: Build, sign and publish WorldCall Windows apps
     runs-on: windows-latest
     steps:
       - name: Check out repository
@@ -37,26 +37,65 @@ jobs:
         run: npm run dist:win
       - name: Build WorldCall Download Center
         run: dotnet publish download-center/WorldCall.DownloadCenter.csproj --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -p:DebugSymbols=false -o download-center/publish
-      - name: Upload Windows apps
+      - name: Sign Windows executables with trusted publisher certificate
+        id: signing
+        shell: pwsh
+        env:
+          SIGNING_CERTIFICATE_BASE64: ${{ secrets.WINDOWS_SIGNING_CERTIFICATE_BASE64 }}
+          SIGNING_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_SIGNING_CERTIFICATE_PASSWORD }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:SIGNING_CERTIFICATE_BASE64) -or [string]::IsNullOrWhiteSpace($env:SIGNING_CERTIFICATE_PASSWORD)) {
+            "signed=false" >> $env:GITHUB_OUTPUT
+            "## Windows installer not published" >> $env:GITHUB_STEP_SUMMARY
+            "A trusted code-signing certificate is not configured. Unsigned EXEs are intentionally not released to users." >> $env:GITHUB_STEP_SUMMARY
+            exit 0
+          }
+          $pfx = Join-Path $env:RUNNER_TEMP "worldcall-signing.pfx"
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:SIGNING_CERTIFICATE_BASE64))
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Filter signtool.exe -Recurse |
+            Where-Object { $_.FullName -match '\\x64\\signtool.exe$' } |
+            Sort-Object FullName -Descending | Select-Object -First 1
+          if (-not $signtool) { throw "Windows SDK SignTool was not found." }
+          $targets = @("desktop/dist/WorldCall-Setup.exe", "download-center/publish/WorldCall-Download-Center.exe")
+          foreach ($target in $targets) {
+            & $signtool.FullName sign /fd SHA256 /td SHA256 /tr "http://timestamp.digicert.com" /f $pfx /p $env:SIGNING_CERTIFICATE_PASSWORD $target
+            if ($LASTEXITCODE -ne 0) { throw "Signing failed for $target" }
+            & $signtool.FullName verify /pa /all /v $target
+            if ($LASTEXITCODE -ne 0) { throw "Authenticode verification failed for $target" }
+          }
+          Remove-Item $pfx -Force
+          "signed=true" >> $env:GITHUB_OUTPUT
+          "## Windows installers signed and verified" >> $env:GITHUB_STEP_SUMMARY
+          "Both Windows executables passed SignTool Authenticode verification." >> $env:GITHUB_STEP_SUMMARY
+      - name: Create installer SHA-256 file
+        if: steps.signing.outputs.signed == 'true'
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash "desktop/dist/WorldCall-Setup.exe" -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  WorldCall-Setup.exe" | Set-Content "desktop/dist/WorldCall-Setup.exe.sha256" -Encoding ascii
+      - name: Upload unsigned QA builds (not for installation)
+        if: steps.signing.outputs.signed != 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: WorldCall-Windows-Apps
+          name: UNSIGNED-QA-ONLY-DO-NOT-INSTALL
           path: |
             desktop/dist/WorldCall-Setup.exe
             download-center/publish/WorldCall-Download-Center.exe
           if-no-files-found: error
-          retention-days: 30
-      - name: Publish public Windows downloads
+          retention-days: 7
+      - name: Publish signed Windows downloads
+        if: steps.signing.outputs.signed == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: desktop-build-${{ github.run_number }}
           name: WorldCall for Windows (build ${{ github.run_number }})
           body: |
-            **WorldCall Download Center** is a small standalone app. Open it and select **Download WorldCall** to get the full Windows installer.
+            Official WorldCall Windows x64 desktop companion.
 
-            You can also download **WorldCall-Setup.exe** directly if you prefer to skip the Download Center.
+            Both executables have a trusted Authenticode signature verified during the build. The setup file also has a SHA-256 checksum. If Windows cannot verify the publisher, cancel installation and report the issue.
           files: |
             desktop/dist/WorldCall-Setup.exe
+            desktop/dist/WorldCall-Setup.exe.sha256
             download-center/publish/WorldCall-Download-Center.exe
           draft: false
           prerelease: false
