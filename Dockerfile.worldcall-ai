@@ -1,0 +1,12 @@
+FROM python:3.11-slim
+WORKDIR /app
+COPY worldcall-ai/requirements.txt ./requirements.txt
+RUN python -m pip install --no-cache-dir --upgrade pip && \
+    python -m pip install --no-cache-dir -r requirements.txt
+COPY worldcall-ai/ ./worldcall-ai/
+WORKDIR /app/worldcall-ai
+ENV HOST=0.0.0.0
+ENV PORT=8000
+ENV WORLDCALL_AI_MODEL=worldcall-small
+EXPOSE 8000
+CMD ["python", "api.py"]
