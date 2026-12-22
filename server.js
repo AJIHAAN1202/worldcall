@@ -160,6 +160,8 @@ async function initialiseAccountTables() {
   await pool.query("CREATE TABLE IF NOT EXISTS worldcall_productivity_items (id BIGSERIAL PRIMARY KEY,owner CHAR(8) NOT NULL REFERENCES worldcall_users(number) ON DELETE CASCADE,kind VARCHAR(12) NOT NULL,title VARCHAR(120) NOT NULL,body VARCHAR(5000) NOT NULL DEFAULT '',due_at TIMESTAMPTZ,completed BOOLEAN NOT NULL DEFAULT FALSE,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
   await pool.query("CREATE INDEX IF NOT EXISTS worldcall_productivity_owner_kind_due_idx ON worldcall_productivity_items(owner,kind,completed,due_at,updated_at DESC)");
   await pool.query("CREATE TABLE IF NOT EXISTS worldcall_app_settings (setting_key VARCHAR(60) PRIMARY KEY, setting_value TEXT NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
+  await pool.query("CREATE TABLE IF NOT EXISTS worldcall_support_access_events (id BIGSERIAL PRIMARY KEY,actor_number CHAR(8) NOT NULL,enabled BOOLEAN NOT NULL,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
+  await pool.query("CREATE INDEX IF NOT EXISTS worldcall_support_access_events_recent_idx ON worldcall_support_access_events(created_at DESC)");
   const maintenanceSetting = await pool.query("SELECT setting_value FROM worldcall_app_settings WHERE setting_key=$1",["maintenance_mode"]);
   maintenanceMode = maintenanceSetting.rows[0]?.setting_value === "true";
   databaseReady = true;
@@ -2055,6 +2057,41 @@ io.on("connection", socket => {
       io.emit("maintenance-mode",{enabled:maintenanceMode,message:"WorldCall is currently under development."});
       reply({ok:true,enabled:maintenanceMode});
     }catch(error){console.error("WorldCall maintenance mode update error:",error.message);reply({ok:false,error:"Maintenance mode could not be updated."});}
+  });
+  socket.on("owner:support-access:get",async (_payload={},reply=()=>{})=>{
+    try{
+      if(!isWorldCallDeveloperSocket(socket))return reply({ok:false,error:"Developer access required."});
+      const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
+      const setting=await pool.query("SELECT setting_value FROM worldcall_app_settings WHERE setting_key=$1",["support_diagnostics_enabled"]);
+      const history=await pool.query("SELECT enabled,created_at FROM worldcall_support_access_events ORDER BY created_at DESC LIMIT 8");
+      reply({ok:true,enabled:setting.rows[0]?.setting_value==="true",history:history.rows.map(row=>({enabled:row.enabled,at:row.created_at}))});
+    }catch(error){console.error("WorldCall support access read error:",error.message);reply({ok:false,error:"Support access settings could not be loaded."});}
+  });
+  socket.on("owner:support-access:set",async ({enabled}={},reply=()=>{})=>{
+    try{
+      if(!isWorldCallDeveloperSocket(socket))return reply({ok:false,error:"Developer access required."});
+      const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
+      const next=enabled===true;
+      await pool.query("INSERT INTO worldcall_app_settings (setting_key,setting_value,updated_at) VALUES ($1,$2,NOW()) ON CONFLICT (setting_key) DO UPDATE SET setting_value=EXCLUDED.setting_value,updated_at=EXCLUDED.updated_at",["support_diagnostics_enabled",String(next)]);
+      const actor=String(sessions.get(socket.id)||"").trim();
+      await pool.query("INSERT INTO worldcall_support_access_events (actor_number,enabled) VALUES ($1,$2)",[actor,next]);
+      reply({ok:true,enabled:next});
+    }catch(error){console.error("WorldCall support access update error:",error.message);reply({ok:false,error:"Support access setting could not be updated."});}
+  });
+  socket.on("owner:support-access:report",async (_payload={},reply=()=>{})=>{
+    try{
+      if(!isWorldCallDeveloperSocket(socket))return reply({ok:false,error:"Developer access required."});
+      const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
+      const setting=await pool.query("SELECT setting_value FROM worldcall_app_settings WHERE setting_key=$1",["support_diagnostics_enabled"]);
+      if(setting.rows[0]?.setting_value!=="true")return reply({ok:false,error:"Enable support diagnostics first."});
+      const activeRooms=[...groupCallRooms.values()].filter(room=>room.size>0);
+      reply({ok:true,report:{
+        product:"WorldCall",generatedAt:new Date().toISOString(),
+        runtime:{node:process.version,platform:process.platform,architecture:process.arch,uptimeSeconds:Math.floor(process.uptime()),memoryRssMb:Math.round(process.memoryUsage().rss/1024/1024)},
+        services:{database:databaseReady?"connected":"unavailable",aiConfigured:Boolean(env.WORLDCALL_AI_BASE_URL&&env.WORLDCALL_AI_MODEL),emailConfigured:Boolean(env.BREVO_API_KEY&&env.EMAIL_FROM),voiceConfigured:pstnReady,turnRelayConfigured:Boolean(env.WORLDCALL_TURN_URLS&&env.WORLDCALL_TURN_USERNAME&&env.WORLDCALL_TURN_CREDENTIAL)},
+        calls:{activeGroupRooms:activeRooms.length,activeGroupParticipants:activeRooms.reduce((total,room)=>total+room.size,0)}
+      }});
+    }catch(error){console.error("WorldCall support diagnostics report error:",error.message);reply({ok:false,error:"Diagnostics report could not be generated."});}
   });
   socket.on("owner:overview",async (_payload={},reply=()=>{})=>{
     try{
