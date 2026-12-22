@@ -1,9 +1,34 @@
 FROM python:3.11-slim
+
+ENV PIP_NO_CACHE_DIR=1
 WORKDIR /app
-COPY worldcall-ai/ ./worldcall-ai/
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      ca-certificates curl libgomp1 \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN python -m pip install --no-cache-dir --upgrade pip && \
+    python -m pip install --no-cache-dir --prefer-binary \
+      "llama-cpp-python==0.3.38" \
+      --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
+
+# The weights are baked into this image. Runtime prompts stay on this service.
+RUN mkdir -p /app/models && \
+    curl --fail --location --retry 5 --retry-all-errors \
+      "https://huggingface.co/unsloth/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q2_K.gguf" \
+      --output /app/models/qwen3-0.6b-q2.gguf && \
+    echo "26d035ea15c4a2853e8d20ffc56a76f6164e17dbb6c9e532c5766700c404519d  /app/models/qwen3-0.6b-q2.gguf" | sha256sum --check
+
+COPY worldcall-ai/api.py ./worldcall-ai/api.py
+COPY worldcall-ai/knowledge.json ./worldcall-ai/knowledge.json
 WORKDIR /app/worldcall-ai
+
 ENV HOST=0.0.0.0
 ENV PORT=8000
 ENV WORLDCALL_AI_MODEL=worldcall-small
+ENV WORLDCALL_LLM_MODEL_PATH=/app/models/qwen3-0.6b-q2.gguf
+ENV WORLDCALL_LLM_CONTEXT=1024
+ENV WORLDCALL_LLM_THREADS=1
+
 EXPOSE 8000
 CMD ["python", "api.py"]
