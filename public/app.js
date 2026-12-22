@@ -3699,7 +3699,7 @@ socket.on("play-party-poll-updated",m=>{if(m?.partyId)loadPlayTogether();});
   search.addEventListener("input",()=>{clearTimeout(searchTimer);searchTimer=setTimeout(loadUsers,250);});
   ownerButton.addEventListener("click",()=>{
    if(me?.isDeveloper!==true||me?.role!=="developer")return;
-   owner.classList.remove("hidden");stats.textContent="Loading…";services.textContent="Checking services…";users.textContent="Loading accounts…";loadOverview();loadUsers();loadMaintenance();
+   owner.classList.remove("hidden");stats.textContent="Loading…";services.textContent="Checking services…";users.textContent="Loading accounts…";loadOverview();loadUsers();loadMaintenance();loadSupportAccess();
   });
  }
 })();
