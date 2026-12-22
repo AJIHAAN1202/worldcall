@@ -10,7 +10,7 @@ import os
 import re
 import time
 import uuid
-from collections import Counter
+from collections import Counter, OrderedDict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Lock
@@ -21,10 +21,12 @@ MODEL_PATH = Path(os.environ.get("WORLDCALL_LLM_MODEL_PATH", "/app/models/qwen3-
 MODEL_ID = os.environ.get("WORLDCALL_AI_MODEL", "worldcall-small")
 API_KEY = os.environ.get("WORLDCALL_AI_API_KEY", "")
 MAX_BODY = 32_000
-MAX_OUTPUT_TOKENS = 192
+MAX_OUTPUT_TOKENS = 128
 MODEL_CONTEXT = max(512, min(int(os.environ.get("WORLDCALL_LLM_CONTEXT", "1024")), 2048))
-MODEL_THREADS = max(1, int(os.environ.get("WORLDCALL_LLM_THREADS", "1")))
+MODEL_THREADS = max(1, min(int(os.environ.get("WORLDCALL_LLM_THREADS", "2")), 4))
 inference_lock = Lock()
+response_cache = OrderedDict()
+RESPONSE_CACHE_LIMIT = 64
 llm = None
 model_load_error = None
 
@@ -160,12 +162,12 @@ def build_prompt_messages(messages, entries):
 
     turns = []
     conversation = [item for item in valid if item.get("role") in ("user", "assistant")]
-    for index, item in enumerate(conversation[-5:]):
+    for index, item in enumerate(conversation[-4:]):
         content = message_text(item.get("content", "")).strip()
         if not content:
             continue
         is_latest_user = item.get("role") == "user" and item is user_turns[-1]
-        limit = 1150 if is_latest_user else 280
+        limit = 900 if is_latest_user else 220
         content = content[-limit:]
         turns.append({"role": item["role"], "content": content})
     return [{"role": "system", "content": system_text}] + turns
@@ -183,7 +185,7 @@ def load_llm():
     model = Llama(
         model_path=str(MODEL_PATH),
         n_ctx=MODEL_CONTEXT,
-        n_batch=32,
+        n_batch=64,
         n_threads=MODEL_THREADS,
         n_threads_batch=MODEL_THREADS,
         n_gpu_layers=0,
@@ -205,7 +207,7 @@ def answer_messages(messages, entries, model_instance=None, max_tokens=160, temp
         raise RuntimeError("The local generative model is not loaded. Check the AI service health status.")
 
     prompt_messages = build_prompt_messages(messages, entries)
-    count = max(48, min(int(max_tokens or 160), MAX_OUTPUT_TOKENS))
+    count = max(32, min(int(max_tokens or 96), MAX_OUTPUT_TOKENS))
     temp = max(0.1, min(float(temperature), 1.0))
 
     # Explicit Qwen3 ChatML template. The empty completed think block is the
@@ -218,7 +220,12 @@ def answer_messages(messages, entries, model_instance=None, max_tokens=160, temp
     prompt_parts.append("<|im_start|>assistant\n<think>\n\n</think>\n\n")
     rendered_prompt = "".join(prompt_parts)
 
+    cache_key = (rendered_prompt, count, round(temp, 2))
     with inference_lock:
+        cached = response_cache.get(cache_key)
+        if cached is not None:
+            response_cache.move_to_end(cache_key)
+            return cached
         response = model_instance.create_completion(
             prompt=rendered_prompt,
             max_tokens=count,
@@ -242,7 +249,13 @@ def answer_messages(messages, entries, model_instance=None, max_tokens=160, temp
     content = content.replace("<|im_end|>", "").replace("<|endoftext|>", "").strip()
     if not content:
         raise RuntimeError("The local language model returned an empty answer. Please try again.")
-    return content[:4_000]
+    content = content[:4_000]
+    with inference_lock:
+        response_cache[cache_key] = content
+        response_cache.move_to_end(cache_key)
+        while len(response_cache) > RESPONSE_CACHE_LIMIT:
+            response_cache.popitem(last=False)
+    return content
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "WorldCallAI/2.0"
