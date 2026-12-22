@@ -1,6 +1,6 @@
 {
   "name": "worldcall-desktop",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "private": true,
   "description": "WorldCall Windows desktop companion and game overlay",
   "main": "main.cjs",
@@ -34,9 +34,6 @@
             "x64"
           ]
         }
-      ],
-      "publisherName": [
-        "WorldCall"
       ]
     },
     "nsis": {
@@ -45,7 +42,9 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "runAfterFinish": true
+      "runAfterFinish": true,
+      "allowElevation": false,
+      "deleteAppDataOnUninstall": false
     },
     "artifactName": "WorldCall-Setup.${ext}"
   }
