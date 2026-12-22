@@ -1169,6 +1169,14 @@ body.wc-desktop-overlay-mode.wc-desktop-overlay-expanded #wcDesktopDrawer{displa
 .wc-auth-desktop-download>strong{font-size:21px;color:#a7f0d7}
 
 /* Private multi-person Personal calling (LiveKit SFU) */
+
+.wc-private-call-inline{margin:18px auto 0;padding:0;border:0;border-radius:0;background:transparent;color:inherit;text-align:left;max-width:680px}
+.wc-private-call-expand{display:inline-flex;align-items:center;gap:8px;min-height:38px;padding:8px 13px;border:1px solid #52627b;border-radius:10px;background:#172234;color:#dce7f7;font-size:11px;font-weight:800;cursor:pointer}
+.wc-private-call-inline #privateCallMultiOptions{margin-top:12px;padding:15px;border:1px solid #3c4d69;border-radius:14px;background:linear-gradient(145deg,#18263b,#101827);color:#edf3ff}
+.wc-private-call-inline .wc-private-call-head{margin-bottom:10px}
+.wc-private-call-inline .wc-private-call-invite{margin-top:10px}
+.wc-private-call-inline .wc-private-call-status{color:#9eacc1}
+
 .wc-private-call-panel{margin:18px 0;padding:19px;border:1px solid #3c4d69;border-radius:17px;background:linear-gradient(145deg,#18263b,#101827);color:#edf3ff}
 .wc-private-call-head{display:flex;justify-content:space-between;gap:14px;align-items:flex-start}
 .wc-private-call-head small{font-size:9px;font-weight:900;letter-spacing:1.5px;color:#b8a7ff}
