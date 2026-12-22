@@ -11,6 +11,9 @@ from pathlib import Path
 
 import torch
 
+# Small CPU instances perform more predictably with one inference thread.
+torch.set_num_threads(max(1, int(os.environ.get("WORLDCALL_TORCH_THREADS", "1"))))
+
 from train import WorldCallGPT
 
 ROOT = Path(__file__).resolve().parent
@@ -18,7 +21,7 @@ CHECKPOINT = Path(os.environ.get("WORLDCALL_MODEL_PATH", ROOT / "worldcall-small
 MODEL_ID = os.environ.get("WORLDCALL_AI_MODEL", "worldcall-small")
 API_KEY = os.environ.get("WORLDCALL_AI_API_KEY", "")
 MAX_BODY = 32_000
-MAX_OUTPUT_TOKENS = 128
+MAX_OUTPUT_TOKENS = 48
 inference_lock = threading.Lock()
 model = None
 vocab = None
@@ -121,11 +124,13 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(404, {"error": {"message": "Unknown model", "type": "model_not_found"}})
                 return
             started = time.time()
+            print("WorldCall AI inference started", flush=True)
             content = answer_messages(
                 messages,
                 payload.get("max_tokens", 96),
                 payload.get("temperature", 0.7)
             )
+            print(f"WorldCall AI inference completed in {time.time() - started:.2f}s", flush=True)
             self.send_json(200, {
                 "id": "chatcmpl-" + uuid.uuid4().hex[:24],
                 "object": "chat.completion",
