@@ -256,7 +256,7 @@ internal sealed class DownloadCenterForm : Form
             using var hashResponse = await Http.GetAsync(InstallerSha256Url, token);
             hashResponse.EnsureSuccessStatusCode();
             var hashText = await hashResponse.Content.ReadAsStringAsync(token);
-            var expectedHash = hashText.Split(new[] { ' ', '\\t', '\\r', '\\n' }, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+            var expectedHash = hashText.Split(new[] { ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
             if (expectedHash is null || expectedHash.Length != 64 || !expectedHash.All(Uri.IsHexDigit))
                 throw new InvalidDataException("The official release checksum is missing or invalid.");
 
