@@ -21,9 +21,9 @@ MODEL_PATH = Path(os.environ.get("WORLDCALL_LLM_MODEL_PATH", "/app/models/qwen3-
 MODEL_ID = os.environ.get("WORLDCALL_AI_MODEL", "worldcall-small")
 API_KEY = os.environ.get("WORLDCALL_AI_API_KEY", "")
 MAX_BODY = 32_000
-MAX_OUTPUT_TOKENS = 128
+MAX_OUTPUT_TOKENS = 72
 MODEL_CONTEXT = max(512, min(int(os.environ.get("WORLDCALL_LLM_CONTEXT", "1024")), 2048))
-MODEL_THREADS = max(1, min(int(os.environ.get("WORLDCALL_LLM_THREADS", "2")), 4))
+MODEL_THREADS = max(1, min(int(os.environ.get("WORLDCALL_LLM_THREADS", "1")), 2))
 inference_lock = Lock()
 response_cache = OrderedDict()
 RESPONSE_CACHE_LIMIT = 64
@@ -196,7 +196,7 @@ def load_llm():
     print("Local Qwen3 model loaded successfully.", flush=True)
     return model
 
-def answer_messages(messages, entries, model_instance=None, max_tokens=160, temperature=0.65):
+def answer_messages(messages, entries, model_instance=None, max_tokens=72, temperature=0.55):
     if model_instance is None:
         user_messages = [item for item in messages if isinstance(item, dict) and item.get("role") == "user"]
         query = message_text(user_messages[-1].get("content", "")) if user_messages else ""
@@ -317,7 +317,7 @@ class Handler(BaseHTTPRequestHandler):
                 messages,
                 KNOWLEDGE,
                 model_instance=llm,
-                max_tokens=payload.get("max_tokens", 160),
+                max_tokens=payload.get("max_tokens", 72),
                 temperature=payload.get("temperature", 0.65),
             )
             elapsed = round(time.time() - started, 3)
