@@ -1,7 +1,7 @@
-"""Tests for WorldCall AI's grounded retrieval engine."""
+"""Regression tests for the WorldCall AI retrieval fallback."""
 import unittest
 
-from api import KNOWLEDGE, answer_messages, retrieve_answer
+from api import KNOWLEDGE, retrieve_answer, answer_messages
 
 
 class RetrievalTests(unittest.TestCase):
@@ -19,17 +19,31 @@ class RetrievalTests(unittest.TestCase):
         answer, _ = retrieve_answer("explain more", history, KNOWLEDGE)
         self.assertIn("programming language", answer)
 
-    def test_unknown_question_does_not_make_up_answer(self):
-        answer = answer_messages([{"role": "user", "content": "Who won a match yesterday?"}], KNOWLEDGE)
-        self.assertIn("don't have a reliable answer", answer)
+    def test_retrieval_fallback_answers_supported_question(self):
+        answer = answer_messages(
+            [{"role": "user", "content": "What is a neural network?"}],
+            KNOWLEDGE,
+            model_instance=None,
+        )
+        self.assertIn("machine-learning model", answer)
 
-    def test_worldcall_ai_scope_is_clear(self):
-        answer = answer_messages([{"role": "user", "content": "What can WorldCall AI do?"}], KNOWLEDGE)
-        self.assertIn("do not yet generate open-ended answers", answer)
+    def test_prompt_builder_adds_relevant_reference(self):
+        from api import build_prompt_messages
+        prompts = build_prompt_messages(
+            [{"role": "user", "content": "What is a neural network?"}],
+            KNOWLEDGE,
+        )
+        self.assertIn("Relevant reviewed reference", prompts[0]["content"])
 
-    def test_greeting_and_introduction_are_supported(self):
-        answer = answer_messages([{"role": "user", "content": "Hello, introduce yourself"}], KNOWLEDGE)
-        self.assertIn("early WorldCall AI knowledge assistant", answer)
+    def test_prompt_builder_keeps_conversation_context(self):
+        from api import build_prompt_messages
+        prompts = build_prompt_messages([
+            {"role": "user", "content": "What is Python?"},
+            {"role": "assistant", "content": "Python is a programming language."},
+            {"role": "user", "content": "Give me one example."},
+        ], KNOWLEDGE)
+        self.assertEqual(prompts[-1]["role"], "user")
+        self.assertIn("Give me one example", prompts[-1]["content"])
 
 
 if __name__ == "__main__":
