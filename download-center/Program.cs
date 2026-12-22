@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net.Http;
 using System.Drawing;
+using System.Security.Cryptography;
 using System.Windows.Forms;
 
 namespace WorldCallDownloadCenter;
@@ -19,6 +20,7 @@ internal sealed class DownloadCenterForm : Form
 {
     private const string InstallerUrl =
         "https://github.com/AJIHAAN1202/worldcall/releases/latest/download/WorldCall-Setup.exe";
+    private const string InstallerSha256Url = InstallerUrl + ".sha256";
 
     private static readonly HttpClient Http = new()
     {
@@ -249,10 +251,34 @@ internal sealed class DownloadCenterForm : Form
 
             await output.FlushAsync(token);
             await output.DisposeAsync();
+
+            status.Text = "Verifying the official release checksum…";
+            using var hashResponse = await Http.GetAsync(InstallerSha256Url, token);
+            hashResponse.EnsureSuccessStatusCode();
+            var hashText = await hashResponse.Content.ReadAsStringAsync(token);
+            var expectedHash = hashText.Split(new[] { ' ', '\\t', '\\r', '\\n' }, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+            if (expectedHash is null || expectedHash.Length != 64 || !expectedHash.All(Uri.IsHexDigit))
+                throw new InvalidDataException("The official release checksum is missing or invalid.");
+
+            await using (var verifyStream = File.OpenRead(tempPath))
+            {
+                var actualHash = Convert.ToHexString(await SHA256.HashDataAsync(verifyStream, token));
+                if (!CryptographicOperations.FixedTimeEquals(
+                    Convert.FromHexString(expectedHash), Convert.FromHexString(actualHash)))
+                    throw new InvalidDataException("The installer checksum does not match the official release.");
+            }
+
             File.Move(tempPath, installerPath, true);
+            status.Text = "Verifying the Windows publisher signature…";
+            if (!HasTrustedAuthenticodeSignature(installerPath))
+            {
+                TryDelete(installerPath);
+                throw new InvalidDataException("Windows could not verify a trusted publisher signature. The installer was not opened.");
+            }
+
             progress.Value = 100;
             downloaded = true;
-            status.Text = "Download complete. Select Open installer to install WorldCall.";
+            status.Text = "Checksum and trusted publisher signature verified. Ready to install.";
             openButton.Enabled = true;
             downloadButton.Text = "↓   Download again";
         }
@@ -278,6 +304,34 @@ internal sealed class DownloadCenterForm : Form
             downloadButton.Enabled = true;
             downloadCts.Dispose();
             downloadCts = null;
+        }
+    }
+
+    private static bool HasTrustedAuthenticodeSignature(string path)
+    {
+        var escapedPath = path.Replace("'", "''", StringComparison.Ordinal);
+        var script = "$signature = Get-AuthenticodeSignature -LiteralPath '" + escapedPath +
+            "'; if ($signature.Status -eq 'Valid' -and $signature.SignerCertificate) { exit 0 } else { exit 1 }";
+        try
+        {
+            using var process = Process.Start(new ProcessStartInfo
+            {
+                FileName = "powershell.exe",
+                Arguments = "-NoLogo -NoProfile -NonInteractive -Command \"" + script + "\"",
+                UseShellExecute = false,
+                CreateNoWindow = true
+            });
+            if (process is null) return false;
+            if (!process.WaitForExit(15000))
+            {
+                process.Kill(true);
+                return false;
+            }
+            return process.ExitCode == 0;
+        }
+        catch
+        {
+            return false;
         }
     }
 
