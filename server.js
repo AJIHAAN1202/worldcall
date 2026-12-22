@@ -2148,7 +2148,7 @@ io.on("connection", socket => {
     try{
       const from=sessions.get(socket.id),targetNumber=String(to||"").trim(),prompt=String(question||"").trim();
       if(!from)return reply({ok:false,error:"Sign in first."});
-      if(!/^\\d{8}$/.test(targetNumber)||targetNumber===from)return reply({ok:false,error:"This AI feature needs an active call with a friend."});
+      if(!/^\d{8}$/.test(targetNumber)||targetNumber===from)return reply({ok:false,error:"This AI feature needs an active call with a friend."});
       if(!prompt||prompt.length>500)return reply({ok:false,error:"Ask a question between 1 and 500 characters."});
       if(!online.get(targetNumber))return reply({ok:false,error:"Your friend is no longer online."});
       const answer=await requestWorldCallAI([
