@@ -13,7 +13,7 @@ This folder is an isolated, from-scratch research starter for WorldCall AI. It d
 
 - Python 3.10+
 - PyTorch installed in your Python environment.
-- A training text file you have permission to use.
+- An original starter training text file (`worldcall-ai/data.txt`).
 
 The script deliberately supports CPU only in this starter version. It does not download a model or dataset. Your laptop's GPU is not used.
 
@@ -29,7 +29,7 @@ These tests check tensor shapes, finite loss calculation, and token generation. 
 
 ## Prepare training text
 
-Create `worldcall-ai/data.txt` with at least 1,000 characters of original or properly licensed text. Do not put passwords, private messages, personal data, or other people's confidential conversations into training data.
+The included `worldcall-ai/data.txt` contains about 6,600 characters of original starter examples. It is only for a first experiment and is far too small to create a capable assistant. You can expand it with original or properly licensed text. Never add passwords, private messages, personal data, or confidential conversations.
 
 ## Train
 
