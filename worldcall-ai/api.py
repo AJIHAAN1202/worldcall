@@ -96,7 +96,7 @@ def retrieve_answer(query, history, entries):
             if frequency:
                 matched += 1
                 inverse_frequency = math.log(1 + (total + 1) / (1 + document_frequency[term]))
-                score += inverse_frequency * min(frequency, 2) * min(qcount, 2)
+                score += inverse_frequency * min(frequency, 1) * min(qcount, 2)
         # Prefer answers that match several distinct query terms.
         coverage = matched / max(1, len(query_counts))
         score *= (0.55 + 0.9 * coverage)
