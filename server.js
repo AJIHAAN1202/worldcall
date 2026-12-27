@@ -924,10 +924,12 @@ io.on("connection", socket => {
   async function sendWorldCallPush(number,payload) {
     if(!pushConfigured||!pool||!databaseReady)return;
     const result=await pool.query("SELECT id,endpoint,p256dh,auth FROM worldcall_push_subscriptions WHERE user_number=$1",[number]);
+    let sent=0;
     await Promise.all(result.rows.map(async row=>{
-      try { await webpush.sendNotification({endpoint:row.endpoint,keys:{p256dh:row.p256dh,auth:row.auth}},JSON.stringify(payload),{TTL:600,urgency:"high"}); }
+      try { await webpush.sendNotification({endpoint:row.endpoint,keys:{p256dh:row.p256dh,auth:row.auth}},JSON.stringify(payload),{TTL:600,urgency:"high"}); sent++; }
       catch(error){ if(error.statusCode===404||error.statusCode===410)await pool.query("DELETE FROM worldcall_push_subscriptions WHERE id=$1",[row.id]); else console.warn("WorldCall push delivery failed:",error.statusCode||error.message); }
     }));
+    return {sent,registered:result.rows.length};
   }
   socket.on("private-call-start",async ({ids}={},reply=()=>{})=>{
     try{
