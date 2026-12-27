@@ -1,5 +1,5 @@
-const CACHE_NAME = "worldcall-v92";
-const APP_SHELL = ["/", "/style.css?v=77", "/app.js?v=87", "/productivity.js?v=2", "/desktop-overlay.js?v=2", "/reset-password.html", "/manifest.webmanifest", "/icon.svg", "/assets/worldcall-gaming-backdrop.jpg"];
+const CACHE_NAME = "worldcall-v93";
+const APP_SHELL = ["/", "/style.css?v=77", "/app.js?v=88", "/productivity.js?v=2", "/desktop-overlay.js?v=2", "/reset-password.html", "/manifest.webmanifest", "/icon.svg", "/assets/worldcall-gaming-backdrop.jpg"];
 
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(APP_SHELL)));
@@ -44,4 +44,28 @@ self.addEventListener("fetch", event => {
       return response;
     }))
   );
+});
+self.addEventListener("push",event=>{
+ let data={};
+ try{data=event.data?event.data.json():{};}catch(_){data={body:event.data?.text()||"You have a WorldCall notification."};}
+ event.waitUntil(self.registration.showNotification(String(data.title||"WorldCall"),{
+  body:String(data.body||"You have a new WorldCall notification."),
+  tag:String(data.tag||"worldcall-notification"),renotify:true,requireInteraction:true,
+  data:{url:String(data.url||"/"),inviteId:data.inviteId||null}
+ }));
+});
+self.addEventListener("notificationclick",event=>{
+ event.notification.close();
+ const url=new URL(event.notification.data?.url||"/",self.location.origin).href;
+ event.waitUntil((async()=>{
+  const windows=await self.clients.matchAll({type:"window",includeUncontrolled:true});
+  for(const client of windows){
+   if(new URL(client.url).origin===self.location.origin){
+    await client.focus();
+    client.postMessage({type:"worldcall-notification-click",inviteId:event.notification.data?.inviteId||null});
+    return;
+   }
+  }
+  await self.clients.openWindow(url);
+ })());
 });
