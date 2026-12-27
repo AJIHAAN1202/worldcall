@@ -453,10 +453,15 @@ io.on("connection", socket => {
     try {
       const result = await pool.query("SELECT i.invite_id,i.room_id,i.from_number,u.name,u.username,u.avatar_data,u.theme,u.profile_complete FROM worldcall_call_invites i JOIN worldcall_users u ON u.number=i.from_number WHERE i.to_number=$1 AND i.status='pending' AND i.expires_at>NOW() ORDER BY i.created_at DESC LIMIT 20",[number]);
       for (const row of result.rows) {
+        const callerNumber=String(row.from_number).trim();
+        if (String(row.room_id).startsWith("direct:")) {
+          socket.emit("incoming-call",{from:publicUser(callerNumber),inviteId:row.invite_id,expiresIn:600000});
+          continue;
+        }
         const room=privateCallRooms.get(row.room_id);
         if (!room) { await pool.query("UPDATE worldcall_call_invites SET status='expired' WHERE invite_id=$1",[row.invite_id]); continue; }
-        pendingPrivateCallInvites.set(row.invite_id,{inviteId:row.invite_id,roomId:row.room_id,from:String(row.from_number).trim(),to:String(number),toSocketId:socket.id,createdAt:Date.now()});
-        socket.emit("private-call-invitation",{inviteId:row.invite_id,roomId:row.room_id,from:publicUser(String(row.from_number).trim()),expiresIn:600000});
+        pendingPrivateCallInvites.set(row.invite_id,{inviteId:row.invite_id,roomId:row.room_id,from:callerNumber,to:String(number),toSocketId:socket.id,createdAt:Date.now()});
+        socket.emit("private-call-invitation",{inviteId:row.invite_id,roomId:row.room_id,from:publicUser(callerNumber),expiresIn:600000});
       }
     } catch(error) { console.error("WorldCall pending call delivery failed:",error.message); }
   }
@@ -766,8 +771,11 @@ io.on("connection", socket => {
       if(to===from)return reply({ok:false,error:"You cannot call yourself."});
       const target=online.get(to);
       if(!target){
-        if(pushConfigured) await sendWorldCallPush(to,{title:"Incoming WorldCall call",body:(publicUser(from)?.name||"A WorldCall member")+" is calling. Open WorldCall to answer.",url:"/?incoming=call",tag:"worldcall-direct-call"});
-        return reply({ok:false,error:"That person is offline. A call alert was sent if they enabled notifications; they can call you back when they return."});
+        if(!pool||!databaseReady)return reply({ok:false,error:"Offline call invitations need the WorldCall database to be ready."});
+        const inviteId=crypto.randomUUID();
+        await pool.query("INSERT INTO worldcall_call_invites(invite_id,room_id,from_number,to_number,expires_at) VALUES($1,$2,$3,$4,NOW()+INTERVAL '10 minutes')",[inviteId,"direct:"+inviteId,from,to]);
+        const pushResult=await sendWorldCallPush(to,{title:"Incoming WorldCall call",body:(publicUser(from)?.name||"A WorldCall member")+" is calling. Open WorldCall to answer.",url:"/?incoming=call&inviteId="+encodeURIComponent(inviteId),tag:"worldcall-direct-"+inviteId,inviteId});
+        return reply({ok:true,pending:true,inviteId,to:publicUser(to),pushSent:pushResult?.sent||0});
       }
       io.to(target).emit("incoming-call",{from:publicUser(from)});
       reply({ok:true,to:publicUser(to)});
@@ -775,6 +783,19 @@ io.on("connection", socket => {
       console.error("WorldCall call lookup failed:",error.message);
       reply({ok:false,error:"Could not start the call. Please try again."});
     }
+  });
+  socket.on("respond-direct-call-invite",async({inviteId,accepted}={},reply=()=>{})=>{
+    try{
+      const recipient=sessions.get(socket.id),id=String(inviteId||"");
+      if(!recipient||!id)return reply({ok:false,error:"Sign in first."});
+      const found=await pool.query("SELECT invite_id,from_number,to_number FROM worldcall_call_invites WHERE invite_id=$1 AND room_id=$2 AND status='pending' AND expires_at>NOW()",[id,"direct:"+id]);
+      const invite=found.rows[0];
+      if(!invite||String(invite.to_number).trim()!==recipient)return reply({ok:false,error:"This call invitation has expired."});
+      await pool.query("UPDATE worldcall_call_invites SET status=$2 WHERE invite_id=$1 AND status='pending'",[id,accepted===true?"answered":"declined"]);
+      const callerNumber=String(invite.from_number).trim(),callerSocket=online.get(callerNumber);
+      if(callerSocket)io.to(callerSocket).emit(accepted===true?"direct-call-accepted":"direct-call-declined",{inviteId:id,from:publicUser(recipient)});
+      reply({ok:true,accepted:accepted===true});
+    }catch(error){console.error("WorldCall direct call response failed:",error.message);reply({ok:false,error:"Could not respond to this call. Try again."});}
   });
   socket.on("signal",({to,data})=>{
     const from=sessions.get(socket.id), target=online.get(String(to||""));
@@ -903,10 +924,12 @@ io.on("connection", socket => {
   async function sendWorldCallPush(number,payload) {
     if(!pushConfigured||!pool||!databaseReady)return;
     const result=await pool.query("SELECT id,endpoint,p256dh,auth FROM worldcall_push_subscriptions WHERE user_number=$1",[number]);
+    let sent=0;
     await Promise.all(result.rows.map(async row=>{
-      try { await webpush.sendNotification({endpoint:row.endpoint,keys:{p256dh:row.p256dh,auth:row.auth}},JSON.stringify(payload),{TTL:600,urgency:"high"}); }
+      try { await webpush.sendNotification({endpoint:row.endpoint,keys:{p256dh:row.p256dh,auth:row.auth}},JSON.stringify(payload),{TTL:600,urgency:"high"}); sent++; }
       catch(error){ if(error.statusCode===404||error.statusCode===410)await pool.query("DELETE FROM worldcall_push_subscriptions WHERE id=$1",[row.id]); else console.warn("WorldCall push delivery failed:",error.statusCode||error.message); }
     }));
+    return {sent,registered:result.rows.length};
   }
   socket.on("private-call-start",async ({ids}={},reply=()=>{})=>{
     try{
