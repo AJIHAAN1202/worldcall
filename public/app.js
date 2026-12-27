@@ -768,6 +768,19 @@ function declineIncomingCall(){
 }
 $("incomingCallAccept").addEventListener("click",acceptIncomingCall);
 $("incomingCallDecline").addEventListener("click",declineIncomingCall);
+socket.on("direct-call-accepted",async({from}={})=>{
+ if(!from?.number||peer||groupCallId)return;
+ const to=String(from.number);
+ prepareChatSwitch(to);peer=to;updateMeetingWorkspaceLock(true);peerName=from.name||"Participant";selectedChatId=to;$("chatTitle").textContent=friendDisplayName(to,peerName);localStorage.setItem("worldcall_last_peer",to);updateParticipantTiles();loadChatHistory(peer);
+ try{
+  setState("Call accepted. Connecting…");
+  await ensureLocalPeer();
+  const offer=await pc.createOffer();await pc.setLocalDescription(offer);
+  socket.emit("signal",{to:peer,data:{description:pc.localDescription}});
+  setState("Calling…");
+ }catch(error){setState("Could not connect the accepted call: "+error.message);cleanup();}
+});
+socket.on("direct-call-declined",()=>setState("The other person declined your call."));
 socket.on("incoming-call",({from,inviteId}={})=>{
  if(!from?.number)return;
   notifyWorldCallMessage("incoming-call-"+from.number,"Incoming meeting from "+(from.name||"a WorldCall member")+". Open WorldCall to answer.");
