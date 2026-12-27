@@ -3,6 +3,7 @@ const http = require("http");
 const crypto = require("crypto");
 const { Server } = require("socket.io");
 const twilio = require("twilio");
+const webpush = require("web-push");
 const { Pool } = require("pg");
 
 const app = express();
@@ -17,6 +18,7 @@ const presenceStates = new Map();
 const groupCallRooms = new Map();
 const privateCallRooms = new Map();
 const pendingPrivateCallInvites = new Map();
+
 const sessions = new Map();
 function isWorldCallDeveloperSocket(socket){
   const number=sessions.get(socket.id);
@@ -25,6 +27,8 @@ function isWorldCallDeveloperSocket(socket){
 }
 
 const env = process.env;
+const pushConfigured = Boolean(env.WORLDCALL_VAPID_PUBLIC_KEY && env.WORLDCALL_VAPID_PRIVATE_KEY && env.WORLDCALL_VAPID_SUBJECT);
+if (pushConfigured) webpush.setVapidDetails(env.WORLDCALL_VAPID_SUBJECT, env.WORLDCALL_VAPID_PUBLIC_KEY, env.WORLDCALL_VAPID_PRIVATE_KEY);
 const DEVELOPER_EMAIL = "tyagiraghav.1212@gmail.com";
 let maintenanceMode = false;
 const pstnReady = Boolean(env.TWILIO_ACCOUNT_SID && env.TWILIO_API_KEY_SID &&
@@ -81,6 +85,10 @@ async function initialiseAccountTables() {
   await pool.query("ALTER TABLE worldcall_sessions ALTER COLUMN expires_at DROP NOT NULL");
   await pool.query("UPDATE worldcall_sessions SET expires_at=NULL");
   await pool.query("CREATE INDEX IF NOT EXISTS worldcall_sessions_user_idx ON worldcall_sessions (user_number)");
+  await pool.query("CREATE TABLE IF NOT EXISTS worldcall_push_subscriptions (id BIGSERIAL PRIMARY KEY,user_number CHAR(8) NOT NULL REFERENCES worldcall_users(number) ON DELETE CASCADE,endpoint TEXT NOT NULL UNIQUE,p256dh TEXT NOT NULL,auth TEXT NOT NULL,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
+  await pool.query("CREATE INDEX IF NOT EXISTS worldcall_push_subscriptions_user_idx ON worldcall_push_subscriptions(user_number)");
+  await pool.query("CREATE TABLE IF NOT EXISTS worldcall_call_invites (invite_id VARCHAR(64) PRIMARY KEY,room_id VARCHAR(80) NOT NULL,from_number CHAR(8) NOT NULL REFERENCES worldcall_users(number) ON DELETE CASCADE,to_number CHAR(8) NOT NULL REFERENCES worldcall_users(number) ON DELETE CASCADE,status VARCHAR(12) NOT NULL DEFAULT 'pending',created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),expires_at TIMESTAMPTZ NOT NULL)");
+  await pool.query("CREATE INDEX IF NOT EXISTS worldcall_call_invites_inbox_idx ON worldcall_call_invites(to_number,status,expires_at)");
   await pool.query("CREATE TABLE IF NOT EXISTS worldcall_messages (" +
     "id BIGSERIAL PRIMARY KEY, sender CHAR(8) NOT NULL REFERENCES worldcall_users(number) ON DELETE CASCADE, " +
     "recipient CHAR(8) NOT NULL REFERENCES worldcall_users(number) ON DELETE CASCADE, " +
@@ -389,6 +397,7 @@ app.post("/api/password-reset/confirm",async(req,res)=>{
   }finally{client?.release();}
 });
 app.get("/api/config", (_req, res) => res.json({ pstnReady }));
+app.get("/api/push-config", (_req,res)=>res.set("Cache-Control","no-store").json({enabled:pushConfigured,publicKey:pushConfigured?env.WORLDCALL_VAPID_PUBLIC_KEY:null}));
 app.get("/api/maintenance", (_req, res) => res.set("Cache-Control","no-store").json({enabled:maintenanceMode,message:"WorldCall is currently under development."}));
 app.post("/api/voice-token", (req, res) => {
   if (maintenanceMode) return res.status(503).json({error:"WorldCall is currently under development."});
@@ -439,12 +448,41 @@ io.on("connection", socket => {
     const user = publicUser(number);
     if (user) io.to(presenceRoom).emit("presence-update", {...user, status: presenceStates.get(String(number)) || "Available"});
   };
+  async function deliverPendingCallInvites(number) {
+    if (!pool || !databaseReady) return;
+    try {
+      const result = await pool.query("SELECT i.invite_id,i.room_id,i.from_number,u.name,u.username,u.avatar_data,u.theme,u.profile_complete FROM worldcall_call_invites i JOIN worldcall_users u ON u.number=i.from_number WHERE i.to_number=$1 AND i.status='pending' AND i.expires_at>NOW() ORDER BY i.created_at DESC LIMIT 20",[number]);
+      for (const row of result.rows) {
+        const room=privateCallRooms.get(row.room_id);
+        if (!room) { await pool.query("UPDATE worldcall_call_invites SET status='expired' WHERE invite_id=$1",[row.invite_id]); continue; }
+        pendingPrivateCallInvites.set(row.invite_id,{inviteId:row.invite_id,roomId:row.room_id,from:String(row.from_number).trim(),to:String(number),toSocketId:socket.id,createdAt:Date.now()});
+        socket.emit("private-call-invitation",{inviteId:row.invite_id,roomId:row.room_id,from:publicUser(String(row.from_number).trim()),expiresIn:600000});
+      }
+    } catch(error) { console.error("WorldCall pending call delivery failed:",error.message); }
+  }
   const joinPresence = number => {
     socket.join(presenceRoom);
     socket.emit("presence-snapshot", [...online.keys()].map(id => ({...publicUser(id), status: presenceStates.get(String(id)) || "Available"})).filter(user => user && user.number !== String(number)));
     presenceStates.set(String(number), presenceStates.get(String(number)) || "Available");
     publishPresence(number);
   };
+  socket.on("register-push-subscription",async ({subscription}={},reply=()=>{})=>{
+    try {
+      const from=sessions.get(socket.id);
+      if(!from)return reply({ok:false,error:"Sign in first."});
+      if(!pushConfigured)return reply({ok:false,error:"Push notifications are not configured on the WorldCall server yet."});
+      const endpoint=String(subscription?.endpoint||"");
+      const p256dh=String(subscription?.keys?.p256dh||""),auth=String(subscription?.keys?.auth||"");
+      if(!endpoint.startsWith("https://")||endpoint.length>2048||!p256dh||!auth)return reply({ok:false,error:"The browser returned an invalid notification subscription."});
+      await pool.query("INSERT INTO worldcall_push_subscriptions(user_number,endpoint,p256dh,auth,updated_at) VALUES($1,$2,$3,$4,NOW()) ON CONFLICT(endpoint) DO UPDATE SET user_number=EXCLUDED.user_number,p256dh=EXCLUDED.p256dh,auth=EXCLUDED.auth,updated_at=NOW()",[from,endpoint,p256dh,auth]);
+      reply({ok:true});
+    } catch(error){console.error("WorldCall push subscription error:",error.message);reply({ok:false,error:"This device could not be registered for call notifications."});}
+  });
+  socket.on("load-pending-call-invites",async (_payload={},reply=()=>{})=>{
+    const from=sessions.get(socket.id);
+    if(!from)return reply({ok:false,error:"Sign in first."});
+    await deliverPendingCallInvites(from);reply({ok:true});
+  });
   socket.on("load-presence", () => {
     const from = sessions.get(socket.id);
     if (!from) return;
@@ -549,6 +587,7 @@ io.on("connection", socket => {
       const old=online.get(accountNumber); if(old&&old!==socket.id)io.to(old).emit("session-ended");
       online.set(accountNumber,socket.id);sessions.set(socket.id,accountNumber);joinPresence(accountNumber);
       reply({ok:true,user:publicUser(accountNumber)});
+      deliverPendingCallInvites(accountNumber);
     } catch(error) {
       console.error("WorldCall email verification error:",error.message);
       reply({ok:false,error:"Email verification could not be completed. Please try again."});
@@ -590,6 +629,7 @@ io.on("connection", socket => {
       const old=online.get(number); if(old&&old!==socket.id)io.to(old).emit("session-ended");
       users.set(number,user);online.set(number,socket.id);sessions.set(socket.id,number);joinPresence(number);
       reply({ok:true,user:publicUser(number)});
+      deliverPendingCallInvites(number);
     } catch(error) {
       console.error("WorldCall saved-session restore error:",error.message);
       reply({ok:false,error:"Saved login could not be restored. Please sign in again."});
@@ -634,6 +674,7 @@ io.on("connection", socket => {
       users.set(number,user);online.set(number,socket.id);sessions.set(socket.id,number);joinPresence(number);
       const sessionToken=payload.remember===true?await createRememberSession(number):null;
       reply({ok:true,user:publicUser(number),sessionToken});
+      deliverPendingCallInvites(number);
     } catch(error) {
       console.error("WorldCall login error:",error.message);
       reply({ok:false,error:"Login could not be completed. Please try again."});
@@ -723,7 +764,11 @@ io.on("connection", socket => {
       const targetUser=await loadUserByNumber(to);
       if(!targetUser)return reply({ok:false,error:"WorldCall ID not found."});
       if(to===from)return reply({ok:false,error:"You cannot call yourself."});
-      const target=online.get(to);if(!target)return reply({ok:false,error:"That user is offline."});
+      const target=online.get(to);
+      if(!target){
+        if(pushConfigured) await sendWorldCallPush(to,{title:"Incoming WorldCall call",body:(publicUser(from)?.name||"A WorldCall member")+" is calling. Open WorldCall to answer.",url:"/?incoming=call",tag:"worldcall-direct-call"});
+        return reply({ok:false,error:"That person is offline. A call alert was sent if they enabled notifications; they can call you back when they return."});
+      }
       io.to(target).emit("incoming-call",{from:publicUser(from)});
       reply({ok:true,to:publicUser(to)});
     } catch(error) {
@@ -845,6 +890,7 @@ io.on("connection", socket => {
     if(room.participants.size===0){
       privateCallRooms.delete(room.id);
       for(const [inviteId,invite] of pendingPrivateCallInvites)if(invite.roomId===room.id)pendingPrivateCallInvites.delete(inviteId);
+      if(pool&&databaseReady)pool.query("UPDATE worldcall_call_invites SET status='cancelled' WHERE room_id=$1 AND status='pending'",[room.id]).catch(()=>{});
       return;
     }
     broadcastPrivateCallRoster(room);
@@ -852,7 +898,15 @@ io.on("connection", socket => {
   }
   function leaveAllPrivateCallsForSocket(socketToLeave) {
     for(const roomId of [...privateCallRooms.keys()])leavePrivateCallSocket(socketToLeave,roomId);
-    for(const [inviteId,invite] of pendingPrivateCallInvites)if(invite.toSocketId===socketToLeave.id)pendingPrivateCallInvites.delete(inviteId);
+
+  }
+  async function sendWorldCallPush(number,payload) {
+    if(!pushConfigured||!pool||!databaseReady)return;
+    const result=await pool.query("SELECT id,endpoint,p256dh,auth FROM worldcall_push_subscriptions WHERE user_number=$1",[number]);
+    await Promise.all(result.rows.map(async row=>{
+      try { await webpush.sendNotification({endpoint:row.endpoint,keys:{p256dh:row.p256dh,auth:row.auth}},JSON.stringify(payload),{TTL:600,urgency:"high"}); }
+      catch(error){ if(error.statusCode===404||error.statusCode===410)await pool.query("DELETE FROM worldcall_push_subscriptions WHERE id=$1",[row.id]); else console.warn("WorldCall push delivery failed:",error.statusCode||error.message); }
+    }));
   }
   socket.on("private-call-start",async ({ids}={},reply=()=>{})=>{
     try{
@@ -865,14 +919,17 @@ io.on("connection", socket => {
       const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
       const found=await pool.query("SELECT number FROM worldcall_users WHERE number=ANY($1::char(8)[])",[targets]);
       if(found.rows.length!==targets.length)return reply({ok:false,error:"One or more WorldCall IDs were not found. Check the IDs."});
-      const offline=targets.filter(id=>!online.has(id));if(offline.length)return reply({ok:false,error:"These users are offline: "+offline.join(", ")});
+
       const roomId="wc-"+crypto.randomUUID(),room={id:roomId,owner:from,participants:new Map(),createdAt:Date.now()};
       room.participants.set(from,{number:from,name:publicUser(from)?.name||"WorldCall member",socketId:socket.id});privateCallRooms.set(roomId,room);
       try{
         for(const to of targets){
-          const inviteId=crypto.randomUUID(),targetSocket=online.get(to);
+          const inviteId=crypto.randomUUID(),targetSocket=online.get(to)||null;
           pendingPrivateCallInvites.set(inviteId,{inviteId,roomId,from,to,toSocketId:targetSocket,createdAt:Date.now()});
-          io.to(targetSocket).emit("private-call-invitation",{inviteId,roomId,from:publicUser(from),expiresIn:60000});
+          await pool.query("INSERT INTO worldcall_call_invites(invite_id,room_id,from_number,to_number,expires_at) VALUES($1,$2,$3,$4,NOW()+INTERVAL '10 minutes')",[inviteId,roomId,from,to]);
+          const pushPayload={title:"Incoming WorldCall group call",body:(publicUser(from)?.name||"A WorldCall member")+" invited you to a WorldCall call.",url:"/?incoming=call",tag:"worldcall-call-"+inviteId,inviteId};
+          if(targetSocket)io.to(targetSocket).emit("private-call-invitation",{inviteId,roomId,from:publicUser(from),expiresIn:600000});
+          await sendWorldCallPush(to,pushPayload);
         }
         const token=await issuePrivateCallToken(roomId,from);socket.join("worldcall-private-call:"+roomId);
         reply({ok:true,roomId,roomName:"Personal call",url:env.LIVEKIT_URL,token,participants:privateCallRoster(room)});
@@ -885,9 +942,10 @@ io.on("connection", socket => {
   });
   socket.on("private-call-respond",async ({inviteId,accepted}={},reply=()=>{})=>{
     const from=sessions.get(socket.id),invite=pendingPrivateCallInvites.get(String(inviteId||""));
-    if(!from||!invite||invite.to!==from||invite.toSocketId!==socket.id)return reply({ok:false,error:"This invitation is no longer available."});
+    if(!from||!invite||invite.to!==from)return reply({ok:false,error:"This invitation is no longer available."});
     pendingPrivateCallInvites.delete(invite.inviteId);
-    if(Date.now()-invite.createdAt>60000)return reply({ok:false,error:"This invitation has expired."});
+    await pool.query("UPDATE worldcall_call_invites SET status='answered' WHERE invite_id=$1 AND status='pending'",[invite.inviteId]).catch(()=>{});
+    if(Date.now()-invite.createdAt>600000)return reply({ok:false,error:"This invitation has expired."});
     const room=privateCallRooms.get(invite.roomId);if(!room)return reply({ok:false,error:"The caller has ended this call."});
     if(accepted!==true){const caller=room.participants.get(invite.from);if(caller?.socketId)io.to(caller.socketId).emit("private-call-invite-status",{number:from,status:"declined"});return reply({ok:true,declined:true});}
     if(room.participants.size>=100)return reply({ok:false,error:"This private call has reached its 100-participant limit."});
