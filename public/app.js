@@ -704,6 +704,7 @@ async function startCall(to){
   socket.timeout(10000).emit("call-user",{to},async(err,r)=>{
    if(err){$("call").disabled=false;return setState("WorldCall server did not respond. Refresh and try again.");}
    if(!r?.ok){$("call").disabled=false;return setState(r?.error||"Could not start the meeting.");}
+   if(r.pending){$("call").disabled=false;setState(r.pushSent>0?"The other person is offline. A call notification was sent; waiting for them to open WorldCall and respond.":"The other person is offline. The invitation is saved for 10 minutes; they will see it when they next open WorldCall.");return;}
    prepareChatSwitch(to);peer=to;updateMeetingWorkspaceLock(true);peerName=r.to?.name||"Participant";selectedChatId=to;$("chatTitle").textContent=friendDisplayName(to,peerName);localStorage.setItem("worldcall_last_peer",to);updateParticipantTiles();loadChatHistory(peer);
    try{
     setState("Allow microphone access to start the meeting…");
@@ -726,6 +727,10 @@ function hideIncomingCallPrompt(){
 async function acceptIncomingCall(){
  const caller=incoming;
  if(!caller)return;
+ if(caller.inviteId){
+  const response=await new Promise(resolve=>socket.timeout(10000).emit("respond-direct-call-invite",{inviteId:caller.inviteId,accepted:true},(error,result)=>resolve(error?{ok:false,error:"WorldCall did not respond."}:result||{ok:false})));
+  if(!response?.ok){setState(response?.error||"This call invitation is no longer available.");return;}
+ }
  incoming=null;
  ignoredIncomingCallSignals.delete(String(caller.number));
  hideIncomingCallPrompt();
@@ -753,6 +758,7 @@ async function acceptIncomingCall(){
 function declineIncomingCall(){
  const caller=incoming;
  if(!caller)return;
+ if(caller.inviteId)socket.emit("respond-direct-call-invite",{inviteId:caller.inviteId,accepted:false},()=>{});
  incoming=null;
  ignoredIncomingCallSignals.add(String(caller.number));
  pendingIncomingSignals=pendingIncomingSignals.filter(item=>item.from!==String(caller.number));
@@ -762,12 +768,12 @@ function declineIncomingCall(){
 }
 $("incomingCallAccept").addEventListener("click",acceptIncomingCall);
 $("incomingCallDecline").addEventListener("click",declineIncomingCall);
-socket.on("incoming-call",({from}={})=>{
+socket.on("incoming-call",({from,inviteId}={})=>{
  if(!from?.number)return;
   notifyWorldCallMessage("incoming-call-"+from.number,"Incoming meeting from "+(from.name||"a WorldCall member")+". Open WorldCall to answer.");
  if(peer||incoming||groupCallId){socket.emit("hangup",{to:from.number});return;}
  ignoredIncomingCallSignals.delete(String(from.number));
- incoming=from;
+ incoming={...from,inviteId:inviteId||null};
  $("incomingCallName").textContent=from.name||"WorldCall member";
  $("incomingCallNumber").textContent="WorldCall ID · "+from.number;
  $("incomingCallPrompt").classList.remove("hidden");
