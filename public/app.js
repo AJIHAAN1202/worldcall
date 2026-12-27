@@ -489,6 +489,22 @@ function notifyWorldCallMessage(tag,body="You have a new message."){
   notification.onclick=()=>{window.focus();notification.close();};
  }catch(error){}
 }
+async function registerWorldCallPush(){
+ if(!("serviceWorker"in navigator)||!("PushManager"in window))return {ok:false,message:"This browser does not support background call alerts."};
+ try{
+  const config=await fetch("/api/push-config",{cache:"no-store"}).then(r=>r.json());
+  if(!config.enabled||!config.publicKey)return {ok:false,message:"The server's push-notification keys still need configuration."};
+  const registration=await navigator.serviceWorker.register("/service-worker.js");
+  await navigator.serviceWorker.ready;
+  const key=Uint8Array.from(atob(config.publicKey.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0));
+  let subscription=await registration.pushManager.getSubscription();
+  if(!subscription)subscription=await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});
+  const result=await new Promise(resolve=>socket.timeout(10000).emit("register-push-subscription",{subscription:subscription.toJSON()},(error,data)=>resolve(error?{ok:false,error:"WorldCall did not respond."}:data||{ok:false,error:"Device registration failed."})));
+  if(!result?.ok)return {ok:false,message:result?.error||"Device registration failed."};
+  return {ok:true};
+ }catch(error){return {ok:false,message:error.message||"Could not register this device."};}
+}
+if("serviceWorker"in navigator)navigator.serviceWorker.register("/service-worker.js").catch(()=>{});
 function setupWorldCallSocialBar(){
  const bar=$("worldCallTopTools");if(!bar||!me)return;
  bar.classList.remove("hidden");
@@ -518,8 +534,11 @@ function setupWorldCallSocialBar(){
   if(!("Notification"in window)){setState("This browser does not support desktop notifications.");return;}
   try{
    const permission=await Notification.requestPermission();
-   if(permission==="granted"){alerts.checked=true;localStorage.setItem("worldcall_notifications_enabled","true");setState("WorldCall desktop alerts are enabled.");}
-   else setState("Notifications were not enabled. You can change browser permissions later.");
+   if(permission==="granted"){
+    alerts.checked=true;localStorage.setItem("worldcall_notifications_enabled","true");
+    const pushResult=await registerWorldCallPush();
+    setState(pushResult.ok?"WorldCall call notifications are enabled on this device.":"Browser alerts enabled. "+pushResult.message);
+   } else setState("Notifications were not enabled. You can change browser permissions later.");
   }catch(error){setState("Your browser could not enable notifications.");}
  };
 }
