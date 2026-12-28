@@ -168,6 +168,9 @@ async function initialiseAccountTables() {
   await pool.query("CREATE TABLE IF NOT EXISTS worldcall_productivity_items (id BIGSERIAL PRIMARY KEY,owner CHAR(8) NOT NULL REFERENCES worldcall_users(number) ON DELETE CASCADE,kind VARCHAR(12) NOT NULL,title VARCHAR(120) NOT NULL,body VARCHAR(5000) NOT NULL DEFAULT '',due_at TIMESTAMPTZ,completed BOOLEAN NOT NULL DEFAULT FALSE,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
   await pool.query("CREATE INDEX IF NOT EXISTS worldcall_productivity_owner_kind_due_idx ON worldcall_productivity_items(owner,kind,completed,due_at,updated_at DESC)");
   await pool.query("CREATE TABLE IF NOT EXISTS worldcall_app_settings (setting_key VARCHAR(60) PRIMARY KEY, setting_value TEXT NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
+  await pool.query("CREATE TABLE IF NOT EXISTS worldcall_subscriptions (user_number CHAR(8) PRIMARY KEY REFERENCES worldcall_users(number) ON DELETE CASCADE,plan VARCHAR(12) NOT NULL CHECK(plan IN ('pro','ultimate')),status VARCHAR(12) NOT NULL DEFAULT 'active' CHECK(status IN ('active','expired','revoked')),starts_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),ends_at TIMESTAMPTZ,source VARCHAR(20) NOT NULL DEFAULT 'developer_grant',granted_by CHAR(8) REFERENCES worldcall_users(number) ON DELETE SET NULL,updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
+  await pool.query("CREATE INDEX IF NOT EXISTS worldcall_subscriptions_expiry_idx ON worldcall_subscriptions(status,ends_at)");
+  await pool.query("CREATE TABLE IF NOT EXISTS worldcall_subscription_audit (id BIGSERIAL PRIMARY KEY,user_number CHAR(8) NOT NULL REFERENCES worldcall_users(number) ON DELETE CASCADE,actor_number CHAR(8) NOT NULL REFERENCES worldcall_users(number),action VARCHAR(20) NOT NULL,plan VARCHAR(12),ends_at TIMESTAMPTZ,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
   await pool.query("CREATE TABLE IF NOT EXISTS worldcall_support_access_events (id BIGSERIAL PRIMARY KEY,actor_number CHAR(8) NOT NULL,enabled BOOLEAN NOT NULL,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
   await pool.query("CREATE INDEX IF NOT EXISTS worldcall_support_access_events_recent_idx ON worldcall_support_access_events(created_at DESC)");
   const maintenanceSetting = await pool.query("SELECT setting_value FROM worldcall_app_settings WHERE setting_key=$1",["maintenance_mode"]);
@@ -2174,6 +2177,45 @@ io.on("connection", socket => {
       }});
     }catch(error){console.error("WorldCall support diagnostics report error:",error.message);reply({ok:false,error:"Diagnostics report could not be generated."});}
   });
+  socket.on("owner:subscription:grant",async ({number,plan,days=30}={},reply=()=>{})=>{
+    try{
+      if(!isWorldCallDeveloperSocket(socket))return reply({ok:false,error:"Developer access required."});
+      const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
+      const target=String(number||"").trim(),cleanPlan=String(plan||"").toLowerCase(),duration=Number(days);
+      if(!/^[0-9]{8}$/.test(target))return reply({ok:false,error:"Enter a valid 8-digit WorldCall ID."});
+      if(!["pro","ultimate"].includes(cleanPlan))return reply({ok:false,error:"Choose Pro or Ultimate."});
+      if(![30,365,0].includes(duration))return reply({ok:false,error:"Choose 30 days, 1 year, or lifetime."});
+      const exists=await pool.query("SELECT number FROM worldcall_users WHERE number=$1",[target]);
+      if(!exists.rowCount)return reply({ok:false,error:"That WorldCall account was not found."});
+      const actor=String(sessions.get(socket.id)||"").trim(),endsAt=duration===0?null:new Date(Date.now()+duration*86400000);
+      await pool.query("INSERT INTO worldcall_subscriptions(user_number,plan,status,starts_at,ends_at,source,granted_by,updated_at) VALUES($1,$2,'active',NOW(),$3,'developer_grant',$4,NOW()) ON CONFLICT(user_number) DO UPDATE SET plan=EXCLUDED.plan,status='active',starts_at=NOW(),ends_at=EXCLUDED.ends_at,source='developer_grant',granted_by=EXCLUDED.granted_by,updated_at=NOW()",[target,cleanPlan,endsAt,actor]);
+      await pool.query("INSERT INTO worldcall_subscription_audit(user_number,actor_number,action,plan,ends_at) VALUES($1,$2,'granted',$3,$4)",[target,actor,cleanPlan,endsAt]);
+      reply({ok:true,number:target,plan:cleanPlan,days:duration,endsAt});
+    }catch(error){console.error("WorldCall developer subscription grant error:",error.message);reply({ok:false,error:"The free subscription could not be granted."});}
+  });
+  socket.on("owner:subscription:revoke",async ({number}={},reply=()=>{})=>{
+    try{
+      if(!isWorldCallDeveloperSocket(socket))return reply({ok:false,error:"Developer access required."});
+      const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
+      const target=String(number||"").trim(),actor=String(sessions.get(socket.id)||"").trim();
+      if(!/^[0-9]{8}$/.test(target))return reply({ok:false,error:"Enter a valid WorldCall ID."});
+      const current=await pool.query("SELECT plan FROM worldcall_subscriptions WHERE user_number=$1 AND status='active'",[target]);
+      if(!current.rowCount)return reply({ok:false,error:"This account has no active subscription to revoke."});
+      await pool.query("UPDATE worldcall_subscriptions SET status='revoked',updated_at=NOW() WHERE user_number=$1",[target]);
+      await pool.query("INSERT INTO worldcall_subscription_audit(user_number,actor_number,action,plan) VALUES($1,$2,'revoked',$3)",[target,actor,current.rows[0].plan]);
+      reply({ok:true,number:target});
+    }catch(error){console.error("WorldCall developer subscription revoke error:",error.message);reply({ok:false,error:"The subscription could not be revoked."});}
+  });
+  socket.on("subscription:status",async (_payload={},reply=()=>{})=>{
+    try{
+      const from=sessions.get(socket.id);if(!from)return reply({ok:false,error:"Sign in first."});
+      const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
+      const result=await pool.query("SELECT plan,status,ends_at,source FROM worldcall_subscriptions WHERE user_number=$1",[from]),row=result.rows[0];
+      const active=Boolean(row&&row.status==="active"&&(!row.ends_at||new Date(row.ends_at).getTime()>Date.now()));
+      if(row&&row.status==="active"&&!active)await pool.query("UPDATE worldcall_subscriptions SET status='expired',updated_at=NOW() WHERE user_number=$1",[from]);
+      reply({ok:true,plan:active?row.plan:"free",status:active?"active":(row?.status||"free"),endsAt:active?row.ends_at:null,source:active?row.source:null});
+    }catch(error){console.error("WorldCall subscription status error:",error.message);reply({ok:false,error:"Subscription details could not be loaded."});}
+  });
   socket.on("owner:overview",async (_payload={},reply=()=>{})=>{
     try{
       if(!isWorldCallDeveloperSocket(socket))return reply({ok:false,error:"Developer access required."});
@@ -2210,10 +2252,10 @@ io.on("connection", socket => {
       const dbError=await databaseSetupError();if(dbError)return reply({ok:false,error:dbError});
       const term=String(query||"").trim().slice(0,80);
       const result=await pool.query(
-        "SELECT number,name,email,username,email_verified_at,created_at FROM worldcall_users "+
-        "WHERE ($1='' OR number ILIKE '%'||$1||'%' OR name ILIKE '%'||$1||'%' OR email ILIKE '%'||$1||'%' OR username ILIKE '%'||$1||'%') "+
-        "ORDER BY created_at DESC LIMIT 100",[term]);
-      reply({ok:true,users:result.rows.map(row=>({number:String(row.number).trim(),name:row.name,email:row.email,username:row.username,verified:Boolean(row.email_verified_at),createdAt:row.created_at}))});
+        "SELECT u.number,u.name,u.email,u.username,u.email_verified_at,u.created_at,s.plan AS subscription_plan,s.status AS subscription_status,s.ends_at AS subscription_ends_at FROM worldcall_users u LEFT JOIN worldcall_subscriptions s ON s.user_number=u.number "+
+        "WHERE ($1='' OR u.number ILIKE '%'||$1||'%' OR u.name ILIKE '%'||$1||'%' OR u.email ILIKE '%'||$1||'%' OR u.username ILIKE '%'||$1||'%') "+
+        "ORDER BY u.created_at DESC LIMIT 100",[term]);
+      reply({ok:true,users:result.rows.map(row=>({number:String(row.number).trim(),name:row.name,email:row.email,username:row.username,verified:Boolean(row.email_verified_at),createdAt:row.created_at,plan:row.subscription_status==="active"&&(!row.subscription_ends_at||new Date(row.subscription_ends_at).getTime()>Date.now())?row.subscription_plan:"free",planEndsAt:row.subscription_ends_at}))});
     }catch(error){console.error("WorldCall owner users error:",error.message);reply({ok:false,error:"Customer accounts could not be loaded."});}
   });
 
