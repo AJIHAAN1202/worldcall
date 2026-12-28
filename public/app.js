@@ -133,6 +133,36 @@ function isCallConnected(){
  return !!pc&&(pc.connectionState==="connected"||pc.iceConnectionState==="connected"||pc.iceConnectionState==="completed");
 }
 let soundContext=null;
+let incomingRingtoneTimer=0;
+let incomingRingtoneStep=0;
+function stopIncomingRingtone(){
+ if(incomingRingtoneTimer){clearInterval(incomingRingtoneTimer);incomingRingtoneTimer=0;}
+}
+function playIncomingRingtone(){
+ stopIncomingRingtone();
+ try{
+  const C=window.AudioContext||window.webkitAudioContext;if(!C)return;
+  soundContext=soundContext||new C();
+  const ringStep=()=>{
+   if(!soundContext||soundContext.state==="closed")return;
+   if(soundContext.state==="suspended")soundContext.resume().catch(()=>{});
+   // Original, bright, repeating three-note electronic call pattern.
+   const notes=[880,1174.66,1396.91,1174.66];
+   const now=soundContext.currentTime;
+   const oscillator=soundContext.createOscillator(),gain=soundContext.createGain();
+   oscillator.type="sine";oscillator.frequency.value=notes[incomingRingtoneStep%notes.length];
+   gain.gain.setValueAtTime(.0001,now);
+   gain.gain.exponentialRampToValueAtTime(.075,now+.025);
+   gain.gain.setValueAtTime(.075,now+.19);
+   gain.gain.exponentialRampToValueAtTime(.0001,now+.27);
+   oscillator.connect(gain);gain.connect(soundContext.destination);
+   oscillator.start(now);oscillator.stop(now+.28);
+   incomingRingtoneStep++;
+  };
+  incomingRingtoneStep=0;ringStep();
+  incomingRingtoneTimer=setInterval(ringStep,390);
+ }catch(error){console.warn("Incoming ringtone unavailable",error);}
+}
 function playUISound(kind){
  if(!$("soundToggle")?.checked)return;
  try{
@@ -723,6 +753,7 @@ async function startCall(to){
 let pendingIncomingSignals=[];
 const ignoredIncomingCallSignals=new Set();
 function hideIncomingCallPrompt(){
+ stopIncomingRingtone();
  $("incomingCallPrompt").classList.add("hidden");
 }
 async function acceptIncomingCall(){
@@ -788,6 +819,7 @@ socket.on("incoming-call",({from,inviteId}={})=>{
  if(peer||incoming||groupCallId){socket.emit("hangup",{to:from.number});return;}
  ignoredIncomingCallSignals.delete(String(from.number));
  incoming={...from,inviteId:inviteId||null};
+ playIncomingRingtone();
  $("incomingCallName").textContent=from.name||"WorldCall member";
  $("incomingCallNumber").textContent="WorldCall ID · "+from.number;
  $("incomingCallPrompt").classList.remove("hidden");
@@ -1093,6 +1125,7 @@ function takeWorldCallNotificationAction(inviteId){
  return action;
 }
 function showPrivateCallInvitation(invite){
+ playIncomingRingtone();
  const root=$("privateCallIncoming");if(!root)return null;
  const card=document.createElement("div");card.className="wc-private-call-invite-card";
  const copy=document.createElement("p");copy.textContent=(invite.from?.name||"A WorldCall member")+" ("+(invite.from?.number||"")+") invited you to a private call.";
@@ -1103,6 +1136,7 @@ function showPrivateCallInvitation(invite){
  card.append(copy,accept,decline);root.append(card);return card;
 }
 function respondPrivateCallInvite(inviteId,accepted,card,accept,decline){
+ stopIncomingRingtone();
  if(accepted&&(peer||groupCallId||privateCallLiveRoom)){privateCallStatus("End your current call before accepting this invitation.");return;}
  accept.disabled=true;decline.disabled=true;
  socket.timeout(15000).emit("private-call-respond",{inviteId,accepted},async(error,result)=>{
