@@ -406,6 +406,7 @@ function enterAuthenticatedWorkspace(){
  $("saveProfile").textContent="Save profile changes";
  $("app").classList.remove("hidden");
  setupWorldCallSocialBar();
+ if("Notification" in window&&Notification.permission==="granted")registerWorldCallPush();
  loadContacts();
  loadFriendNicknames();
  loadConversations();
@@ -790,6 +791,8 @@ socket.on("incoming-call",({from,inviteId}={})=>{
  $("incomingCallName").textContent=from.name||"WorldCall member";
  $("incomingCallNumber").textContent="WorldCall ID · "+from.number;
  $("incomingCallPrompt").classList.remove("hidden");
+ const notificationAction=takeWorldCallNotificationAction(inviteId);
+ if(notificationAction)setTimeout(()=>notificationAction==="accept"?acceptIncomingCall():declineIncomingCall(),0);
  setState("Incoming meeting from "+(from.name||from.number)+". Accept or decline the call.");
 });
 async function handlePeerSignal({from,data}={}){
@@ -1079,15 +1082,25 @@ async function startPrivateCall(){
   try{await connectPrivateCall(result);}catch(e){socket.emit("private-call-leave",{roomId:result.roomId});$("privateCallStart").disabled=false;privateCallStatus("Could not connect to the call: "+e.message);}
  });
 }
+function takeWorldCallNotificationAction(inviteId){
+ const params=new URLSearchParams(location.search);
+ if(!inviteId||params.get("inviteId")!==String(inviteId))return null;
+ const action=params.get("wcAction");
+ if(action!=="accept"&&action!=="decline")return null;
+ params.delete("inviteId");params.delete("wcAction");
+ const query=params.toString();
+ history.replaceState(null,"",location.pathname+(query?"?"+query:"")+location.hash);
+ return action;
+}
 function showPrivateCallInvitation(invite){
- const root=$("privateCallIncoming");if(!root)return;
+ const root=$("privateCallIncoming");if(!root)return null;
  const card=document.createElement("div");card.className="wc-private-call-invite-card";
  const copy=document.createElement("p");copy.textContent=(invite.from?.name||"A WorldCall member")+" ("+(invite.from?.number||"")+") invited you to a private call.";
  const accept=document.createElement("button");accept.type="button";accept.textContent="Accept";
  const decline=document.createElement("button");decline.type="button";decline.textContent="Decline";
  accept.onclick=()=>respondPrivateCallInvite(invite.inviteId,true,card,accept,decline);
  decline.onclick=()=>respondPrivateCallInvite(invite.inviteId,false,card,accept,decline);
- card.append(copy,accept,decline);root.append(card);
+ card.append(copy,accept,decline);root.append(card);return card;
 }
 function respondPrivateCallInvite(inviteId,accepted,card,accept,decline){
  if(accepted&&(peer||groupCallId||privateCallLiveRoom)){privateCallStatus("End your current call before accepting this invitation.");return;}
@@ -1116,7 +1129,14 @@ function leavePrivateCall(){
  $("privateCallCamera").textContent="Turn camera on";$("privateCallScreen").textContent="Share screen";
  privateCallMuted=false;privateCallCameraOn=false;privateCallScreenOn=false;updateMeetingWorkspaceLock(false);privateCallStatus("You left the private call.");
 }
-socket.on("private-call-invitation",showPrivateCallInvitation);
+socket.on("private-call-invitation",invite=>{
+ const card=showPrivateCallInvitation(invite);
+ const action=takeWorldCallNotificationAction(invite?.inviteId);
+ if(action&&card){
+  const buttons=card.querySelectorAll("button");
+  setTimeout(()=>respondPrivateCallInvite(invite.inviteId,action==="accept",card,buttons[0],buttons[1]),0);
+ }
+});
 socket.on("private-call-roster",({roomId,participants}={})=>{if(roomId===privateCallRoomId)renderPrivateCallRoster(participants);});
 socket.on("private-call-host-left",({roomId}={})=>{if(roomId===privateCallRoomId)privateCallStatus("The call creator left. You can leave this room.");});
 socket.on("private-call-invite-status",({number,status}={})=>privateCallStatus(number+" "+status+" the invitation."));
