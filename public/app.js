@@ -3788,7 +3788,18 @@ socket.on("play-party-poll-updated",m=>{if(m?.partyId)loadPlayTogether();});
     data.users.forEach(item=>{
      const row=document.createElement("article"),main=document.createElement("div"),name=document.createElement("b"),email=document.createElement("small"),meta=document.createElement("span");
      name.textContent=item.name+" · "+item.number;email.textContent=item.email+" · @"+item.username;meta.textContent=item.verified?"Verified":"Unverified";
-     main.append(name,email);row.append(main,meta);users.append(row);
+     const controls=document.createElement("div");controls.className="wc-owner-plan-actions";
+     const duration=document.createElement("select");duration.setAttribute("aria-label","Grant duration");
+     [["30","30 days"],["365","1 year"],["0","Lifetime"]].forEach(([value,label])=>{const option=document.createElement("option");option.value=value;option.textContent=label;duration.append(option);});
+     const pro=document.createElement("button");pro.type="button";pro.className="wc-owner-grant";pro.textContent="Grant Pro";
+     const ultimate=document.createElement("button");ultimate.type="button";ultimate.className="wc-owner-grant wc-owner-grant-ultimate";ultimate.textContent="Grant Ultimate";
+     const revoke=document.createElement("button");revoke.type="button";revoke.className="wc-owner-revoke";revoke.textContent="Revoke";
+     const planLabel=document.createElement("small");planLabel.className="wc-owner-plan-label";planLabel.textContent="Plan: "+String(item.plan||"free").toUpperCase()+(item.planEndsAt?" · ends "+new Date(item.planEndsAt).toLocaleDateString():"");
+     const grant=(plan,button)=>{if(me?.isDeveloper!==true||me?.role!=="developer")return;if(!confirm("Grant "+plan.toUpperCase()+" free access to "+item.name+" ("+item.number+") for "+duration.options[duration.selectedIndex].text+"?"))return;button.disabled=true;socket.timeout(12000).emit("owner:subscription:grant",{number:item.number,plan,days:Number(duration.value)},(error,result)=>{button.disabled=false;if(error||!result?.ok){alert(result?.error||"Could not grant subscription.");return;}loadUsers();});};
+     pro.addEventListener("click",()=>grant("pro",pro));ultimate.addEventListener("click",()=>grant("ultimate",ultimate));
+     revoke.addEventListener("click",()=>{if(me?.isDeveloper!==true||me?.role!=="developer"||!confirm("Revoke this active subscription?"))return;revoke.disabled=true;socket.timeout(12000).emit("owner:subscription:revoke",{number:item.number},(error,result)=>{revoke.disabled=false;if(error||!result?.ok){alert(result?.error||"Could not revoke subscription.");return;}loadUsers();});});
+     controls.append(duration,pro,ultimate);if(item.plan&&item.plan!=="free")controls.append(revoke);
+     row.append(main,meta,planLabel,controls);users.append(row);
     });
    });
   };
@@ -3801,4 +3812,23 @@ socket.on("play-party-poll-updated",m=>{if(m?.partyId)loadPlayTogether();});
    owner.classList.remove("hidden");stats.textContent="Loading…";services.textContent="Checking services…";users.textContent="Loading accounts…";loadOverview();loadUsers();loadMaintenance();loadSupportAccess();
   });
  }
+})();
+
+(()=>{
+ const overlay=$("worldCallPlans"),open=$("openPlansButton"),close=$("wcPlansClose");
+ if(!overlay||!open||!close)return;
+ const current=$("wcCurrentPlan"),expiry=$("wcPlanExpiry");
+ const refresh=()=>{
+  if(!me?.number||!socket.connected){current.textContent="FREE";expiry.textContent="Sign in to check your membership.";return;}
+  socket.timeout(10000).emit("subscription:status",{},(error,data)=>{
+   if(error||!data?.ok){expiry.textContent=data?.error||"Could not load membership status.";return;}
+   const plan=String(data.plan||"free").toUpperCase();current.textContent=plan;
+   expiry.textContent=plan==="FREE"?"Core WorldCall features stay available on Free.":data.endsAt?"Active until "+new Date(data.endsAt).toLocaleDateString():"Active · Lifetime access";
+  });
+ };
+ const show=()=>{if(!me)return;overlay.classList.remove("hidden");refresh();};
+ const hide=()=>overlay.classList.add("hidden");
+ open.addEventListener("click",show);close.addEventListener("click",hide);
+ overlay.addEventListener("click",event=>{if(event.target===overlay)hide();});
+ window.addEventListener("worldcall:authenticated",refresh);
 })();
