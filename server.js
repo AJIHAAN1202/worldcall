@@ -2184,7 +2184,7 @@ io.on("connection", socket => {
       const target=String(number||"").trim(),cleanPlan=String(plan||"").toLowerCase(),duration=Number(days);
       if(!/^[0-9]{8}$/.test(target))return reply({ok:false,error:"Enter a valid 8-digit WorldCall ID."});
       if(!["pro","ultimate"].includes(cleanPlan))return reply({ok:false,error:"Choose Pro or Ultimate."});
-      if(![30,365,0].includes(duration))return reply({ok:false,error:"Choose 30 days, 1 year, or lifetime."});
+      if(![30,180,365,0].includes(duration))return reply({ok:false,error:"Choose 30 days, 6 months, 1 year, or lifetime."});
       const exists=await pool.query("SELECT number FROM worldcall_users WHERE number=$1",[target]);
       if(!exists.rowCount)return reply({ok:false,error:"That WorldCall account was not found."});
       const actor=String(sessions.get(socket.id)||"").trim(),endsAt=duration===0?null:new Date(Date.now()+duration*86400000);
