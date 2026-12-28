@@ -3790,7 +3790,7 @@ socket.on("play-party-poll-updated",m=>{if(m?.partyId)loadPlayTogether();});
      name.textContent=item.name+" · "+item.number;email.textContent=item.email+" · @"+item.username;meta.textContent=item.verified?"Verified":"Unverified";
      const controls=document.createElement("div");controls.className="wc-owner-plan-actions";
      const duration=document.createElement("select");duration.setAttribute("aria-label","Grant duration");
-     [["30","30 days"],["365","1 year"],["0","Lifetime"]].forEach(([value,label])=>{const option=document.createElement("option");option.value=value;option.textContent=label;duration.append(option);});
+     [["30","30 days"],["180","6 months"],["365","1 year"],["0","Lifetime"]].forEach(([value,label])=>{const option=document.createElement("option");option.value=value;option.textContent=label;duration.append(option);});
      const pro=document.createElement("button");pro.type="button";pro.className="wc-owner-grant";pro.textContent="Grant Pro";
      const ultimate=document.createElement("button");ultimate.type="button";ultimate.className="wc-owner-grant wc-owner-grant-ultimate";ultimate.textContent="Grant Ultimate";
      const revoke=document.createElement("button");revoke.type="button";revoke.className="wc-owner-revoke";revoke.textContent="Revoke";
@@ -3799,7 +3799,7 @@ socket.on("play-party-poll-updated",m=>{if(m?.partyId)loadPlayTogether();});
      pro.addEventListener("click",()=>grant("pro",pro));ultimate.addEventListener("click",()=>grant("ultimate",ultimate));
      revoke.addEventListener("click",()=>{if(me?.isDeveloper!==true||me?.role!=="developer"||!confirm("Revoke this active subscription?"))return;revoke.disabled=true;socket.timeout(12000).emit("owner:subscription:revoke",{number:item.number},(error,result)=>{revoke.disabled=false;if(error||!result?.ok){alert(result?.error||"Could not revoke subscription.");return;}loadUsers();});});
      controls.append(duration,pro,ultimate);if(item.plan&&item.plan!=="free")controls.append(revoke);
-     row.append(main,meta,planLabel,controls);users.append(row);
+     main.className="wc-owner-user-identity";main.append(name,email);row.append(main,meta,planLabel,controls);users.append(row);
     });
    });
   };
@@ -3818,6 +3818,9 @@ socket.on("play-party-poll-updated",m=>{if(m?.partyId)loadPlayTogether();});
  const overlay=$("worldCallPlans"),open=$("openPlansButton"),close=$("wcPlansClose");
  if(!overlay||!open||!close)return;
  const current=$("wcCurrentPlan"),expiry=$("wcPlanExpiry");
+ const billing=$("wcBillingPeriod"),proPrice=$("wcProPrice"),ultimatePrice=$("wcUltimatePrice"),billingSavings=$("wcBillingSavings");
+ const renderBilling=()=>{const period=billing?.value||"month";const prices={month:{pro:"₹149",ultimate:"₹299",suffix:"/ month",note:"Flexible monthly billing."},half:{pro:"₹799",ultimate:"₹1,599",suffix:"/ 6 months",note:"6-month bundle pricing · Pro saves ₹95; Ultimate saves ₹195 versus six monthly payments."},year:{pro:"₹1,499",ultimate:"₹2,999",suffix:"/ year",note:"Annual pricing · Pro saves ₹289; Ultimate saves ₹589 versus twelve monthly payments."}}[period];if(proPrice)proPrice.innerHTML=prices.pro+" <small>"+prices.suffix+"</small>";if(ultimatePrice)ultimatePrice.innerHTML=prices.ultimate+" <small>"+prices.suffix+"</small>";if(billingSavings)billingSavings.textContent=prices.note;};
+ billing?.addEventListener("change",renderBilling);renderBilling();
  const refresh=()=>{
   if(!me?.number||!socket.connected){current.textContent="FREE";expiry.textContent="Sign in to check your membership.";return;}
   socket.timeout(10000).emit("subscription:status",{},(error,data)=>{
