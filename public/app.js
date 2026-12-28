@@ -337,9 +337,12 @@ $("backToAccountChoices").onclick=returnToAccountChoices;
 document.querySelectorAll(".tab").forEach(button=>button.onclick=()=>showAuthMode(button.dataset.mode));
 
 function applyProfileTheme(theme){
- const selected=["aurora","violet","cyber","emerald"].includes(theme)?theme:"aurora";
+ const saved=me?.number?localStorage.getItem("worldcall_theme_override_"+me.number):null;
+ const selected=["aurora","violet","cyber","emerald"].includes(saved)?saved:(["aurora","violet","cyber","emerald"].includes(theme)?theme:"aurora");
  document.body.dataset.appTheme=selected;
  if($("profileTheme"))$("profileTheme").value=selected;
+ const accent=me?.number?localStorage.getItem("worldcall_theme_accent_"+me.number):null;
+ if(accent&&/^#[0-9a-f]{6}$/i.test(accent))document.body.style.setProperty("--mint",accent);
 }
 function setAvatarElement(node,data,name){
  if(!node)return;
@@ -3821,6 +3824,25 @@ socket.on("play-party-poll-updated",m=>{if(m?.partyId)loadPlayTogether();});
  const billing=$("wcBillingPeriod"),proPrice=$("wcProPrice"),ultimatePrice=$("wcUltimatePrice"),billingSavings=$("wcBillingSavings");
  const renderBilling=()=>{const period=billing?.value||"month";const prices={month:{pro:"₹149",ultimate:"₹299",suffix:"/ month",note:"Flexible monthly billing."},half:{pro:"₹799",ultimate:"₹1,599",suffix:"/ 6 months",note:"6-month bundle pricing · Pro saves ₹95; Ultimate saves ₹195 versus six monthly payments."},year:{pro:"₹1,499",ultimate:"₹2,999",suffix:"/ year",note:"Annual pricing · Pro saves ₹289; Ultimate saves ₹589 versus twelve monthly payments."}}[period];if(proPrice)proPrice.innerHTML=prices.pro+" <small>"+prices.suffix+"</small>";if(ultimatePrice)ultimatePrice.innerHTML=prices.ultimate+" <small>"+prices.suffix+"</small>";if(billingSavings)billingSavings.textContent=prices.note;};
  billing?.addEventListener("change",renderBilling);renderBilling();
+ const themeKey=()=>me?.number?"worldcall_theme_override_"+me.number:"worldcall_theme_override";
+ const accentKey=()=>me?.number?"worldcall_theme_accent_"+me.number:"worldcall_theme_accent";
+ const themeStatus=$("wcThemeStatus"),accentPicker=$("wcCustomAccent");
+ const setTheme=(theme)=>{
+  if(!["aurora","violet","cyber","emerald"].includes(theme))return;
+  document.body.dataset.appTheme=theme;
+  if($("profileTheme"))$("profileTheme").value=theme;
+  localStorage.setItem(themeKey(),theme);
+  document.querySelectorAll(".wc-theme-choice").forEach(card=>card.classList.toggle("active",card.dataset.wcTheme===theme));
+  if(themeStatus)themeStatus.textContent=theme+" theme applied and saved on this device.";
+ };
+ document.querySelectorAll(".wc-theme-choice").forEach(card=>card.addEventListener("click",()=>setTheme(card.dataset.wcTheme)));
+ if(accentPicker){
+  const savedAccent=localStorage.getItem(accentKey());
+  if(savedAccent&&/^#[0-9a-f]{6}$/i.test(savedAccent))accentPicker.value=savedAccent;
+  accentPicker.addEventListener("input",()=>{document.body.style.setProperty("--mint",accentPicker.value);localStorage.setItem(accentKey(),accentPicker.value);if(themeStatus)themeStatus.textContent="Custom accent saved on this device.";});
+ }
+ $("wcThemeReset")?.addEventListener("click",()=>{localStorage.removeItem(accentKey());document.body.style.removeProperty("--mint");if(accentPicker)accentPicker.value="#8bf0cf";if(themeStatus)themeStatus.textContent="Accent colour reset.";});
+
  const refresh=()=>{
   if(!me?.number||!socket.connected){current.textContent="FREE";expiry.textContent="Sign in to check your membership.";return;}
   socket.timeout(10000).emit("subscription:status",{},(error,data)=>{
