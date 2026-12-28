@@ -3818,6 +3818,38 @@ socket.on("play-party-poll-updated",m=>{if(m?.partyId)loadPlayTogether();});
  const overlay=$("worldCallPlans"),open=$("openPlansButton"),close=$("wcPlansClose");
  if(!overlay||!open||!close)return;
  const current=$("wcCurrentPlan"),expiry=$("wcPlanExpiry");
+ let activePlan="free",themePhotoData="";
+ const themePrompt=$("wcThemePrompt"),themeImage=$("wcThemeImage"),themeStatus=$("wcThemeStatus");
+ const themeStoreKey=()=> "worldcall_custom_theme_"+(me?.number||"guest");
+ const applyCustomTheme=()=>{
+  if(!["pro","ultimate"].includes(activePlan)){if(themeStatus)themeStatus.textContent="Theme Studio is included with Pro and Ultimate. Upgrade to unlock it.";return;}
+  const prompt=(themePrompt?.value||"").trim();
+  if(!prompt&&!themePhotoData){if(themeStatus)themeStatus.textContent="Describe a theme or upload a photo first.";return;}
+  const lower=prompt.toLowerCase();
+  let mood="aurora";
+  if(/ocean|sea|water|blue|ice/.test(lower))mood="cyber";
+  else if(/hero|superhero|cosmic|space|galaxy|violet/.test(lower))mood="violet";
+  else if(/car|g.?wagon|ferrari|racer|forest|green/.test(lower))mood="emerald";
+  document.body.dataset.appTheme=mood;
+  const stage=document.querySelector(".wc-theme-studio");
+  if(themePhotoData){document.body.style.setProperty("--wc-custom-wallpaper",'url("'+themePhotoData+'")');document.body.classList.add("wc-has-custom-wallpaper");}
+  else{document.body.style.removeProperty("--wc-custom-wallpaper");document.body.classList.remove("wc-has-custom-wallpaper");}
+  try{localStorage.setItem(themeStoreKey(),JSON.stringify({prompt,mood,photo:themePhotoData}));}catch(e){if(themeStatus)themeStatus.textContent="Theme applied, but the photo is too large to save. Try a smaller image.";return;}
+  if(themeStatus)themeStatus.textContent="Theme applied on this device. The prompt sets the colour mood; the uploaded photo supplies the real image.";
+ };
+ document.querySelectorAll("[data-prompt]").forEach(button=>button.addEventListener("click",()=>{if(themePrompt)themePrompt.value=button.dataset.prompt;}));
+ themeImage?.addEventListener("change",()=>{
+  const file=themeImage.files?.[0];if(!file)return;
+  if(!["image/jpeg","image/png","image/webp"].includes(file.type)||file.size>5*1024*1024){themeImage.value="";if(themeStatus)themeStatus.textContent="Choose a JPG, PNG or WebP photo under 5 MB.";return;}
+  const reader=new FileReader();reader.onload=()=>{themePhotoData=String(reader.result||"");if(themeStatus)themeStatus.textContent="Photo ready. Apply the theme to preview it.";};reader.readAsDataURL(file);
+ });
+ $("wcThemeApply")?.addEventListener("click",applyCustomTheme);
+ $("wcThemeClear")?.addEventListener("click",()=>{
+  themePhotoData="";if(themeImage)themeImage.value="";if(themePrompt)themePrompt.value="";
+  document.body.style.removeProperty("--wc-custom-wallpaper");document.body.classList.remove("wc-has-custom-wallpaper");
+  localStorage.removeItem(themeStoreKey());if(themeStatus)themeStatus.textContent="Custom theme cleared.";
+ });
+
  const billing=$("wcBillingPeriod"),proPrice=$("wcProPrice"),ultimatePrice=$("wcUltimatePrice"),billingSavings=$("wcBillingSavings");
  const renderBilling=()=>{const period=billing?.value||"month";const prices={month:{pro:"₹149",ultimate:"₹299",suffix:"/ month",note:"Flexible monthly billing."},half:{pro:"₹799",ultimate:"₹1,599",suffix:"/ 6 months",note:"6-month bundle pricing · Pro saves ₹95; Ultimate saves ₹195 versus six monthly payments."},year:{pro:"₹1,499",ultimate:"₹2,999",suffix:"/ year",note:"Annual pricing · Pro saves ₹289; Ultimate saves ₹589 versus twelve monthly payments."}}[period];if(proPrice)proPrice.innerHTML=prices.pro+" <small>"+prices.suffix+"</small>";if(ultimatePrice)ultimatePrice.innerHTML=prices.ultimate+" <small>"+prices.suffix+"</small>";if(billingSavings)billingSavings.textContent=prices.note;};
  billing?.addEventListener("change",renderBilling);renderBilling();
@@ -3825,7 +3857,7 @@ socket.on("play-party-poll-updated",m=>{if(m?.partyId)loadPlayTogether();});
   if(!me?.number||!socket.connected){current.textContent="FREE";expiry.textContent="Sign in to check your membership.";return;}
   socket.timeout(10000).emit("subscription:status",{},(error,data)=>{
    if(error||!data?.ok){expiry.textContent=data?.error||"Could not load membership status.";return;}
-   const plan=String(data.plan||"free").toUpperCase();current.textContent=plan;
+   const plan=String(data.plan||"free").toLowerCase();activePlan=plan;current.textContent=plan.toUpperCase();
    expiry.textContent=plan==="FREE"?"Core WorldCall features stay available on Free.":data.endsAt?"Active until "+new Date(data.endsAt).toLocaleDateString():"Active · Lifetime access";
   });
  };

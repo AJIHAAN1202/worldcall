@@ -1255,3 +1255,13 @@ body.wc-desktop-overlay-mode.wc-desktop-overlay-expanded #wcDesktopDrawer{displa
 .wc-payment-preview img{display:block;width:112px;height:140px;object-fit:cover;border-radius:12px;border:1px solid rgba(190,220,198,.18)}
 .wc-payment-preview div{display:grid;gap:7px}.wc-payment-preview b{color:#e8f3eb;font-size:15px}.wc-payment-preview small{color:#aab9af;line-height:1.5}
 @media(max-width:560px){.wc-payment-preview{align-items:flex-start}.wc-payment-preview img{width:88px;height:112px}}
+
+/* Prompt-based Pro and Ultimate Theme Studio */
+.wc-theme-studio{margin:18px 30px 22px;padding:20px;border:1px solid #63588c;border-radius:18px;background:radial-gradient(ellipse at 100% 0%,#7359a52b,transparent 42%),linear-gradient(135deg,#1a2234,#101827)}
+.wc-theme-studio-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;margin-bottom:14px}.wc-theme-studio-head small{color:#c5adff;font-size:8px;font-weight:900;letter-spacing:1.5px}.wc-theme-studio-head h3{margin:6px 0;font-size:21px}.wc-theme-studio-head p{margin:0;color:#aeb9cf;font-size:10px;line-height:1.5}.wc-theme-studio-head>span{font-size:8px;letter-spacing:1px;color:#cbbcff;border:1px solid #6855a4;padding:7px 9px;border-radius:20px;white-space:nowrap}
+.wc-theme-studio>label{margin:12px 0 7px;color:#d4d9e8;font-size:10px}.wc-theme-studio textarea{width:100%;resize:vertical;background:#0b1422;border:1px solid #3d4962;color:#f4f6ff;border-radius:11px;padding:12px;font:12px 'DM Sans'}
+.wc-theme-suggestions{display:flex;gap:7px;flex-wrap:wrap;margin-top:9px}.wc-theme-suggestions button{border:1px solid #46516a;border-radius:20px;background:#202b40;color:#dce5f6;padding:7px 10px;font-size:9px;cursor:pointer}
+.wc-theme-upload-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:14px}.wc-theme-upload{display:inline-flex;align-items:center;margin:0;padding:9px 12px;border:1px solid #7664a9;border-radius:10px;background:#292343;color:#eee7ff;font-size:10px;font-weight:800;cursor:pointer}.wc-theme-upload input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}.wc-theme-upload-row small{color:#929fb6;font-size:9px}
+.wc-theme-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.wc-theme-actions button{font-size:10px}.wc-theme-status{display:block;margin-top:10px;color:#a9b8ca;font-size:9px;line-height:1.5}
+body.wc-has-custom-wallpaper .stage{background-image:linear-gradient(#07111dbb,#07111dbb),var(--wc-custom-wallpaper);background-size:cover;background-position:center}
+@media(max-width:760px){.wc-theme-studio{margin:14px 16px}.wc-theme-studio-head{flex-direction:column}}
